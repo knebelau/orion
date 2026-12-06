@@ -4,7 +4,7 @@ use moo_core::{
     PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
 };
 
-use crate::i18n::I18n;
+use crate::{i18n::I18n, responsive::UiLayout};
 
 /// Zeichnet das Diplomatie- & Fraktionen-Fenster (Verträge, Geschenke, Tech-Tausch).
 pub fn draw_factions_window(
@@ -20,12 +20,13 @@ pub fn draw_factions_window(
     let state = engine.state();
     let total_techs = engine.db().techs.len();
     let mut command = None;
+    let size = UiLayout::from_ctx(ctx).modal_size(520.0, 460.0);
 
     egui::Window::new(i18n.t("diplomacy.window_title"))
         .id(egui::Id::new("orion_factions_window"))
         .open(open)
-        .default_width(520.0)
-        .default_height(460.0)
+        .default_size(size)
+        .max_size(size)
         .resizable(true)
         .show(ctx, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
@@ -292,12 +293,15 @@ pub fn draw_game_over_modal(
     };
     let kind_text = i18n.victory_kind(result.kind);
 
+    let modal_w = UiLayout::from_ctx(ctx).card_width(420.0);
+
     egui::Window::new(title)
         .id(egui::Id::new("orion_game_over_modal"))
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .collapsible(false)
         .resizable(false)
-        .default_width(420.0)
+        .default_width(modal_w)
+        .max_width(modal_w)
         .show(ctx, |ui| {
             ui.colored_label(
                 color,

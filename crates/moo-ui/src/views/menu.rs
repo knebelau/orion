@@ -4,7 +4,10 @@ use moo_core::{
     MIN_AI_COUNT,
 };
 
-use crate::i18n::{I18n, Language};
+use crate::{
+    i18n::{I18n, Language},
+    responsive::{UiLayout, TOUCH_MIN_BUTTON_HEIGHT},
+};
 
 /// Aktive Bildschirm-Ansicht der UI-Anwendung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,23 +101,31 @@ pub fn draw_main_menu(
     has_active_game: bool,
 ) -> Option<MenuAction> {
     let mut action = None;
+    let layout = UiLayout::from_ctx(ctx);
+    let card_w = layout.card_width(360.0);
+    let btn_w = (card_w - 48.0).clamp(180.0, 260.0);
+    let btn_h = if layout.is_mobile {
+        TOUCH_MIN_BUTTON_HEIGHT
+    } else {
+        38.0
+    };
 
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(Color32::from_rgb(8, 11, 20)))
         .show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                let top_pad = ((ui.available_height() - 320.0) * 0.4).max(24.0);
+                let top_pad = ((ui.available_height() - 320.0) * 0.4).max(16.0);
                 ui.add_space(top_pad);
 
                 egui::Frame::group(ui.style())
                     .fill(Color32::from_rgb(16, 22, 36))
-                    .inner_margin(egui::Margin::same(24))
+                    .inner_margin(egui::Margin::same(if layout.is_mobile { 16 } else { 24 }))
                     .show(ui, |ui| {
-                        ui.set_width(360.0);
+                        ui.set_width(card_w);
                         ui.vertical_centered(|ui| {
                             ui.label(
                                 RichText::new(i18n.t("app.title"))
-                                    .size(32.0)
+                                    .size(if layout.is_mobile { 26.0 } else { 32.0 })
                                     .strong()
                                     .color(Color32::from_rgb(120, 215, 255)),
                             );
@@ -124,7 +135,7 @@ pub fn draw_main_menu(
 
                             if ui
                                 .add_sized(
-                                    [260.0, 38.0],
+                                    [btn_w, btn_h],
                                     egui::Button::new(
                                         RichText::new(i18n.t("menu.new_game")).size(16.0).strong(),
                                     ),
@@ -138,7 +149,7 @@ pub fn draw_main_menu(
                                 ui.add_space(10.0);
                                 if ui
                                     .add_sized(
-                                        [260.0, 34.0],
+                                        [btn_w, btn_h],
                                         egui::Button::new(
                                             RichText::new(i18n.t("menu.continue")).size(15.0),
                                         ),
@@ -181,20 +192,31 @@ pub fn draw_new_game_setup(
 ) -> Option<MenuAction> {
     let mut action = None;
     let ui_time = ctx.input(|i| i.time);
+    let layout = UiLayout::from_ctx(ctx);
+    let card_w = layout.card_width(480.0);
+    let action_btn_h = if layout.is_mobile {
+        TOUCH_MIN_BUTTON_HEIGHT
+    } else {
+        36.0
+    };
 
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(Color32::from_rgb(8, 11, 20)))
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    let top_pad = ((ui.available_height() - 480.0) * 0.35).max(20.0);
+                    let top_pad = if layout.is_mobile {
+                        12.0
+                    } else {
+                        ((ui.available_height() - 480.0) * 0.35).max(20.0)
+                    };
                     ui.add_space(top_pad);
 
                     egui::Frame::group(ui.style())
                         .fill(Color32::from_rgb(16, 22, 36))
-                        .inner_margin(egui::Margin::same(24))
+                        .inner_margin(egui::Margin::same(if layout.is_mobile { 14 } else { 24 }))
                         .show(ui, |ui| {
-                            ui.set_width(480.0);
+                            ui.set_width(card_w);
 
                             ui.horizontal(|ui| {
                                 ui.heading(
@@ -331,9 +353,11 @@ pub fn draw_new_game_setup(
                             ui.separator();
                             ui.add_space(10.0);
 
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                let back_w = if layout.is_mobile { 110.0 } else { 120.0 };
+                                let start_w = if layout.is_mobile { 160.0 } else { 180.0 };
                                 if ui
-                                    .add_sized([120.0, 36.0], egui::Button::new(i18n.t("setup.back")))
+                                    .add_sized([back_w, action_btn_h], egui::Button::new(i18n.t("setup.back")))
                                     .clicked()
                                 {
                                     action = Some(MenuAction::Back);
@@ -344,7 +368,7 @@ pub fn draw_new_game_setup(
                                     |ui| {
                                         if ui
                                             .add_sized(
-                                                [180.0, 36.0],
+                                                [start_w, action_btn_h],
                                                 egui::Button::new(
                                                     RichText::new(i18n.t("setup.start"))
                                                         .size(15.0)

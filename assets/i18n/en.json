@@ -93,7 +93,12 @@
 
   "starmap.hint_fleet_target": "Target mode: Click a destination system to launch  |  ESC: Cancel",
   "starmap.hint_default": "Drag: Pan  |  Scroll: Zoom ({zoom}%)  |  Click: Select system",
+  "starmap.hint_mobile": "Drag: Pan  |  Zoom: {zoom}%",
   "starmap.turns_short": "{turns} T",
+
+  "mobile.menu": "Menu",
+  "mobile.sheet.system": "System",
+  "mobile.sheet.hide": "Collapse",
 
   "system.heading": "System Details",
   "system.none_selected": "Click a star system on the map to view planets and fleets.",

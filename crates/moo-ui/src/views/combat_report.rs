@@ -1,7 +1,7 @@
 use egui::{Align2, Color32, RichText, ScrollArea};
 use moo_core::{CombatOutcome, CombatReportId, GameEngine};
 
-use crate::i18n::I18n;
+use crate::{i18n::I18n, responsive::UiLayout};
 
 /// Zeichnet das Kampfbericht-Modal (Rundenverlauf, Verluste, Ergebnis).
 pub fn draw_combat_report_modal(
@@ -19,13 +19,15 @@ pub fn draw_combat_report_modal(
     };
 
     let mut close_clicked = false;
+    let modal_w = UiLayout::from_ctx(ctx).card_width(460.0);
 
     egui::Window::new(i18n.tf("combat.window_title", &[("system", &report.system_name)]))
         .id(egui::Id::new(("orion_combat_report", report.id.0)))
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .collapsible(false)
         .resizable(false)
-        .default_width(460.0)
+        .default_width(modal_w)
+        .max_width(modal_w)
         .show(ctx, |ui| {
             let (outcome_text, outcome_color) = match report.outcome {
                 CombatOutcome::AttackerVictory => (

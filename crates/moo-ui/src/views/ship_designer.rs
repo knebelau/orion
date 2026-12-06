@@ -1,7 +1,7 @@
 use egui::{Color32, ProgressBar, RichText, ScrollArea, Vec2};
 use moo_core::{GameCommand, GameEngine, HullId, WeaponId};
 
-use crate::{i18n::I18n, sprites::SpriteAtlas};
+use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
 /// UI-lokaler Entwurfszustand für das Schiffsdesigner-Fenster.
 #[derive(Debug, Clone)]
@@ -36,12 +36,13 @@ pub fn draw_ship_designer_window(
     }
 
     let mut command = None;
+    let size = UiLayout::from_ctx(ctx).modal_size(520.0, 520.0);
 
     egui::Window::new(i18n.t("designer.window_title"))
         .id(egui::Id::new("orion_ship_designer_window"))
         .open(open)
-        .default_width(520.0)
-        .default_height(520.0)
+        .default_size(size)
+        .max_size(size)
         .resizable(true)
         .show(ctx, |ui| {
             let db = engine.db();

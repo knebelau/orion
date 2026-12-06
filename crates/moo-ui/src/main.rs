@@ -1,5 +1,6 @@
 mod app;
 mod i18n;
+mod responsive;
 mod sprites;
 mod views;
 

@@ -207,8 +207,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M14: Mobile- & Touch-UI (Responsive `egui`)
-**Status:** Offen
+## [x] M14: Mobile- & Touch-UI (Responsive `egui`)
+**Status:** Erledigt
 **Ziel:** Spiel ist auf Smartphone und Tablet (Hoch- & Querformat) sauber bedienbar.
 
 - **UI (`moo-ui`):**

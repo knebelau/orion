@@ -1,7 +1,7 @@
 use egui::{Color32, RichText, ScrollArea};
 use moo_core::{GameCommand, GameEngine};
 
-use crate::i18n::I18n;
+use crate::{i18n::I18n, responsive::UiLayout};
 
 #[cfg(target_arch = "wasm32")]
 const LOCAL_STORAGE_KEY: &str = "orion_4x_save_v1";
@@ -26,12 +26,13 @@ pub fn draw_save_load_window(
     }
 
     let mut command = None;
+    let size = UiLayout::from_ctx(ctx).modal_size(520.0, 420.0);
 
     egui::Window::new(i18n.t("save.window_title"))
         .id(egui::Id::new("orion_save_load_window"))
         .open(open)
-        .default_width(520.0)
-        .default_height(420.0)
+        .default_size(size)
+        .max_size(size)
         .resizable(true)
         .show(ctx, |ui| {
             ui.label(RichText::new(i18n.t("save.browser_heading")).strong());

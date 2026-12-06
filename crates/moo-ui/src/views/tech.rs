@@ -1,7 +1,7 @@
 use egui::{Color32, ProgressBar, RichText, ScrollArea, Ui};
 use moo_core::{GameCommand, GameEngine, TechDef, TechStatus};
 
-use crate::i18n::I18n;
+use crate::{i18n::I18n, responsive::UiLayout};
 
 /// Zeichnet das Forschungs-Modal (Technologiebaum, Fortschritt & Auswahl).
 /// Enthält keine Spiellogik – liest nur aus `GameEngine` und liefert ein optionales `GameCommand`.
@@ -16,12 +16,13 @@ pub fn draw_tech_window(
     }
 
     let mut command = None;
+    let size = UiLayout::from_ctx(ctx).modal_size(540.0, 520.0);
 
     egui::Window::new(i18n.t("tech.window_title"))
         .id(egui::Id::new("orion_tech_window"))
         .open(open)
-        .default_width(540.0)
-        .default_height(520.0)
+        .default_size(size)
+        .max_size(size)
         .resizable(true)
         .show(ctx, |ui| {
             let research_state = &engine.state().empire.research;

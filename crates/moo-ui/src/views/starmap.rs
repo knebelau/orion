@@ -1,11 +1,12 @@
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use moo_core::{FleetId, FleetStatus, Galaxy, GameCommand, GameEngine, StarType, SystemId};
 
-use crate::{i18n::I18n, sprites::SpriteAtlas};
+use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
 const MIN_ZOOM: f32 = 0.25;
 const MAX_ZOOM: f32 = 3.5;
 const CLICK_RADIUS_PX: f32 = 20.0;
+const TOUCH_CLICK_RADIUS_PX: f32 = 32.0;
 
 /// Kamera-Zustand für die 2D-Sternenkarte (reiner UI-State).
 #[derive(Debug, Clone)]
@@ -32,6 +33,11 @@ impl StarmapCamera {
     /// Markiert die Kamera zum erneuten automatischen Einpassen auf die Galaxie.
     pub fn reset(&mut self) {
         self.initialized = false;
+    }
+
+    /// Zoomt um den angegebenen Faktor um das aktuelle Kamera-Zentrum.
+    pub fn zoom_by(&mut self, factor: f32) {
+        self.zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
     }
 
     fn fit_to_galaxy(&mut self, galaxy: &Galaxy, rect: Rect) {
@@ -71,6 +77,12 @@ pub fn draw_starmap(
     let mut pending_cmd = None;
     let state = engine.state();
     let galaxy = &state.galaxy;
+    let layout = UiLayout::from_ctx(ui.ctx());
+    let click_radius = if layout.is_mobile {
+        TOUCH_CLICK_RADIUS_PX
+    } else {
+        CLICK_RADIUS_PX
+    };
 
     let available = ui.available_size();
     let (rect, response) = ui.allocate_exact_size(available, Sense::click_and_drag());
@@ -90,15 +102,22 @@ pub fn draw_starmap(
         camera.center -= delta / camera.zoom;
     }
 
-    // Zoom per Mausrad (zentriert auf Mauszeiger).
+    // Zoom per Mausrad oder Pinch-to-Zoom (zentriert auf Pointer/Mitte).
     if response.hovered() {
         let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll_y.abs() > 0.01 {
+        let pinch_zoom = ui.input(|i| i.zoom_delta());
+        let zoom_factor = if (pinch_zoom - 1.0).abs() > 0.001 {
+            Some(pinch_zoom.clamp(0.5, 2.0))
+        } else if scroll_y.abs() > 0.01 {
+            Some((1.0 + scroll_y * 0.0015).clamp(0.5, 2.0))
+        } else {
+            None
+        };
+        if let Some(factor) = zoom_factor {
             let pointer_pos = ui
                 .input(|i| i.pointer.hover_pos())
                 .unwrap_or_else(|| rect.center());
             let world_before = camera.screen_to_world(pointer_pos, rect);
-            let factor = (1.0 + scroll_y * 0.0015).clamp(0.5, 2.0);
             camera.zoom = (camera.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
             let world_after = camera.screen_to_world(pointer_pos, rect);
             camera.center += world_before - world_after;
@@ -106,12 +125,13 @@ pub fn draw_starmap(
     }
 
     let hovered_pos = response.hover_pos();
-    let hovered_system = hovered_pos.and_then(|pos| pick_system(galaxy, camera, rect, pos));
+    let hovered_system =
+        hovered_pos.and_then(|pos| pick_system(galaxy, camera, rect, pos, click_radius));
 
     // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst System selektieren.
     if response.clicked() {
         if let Some(click_pos) = response.interact_pointer_pos() {
-            let clicked_sys = pick_system(galaxy, camera, rect, click_pos);
+            let clicked_sys = pick_system(galaxy, camera, rect, click_pos, click_radius);
             if let Some(fleet_id) = *selected_fleet {
                 if let Some(target_system) = clicked_sys {
                     pending_cmd = Some(GameCommand::MoveFleet {
@@ -131,7 +151,8 @@ pub fn draw_starmap(
     if response.secondary_clicked() {
         if let (Some(fleet_id), Some(click_pos)) = (*selected_fleet, response.interact_pointer_pos())
         {
-            if let Some(target_system) = pick_system(galaxy, camera, rect, click_pos) {
+            if let Some(target_system) = pick_system(galaxy, camera, rect, click_pos, click_radius)
+            {
                 pending_cmd = Some(GameCommand::MoveFleet {
                     fleet_id,
                     target_system,
@@ -302,9 +323,12 @@ pub fn draw_starmap(
         );
     }
 
-    // Bedienhinweis unten links.
+    // Bedienhinweis unten links (auf Mobile kompakter).
     let hint = if selected_fleet.is_some() {
         i18n.t("starmap.hint_fleet_target").to_string()
+    } else if layout.is_mobile {
+        let zoom_pct = format!("{:.0}", camera.zoom * 100.0);
+        i18n.tf("starmap.hint_mobile", &[("zoom", &zoom_pct)])
     } else {
         let zoom_pct = format!("{:.0}", camera.zoom * 100.0);
         i18n.tf("starmap.hint_default", &[("zoom", &zoom_pct)])
@@ -322,6 +346,39 @@ pub fn draw_starmap(
         hint_color,
     );
 
+    // Touch-freundliche +/- Zoom- & Zentrieren-Buttons unten rechts auf der Sternenkarte.
+    let btn_size = if layout.is_mobile { 42.0 } else { 28.0 };
+    let pad = 10.0;
+    let controls_pos = Pos2::new(
+        rect.right() - btn_size - pad,
+        rect.bottom() - (btn_size * 3.0 + 16.0) - pad,
+    );
+    egui::Area::new(egui::Id::new("starmap_zoom_controls"))
+        .fixed_pos(controls_pos)
+        .show(ui.ctx(), |ui| {
+            ui.vertical(|ui| {
+                if ui
+                    .add_sized([btn_size, btn_size], egui::Button::new("+"))
+                    .clicked()
+                {
+                    camera.zoom_by(1.25);
+                }
+                if ui
+                    .add_sized([btn_size, btn_size], egui::Button::new("−"))
+                    .clicked()
+                {
+                    camera.zoom_by(0.8);
+                }
+                if ui
+                    .add_sized([btn_size, btn_size], egui::Button::new("⌖"))
+                    .on_hover_text(i18n.t("app.center"))
+                    .clicked()
+                {
+                    camera.reset();
+                }
+            });
+        });
+
     pending_cmd
 }
 
@@ -330,12 +387,13 @@ fn pick_system(
     camera: &StarmapCamera,
     rect: Rect,
     pointer_pos: Pos2,
+    click_radius: f32,
 ) -> Option<SystemId> {
     let mut closest: Option<(SystemId, f32)> = None;
     for system in &galaxy.systems {
         let screen_pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
         let dist = screen_pos.distance(pointer_pos);
-        if dist <= CLICK_RADIUS_PX {
+        if dist <= click_radius {
             let is_closer = closest.is_none_or(|(_, best)| dist < best);
             if is_closer {
                 closest = Some((system.id, dist));

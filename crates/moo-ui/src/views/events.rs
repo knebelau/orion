@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use egui::{Align2, Color32, RichText, ScrollArea, Vec2};
 use moo_core::{CombatOutcome, DiplomaticStance, GameCommand, GameEngine, GameEvent, VictoryKind};
 
-use crate::{i18n::I18n, sprites::SpriteAtlas};
+use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
 const MAX_LOG_ENTRIES: usize = 40;
 
@@ -311,7 +311,7 @@ impl EventLog {
         }
     }
 
-    /// Rendert das kompakte Ereignis-Log als unteres Panel.
+    /// Rendert das kompakte Ereignis-Log als unteres Panel (Desktop).
     pub fn draw_panel(&self, ctx: &egui::Context, i18n: &I18n) {
         egui::TopBottomPanel::bottom("orion_event_log")
             .resizable(true)
@@ -319,24 +319,29 @@ impl EventLog {
             .min_height(60.0)
             .max_height(220.0)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(i18n.t("events.log_heading")).strong());
-                    ui.weak(i18n.tf(
-                        "events.log_count",
-                        &[("count", &self.entries.len().to_string())],
-                    ));
-                });
-                ui.separator();
-                ScrollArea::vertical().show(ui, |ui| {
-                    if self.entries.is_empty() {
-                        ui.weak(i18n.t("events.log_empty"));
-                    } else {
-                        for entry in &self.entries {
-                            ui.small(entry.render(i18n));
-                        }
-                    }
-                });
+                self.draw_contents(ui, i18n);
             });
+    }
+
+    /// Rendert den Inhalt des Ereignis-Logs innerhalb eines beliebigen Containers (z. B. Mobile-Bottom-Sheet).
+    pub fn draw_contents(&self, ui: &mut egui::Ui, i18n: &I18n) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(i18n.t("events.log_heading")).strong());
+            ui.weak(i18n.tf(
+                "events.log_count",
+                &[("count", &self.entries.len().to_string())],
+            ));
+        });
+        ui.separator();
+        ScrollArea::vertical().show(ui, |ui| {
+            if self.entries.is_empty() {
+                ui.weak(i18n.t("events.log_empty"));
+            } else {
+                for entry in &self.entries {
+                    ui.small(entry.render(i18n));
+                }
+            }
+        });
     }
 }
 
@@ -357,13 +362,15 @@ pub fn draw_event_modal(
 
     let def = engine.db().event(&active.event_id)?;
     let mut command = None;
+    let modal_w = UiLayout::from_ctx(ctx).card_width(460.0);
 
     egui::Window::new(&def.title)
         .id(egui::Id::new(("orion_event_modal", active.id.0)))
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .collapsible(false)
         .resizable(false)
-        .default_width(460.0)
+        .default_width(modal_w)
+        .max_width(modal_w)
         .show(ctx, |ui| {
             if let Some(tex) = sprites.event(&active.event_id) {
                 ui.vertical_centered(|ui| {

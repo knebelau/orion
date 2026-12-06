@@ -3,7 +3,7 @@ use moo_core::{
     BuildTarget, BuildingDef, Colony, ColonyId, GameCommand, GameEngine, GROWTH_THRESHOLD,
 };
 
-use crate::{i18n::I18n, sprites::SpriteAtlas};
+use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
 /// Zeichnet den dedizierten Planeten-Screen (Vollbild-Modal über der Galaxie)
 /// für eine eigene Kolonie. Enthält keine Spiellogik – sendet `GameCommand`s zurück.
@@ -34,11 +34,8 @@ pub fn draw_planet_screen(
     let player_colonies = engine.player_colony_ids();
     let current_idx = player_colonies.iter().position(|id| *id == colony_id);
 
-    let screen_rect = ctx.screen_rect();
-    let modal_size = Vec2::new(
-        (screen_rect.width() - 48.0).clamp(520.0, 960.0),
-        (screen_rect.height() - 72.0).clamp(420.0, 680.0),
-    );
+    let layout = UiLayout::from_ctx(ctx);
+    let modal_size = layout.modal_size(960.0, 680.0);
 
     let mut command = None;
     let mut close_clicked = false;
@@ -49,16 +46,17 @@ pub fn draw_planet_screen(
         &[("planet", &overview.planet_name)],
     ))
     .id(egui::Id::new("orion_planet_screen"))
-    .anchor(Align2::CENTER_CENTER, [0.0, 12.0])
+    .anchor(Align2::CENTER_CENTER, [0.0, if layout.is_mobile { 0.0 } else { 12.0 }])
     .collapsible(false)
     .resizable(false)
     .fixed_size(modal_size)
     .show(ctx, |ui| {
         // Kopfzeile: Planetensprite, Name, System, Werte & Navigation
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            let sprite_px = if layout.is_mobile { 40.0 } else { 56.0 };
             if let Some(tex) = sprites.planet(overview.biome) {
                 egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.add(egui::Image::new((tex.id(), Vec2::splat(56.0))));
+                    ui.add(egui::Image::new((tex.id(), Vec2::splat(sprite_px))));
                 });
             }
 
@@ -68,7 +66,7 @@ pub fn draw_planet_screen(
                         "{}  —  {}",
                         overview.planet_name, overview.system_name
                     ))
-                    .size(20.0)
+                    .size(if layout.is_mobile { 17.0 } else { 20.0 })
                     .strong()
                     .color(Color32::from_rgb(130, 225, 175)),
                 );
@@ -155,26 +153,16 @@ pub fn draw_planet_screen(
         ui.separator();
         ui.add_space(8.0);
 
-        // Zweispaltiges Hauptlayout: Links Bevölkerung & Gebaute Strukturen, Rechts Bauqueue & Bau-Auswahl
-        let body_height = (ui.available_height() - 4.0).max(200.0);
-        ui.columns(2, |columns| {
-            // Linke Spalte
-            columns[0].set_min_height(body_height);
+        // Responsive Hauptlayout: Mobile einspaltig scrollbar, Desktop zweispaltig
+        let body_height = (ui.available_height() - 4.0).max(180.0);
+        if layout.is_mobile {
             ScrollArea::vertical()
-                .id_salt("planet_screen_left")
-                .show(&mut columns[0], |ui| {
+                .id_salt("planet_screen_mobile_scroll")
+                .show(ui, |ui| {
                     if let Some(cmd) = draw_population_and_focus_card(ui, i18n, colony) {
                         command = Some(cmd);
                     }
                     ui.add_space(10.0);
-                    draw_built_structures_card(ui, engine, i18n, colony);
-                });
-
-            // Rechte Spalte
-            columns[1].set_min_height(body_height);
-            ScrollArea::vertical()
-                .id_salt("planet_screen_right")
-                .show(&mut columns[1], |ui| {
                     if let Some(cmd) = draw_queue_card(ui, engine, i18n, colony) {
                         command = Some(cmd);
                     }
@@ -186,8 +174,43 @@ pub fn draw_planet_screen(
                     if let Some(cmd) = draw_shipbuilding_card(ui, engine, sprites, i18n, colony) {
                         command = Some(cmd);
                     }
+                    ui.add_space(10.0);
+                    draw_built_structures_card(ui, engine, i18n, colony);
                 });
-        });
+        } else {
+            ui.columns(2, |columns| {
+                // Linke Spalte
+                columns[0].set_min_height(body_height);
+                ScrollArea::vertical()
+                    .id_salt("planet_screen_left")
+                    .show(&mut columns[0], |ui| {
+                        if let Some(cmd) = draw_population_and_focus_card(ui, i18n, colony) {
+                            command = Some(cmd);
+                        }
+                        ui.add_space(10.0);
+                        draw_built_structures_card(ui, engine, i18n, colony);
+                    });
+
+                // Rechte Spalte
+                columns[1].set_min_height(body_height);
+                ScrollArea::vertical()
+                    .id_salt("planet_screen_right")
+                    .show(&mut columns[1], |ui| {
+                        if let Some(cmd) = draw_queue_card(ui, engine, i18n, colony) {
+                            command = Some(cmd);
+                        }
+                        ui.add_space(10.0);
+                        if let Some(cmd) = draw_available_buildings_card(ui, engine, i18n, colony) {
+                            command = Some(cmd);
+                        }
+                        ui.add_space(10.0);
+                        if let Some(cmd) = draw_shipbuilding_card(ui, engine, sprites, i18n, colony)
+                        {
+                            command = Some(cmd);
+                        }
+                    });
+            });
+        }
     });
 
     if close_clicked {

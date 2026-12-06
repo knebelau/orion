@@ -8,6 +8,7 @@ use crate::{
         load_persisted_language, save_language_to_browser_storage, I18n, Language,
         LANGUAGE_STORAGE_KEY,
     },
+    responsive::UiLayout,
     sprites::SpriteAtlas,
     views::{
         combat_report::draw_combat_report_modal,
@@ -27,6 +28,13 @@ use crate::{
 
 const DEFAULT_SEED: u64 = 42;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MobileSheetTab {
+    Hidden,
+    System,
+    Log,
+}
+
 /// Haupt-UI-Anwendung (`eframe`/`egui`). Enthält keine Spiellogik.
 pub struct OrionApp {
     screen: AppScreen,
@@ -44,6 +52,8 @@ pub struct OrionApp {
     show_ship_designer: bool,
     show_factions: bool,
     show_save_load: bool,
+    show_mobile_menu: bool,
+    mobile_sheet_tab: MobileSheetTab,
     save_load_state: SaveLoadState,
     ship_designer: ShipDesignerState,
     active_combat_report: Option<CombatReportId>,
@@ -79,6 +89,8 @@ impl OrionApp {
             show_ship_designer: false,
             show_factions: false,
             show_save_load: false,
+            show_mobile_menu: false,
+            mobile_sheet_tab: MobileSheetTab::Hidden,
             save_load_state: SaveLoadState::default(),
             ship_designer: ShipDesignerState::default(),
             active_combat_report: None,
@@ -200,6 +212,9 @@ impl eframe::App for OrionApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let layout = UiLayout::from_ctx(ctx);
+        layout.apply_style(ctx);
+
         match self.screen {
             AppScreen::MainMenu => {
                 if let Some(action) = draw_main_menu(ctx, &self.i18n, self.has_started_game) {
@@ -234,8 +249,10 @@ impl eframe::App for OrionApp {
 
         egui::TopBottomPanel::top("orion_top_bar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.heading(self.i18n.t("app.title"));
-                ui.separator();
+                if !layout.is_mobile {
+                    ui.heading(self.i18n.t("app.title"));
+                    ui.separator();
+                }
 
                 ui.label(
                     RichText::new(self.i18n.tf("app.turn", &[("turn", &turn.to_string())]))
@@ -251,24 +268,6 @@ impl eframe::App for OrionApp {
                         &[("credits", &credits.to_string()), ("delta", &cr_delta)],
                     ),
                 );
-                ui.separator();
-
-                let rp_delta = format!("{:+}", income.research_per_turn);
-                let tech_btn_text = match &active_tech_label {
-                    Some(active) => self
-                        .i18n
-                        .tf("app.research_active", &[("active", active), ("delta", &rp_delta)]),
-                    None => self.i18n.tf("app.research_none", &[("delta", &rp_delta)]),
-                };
-                if ui
-                    .selectable_label(
-                        self.show_tech_window,
-                        RichText::new(tech_btn_text).color(Color32::from_rgb(110, 200, 255)),
-                    )
-                    .clicked()
-                {
-                    self.show_tech_window = !self.show_tech_window;
-                }
                 ui.separator();
 
                 let has_blocking =
@@ -288,53 +287,82 @@ impl eframe::App for OrionApp {
                     end_turn_clicked = true;
                 }
 
-                ui.separator();
-                if ui
-                    .selectable_label(
-                        self.show_ship_designer,
-                        self.i18n.t("app.nav.ship_designer"),
-                    )
-                    .clicked()
-                {
-                    self.show_ship_designer = !self.show_ship_designer;
-                }
-                if ui
-                    .selectable_label(self.show_factions, self.i18n.t("app.nav.diplomacy"))
-                    .clicked()
-                {
-                    self.show_factions = !self.show_factions;
-                }
-                if ui
-                    .selectable_label(self.show_save_load, self.i18n.t("app.nav.save_load"))
-                    .clicked()
-                {
-                    self.show_save_load = !self.show_save_load;
-                }
-                if ui
-                    .selectable_label(self.show_event_log, self.i18n.t("app.nav.log"))
-                    .clicked()
-                {
-                    self.show_event_log = !self.show_event_log;
-                }
-
-                ui.separator();
-                if ui.button(self.i18n.t("app.new_game")).clicked() {
-                    open_new_game_setup = true;
-                }
-
-                if ui.button(self.i18n.t("app.center")).clicked() {
-                    self.camera.reset();
-                }
-
-                ui.separator();
-                let current_lang = self.i18n.language();
-                for lang in [Language::De, Language::En] {
+                if layout.is_mobile {
+                    ui.separator();
                     if ui
-                        .selectable_label(current_lang == lang, lang.label())
+                        .selectable_label(self.show_mobile_menu, self.i18n.t("mobile.menu"))
                         .clicked()
-                        && current_lang != lang
                     {
-                        new_language = Some(lang);
+                        self.show_mobile_menu = !self.show_mobile_menu;
+                    }
+                } else {
+                    ui.separator();
+                    let rp_delta = format!("{:+}", income.research_per_turn);
+                    let tech_btn_text = match &active_tech_label {
+                        Some(active) => self.i18n.tf(
+                            "app.research_active",
+                            &[("active", active), ("delta", &rp_delta)],
+                        ),
+                        None => self.i18n.tf("app.research_none", &[("delta", &rp_delta)]),
+                    };
+                    if ui
+                        .selectable_label(
+                            self.show_tech_window,
+                            RichText::new(tech_btn_text).color(Color32::from_rgb(110, 200, 255)),
+                        )
+                        .clicked()
+                    {
+                        self.show_tech_window = !self.show_tech_window;
+                    }
+
+                    ui.separator();
+                    if ui
+                        .selectable_label(
+                            self.show_ship_designer,
+                            self.i18n.t("app.nav.ship_designer"),
+                        )
+                        .clicked()
+                    {
+                        self.show_ship_designer = !self.show_ship_designer;
+                    }
+                    if ui
+                        .selectable_label(self.show_factions, self.i18n.t("app.nav.diplomacy"))
+                        .clicked()
+                    {
+                        self.show_factions = !self.show_factions;
+                    }
+                    if ui
+                        .selectable_label(self.show_save_load, self.i18n.t("app.nav.save_load"))
+                        .clicked()
+                    {
+                        self.show_save_load = !self.show_save_load;
+                    }
+                    if ui
+                        .selectable_label(self.show_event_log, self.i18n.t("app.nav.log"))
+                        .clicked()
+                    {
+                        self.show_event_log = !self.show_event_log;
+                    }
+
+                    ui.separator();
+                    if ui.button(self.i18n.t("app.new_game")).clicked() {
+                        open_new_game_setup = true;
+                    }
+
+                    if ui.button(self.i18n.t("app.center")).clicked() {
+                        self.camera.reset();
+                    }
+
+                    ui.separator();
+                    let current_lang = self.i18n.language();
+                    for lang in [Language::De, Language::En] {
+                        if ui
+                            .selectable_label(current_lang == lang, lang.label())
+                            .clicked()
+                            && current_lang != lang
+                        {
+                            new_language = Some(lang);
+                        }
                     }
                 }
 
@@ -348,6 +376,69 @@ impl eframe::App for OrionApp {
                     ui.colored_label(Color32::from_rgb(255, 110, 110), err);
                 }
             });
+
+            // Aufklappbare Touch-Menüleiste im Mobile-Modus
+            if layout.is_mobile && self.show_mobile_menu {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    let rp_delta = format!("{:+}", income.research_per_turn);
+                    let tech_btn_text = match &active_tech_label {
+                        Some(active) => self.i18n.tf(
+                            "app.research_active",
+                            &[("active", active), ("delta", &rp_delta)],
+                        ),
+                        None => self.i18n.tf("app.research_none", &[("delta", &rp_delta)]),
+                    };
+                    if ui
+                        .selectable_label(
+                            self.show_tech_window,
+                            RichText::new(tech_btn_text).color(Color32::from_rgb(110, 200, 255)),
+                        )
+                        .clicked()
+                    {
+                        self.show_tech_window = !self.show_tech_window;
+                        self.show_mobile_menu = false;
+                    }
+                    if ui
+                        .selectable_label(
+                            self.show_ship_designer,
+                            self.i18n.t("app.nav.ship_designer"),
+                        )
+                        .clicked()
+                    {
+                        self.show_ship_designer = !self.show_ship_designer;
+                        self.show_mobile_menu = false;
+                    }
+                    if ui
+                        .selectable_label(self.show_factions, self.i18n.t("app.nav.diplomacy"))
+                        .clicked()
+                    {
+                        self.show_factions = !self.show_factions;
+                        self.show_mobile_menu = false;
+                    }
+                    if ui
+                        .selectable_label(self.show_save_load, self.i18n.t("app.nav.save_load"))
+                        .clicked()
+                    {
+                        self.show_save_load = !self.show_save_load;
+                        self.show_mobile_menu = false;
+                    }
+                    if ui.button(self.i18n.t("app.new_game")).clicked() {
+                        open_new_game_setup = true;
+                        self.show_mobile_menu = false;
+                    }
+                    let current_lang = self.i18n.language();
+                    for lang in [Language::De, Language::En] {
+                        if ui
+                            .selectable_label(current_lang == lang, lang.label())
+                            .clicked()
+                            && current_lang != lang
+                        {
+                            new_language = Some(lang);
+                        }
+                    }
+                });
+            }
         });
 
         if let Some(lang) = new_language {
@@ -364,30 +455,100 @@ impl eframe::App for OrionApp {
         }
 
         let mut panel_cmd = None;
-        egui::SidePanel::right("system_detail_panel")
-            .resizable(true)
-            .default_width(320.0)
-            .min_width(260.0)
-            .show(ctx, |ui| {
-                panel_cmd = draw_system_panel(
-                    ui,
-                    &self.engine,
-                    &self.sprites,
-                    &self.i18n,
-                    self.selected_system,
-                    &mut self.selected_fleet,
-                    &mut self.open_colony,
-                );
-            });
+        if layout.is_mobile {
+            // Mobile: Einklappbares Bottom-Sheet statt fester Seitenleiste
+            let max_sheet_h = (layout.screen_size.y * 0.48).max(160.0);
+            egui::TopBottomPanel::bottom("mobile_bottom_sheet")
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        let sys_active = self.mobile_sheet_tab == MobileSheetTab::System;
+                        if ui
+                            .selectable_label(sys_active, self.i18n.t("mobile.sheet.system"))
+                            .clicked()
+                        {
+                            self.mobile_sheet_tab = if sys_active {
+                                MobileSheetTab::Hidden
+                            } else {
+                                MobileSheetTab::System
+                            };
+                        }
+                        let log_active = self.mobile_sheet_tab == MobileSheetTab::Log;
+                        if ui
+                            .selectable_label(log_active, self.i18n.t("app.nav.log"))
+                            .clicked()
+                        {
+                            self.mobile_sheet_tab = if log_active {
+                                MobileSheetTab::Hidden
+                            } else {
+                                MobileSheetTab::Log
+                            };
+                        }
+                        if self.mobile_sheet_tab != MobileSheetTab::Hidden {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button(self.i18n.t("mobile.sheet.hide")).clicked() {
+                                        self.mobile_sheet_tab = MobileSheetTab::Hidden;
+                                    }
+                                },
+                            );
+                        }
+                    });
+
+                    match self.mobile_sheet_tab {
+                        MobileSheetTab::Hidden => {}
+                        MobileSheetTab::System => {
+                            ui.separator();
+                            egui::ScrollArea::vertical()
+                                .id_salt("mobile_system_sheet_scroll")
+                                .max_height(max_sheet_h)
+                                .show(ui, |ui| {
+                                    panel_cmd = draw_system_panel(
+                                        ui,
+                                        &self.engine,
+                                        &self.sprites,
+                                        &self.i18n,
+                                        self.selected_system,
+                                        &mut self.selected_fleet,
+                                        &mut self.open_colony,
+                                    );
+                                });
+                        }
+                        MobileSheetTab::Log => {
+                            ui.separator();
+                            ui.set_max_height(max_sheet_h);
+                            self.event_log.draw_contents(ui, &self.i18n);
+                        }
+                    }
+                });
+        } else {
+            egui::SidePanel::right("system_detail_panel")
+                .resizable(true)
+                .default_width(320.0)
+                .min_width(260.0)
+                .show(ctx, |ui| {
+                    panel_cmd = draw_system_panel(
+                        ui,
+                        &self.engine,
+                        &self.sprites,
+                        &self.i18n,
+                        self.selected_system,
+                        &mut self.selected_fleet,
+                        &mut self.open_colony,
+                    );
+                });
+
+            if self.show_event_log {
+                self.event_log.draw_panel(ctx, &self.i18n);
+            }
+        }
 
         if let Some(cmd) = panel_cmd {
             self.execute_command(cmd);
         }
 
-        if self.show_event_log {
-            self.event_log.draw_panel(ctx, &self.i18n);
-        }
-
+        let prev_selected = self.selected_system;
         let mut map_cmd = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -402,6 +563,14 @@ impl eframe::App for OrionApp {
                     &mut self.selected_fleet,
                 );
             });
+
+        // Auf Mobile öffnet ein Tipp auf ein Sternensystem automatisch das System-Bottom-Sheet.
+        if layout.is_mobile
+            && self.selected_system.is_some()
+            && self.selected_system != prev_selected
+        {
+            self.mobile_sheet_tab = MobileSheetTab::System;
+        }
 
         if let Some(cmd) = map_cmd {
             self.execute_command(cmd);

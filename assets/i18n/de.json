@@ -93,7 +93,12 @@
 
   "starmap.hint_fleet_target": "Zielwahl aktiv: Klicke Zielsystem zum Starten  |  ESC: Abbrechen",
   "starmap.hint_default": "Ziehen: Verschieben  |  Mausrad: Zoom ({zoom}%)  |  Klick: System wählen",
+  "starmap.hint_mobile": "Ziehen: Karte  |  Zoom: {zoom}%",
   "starmap.turns_short": "{turns} R.",
+
+  "mobile.menu": "Menü",
+  "mobile.sheet.system": "System",
+  "mobile.sheet.hide": "Einklappen",
 
   "system.heading": "System-Details",
   "system.none_selected": "Klicke ein Sternensystem auf der Karte an, um Planeten und Flotten zu sehen.",
