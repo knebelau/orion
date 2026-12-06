@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     data::{BuildingId, GameDatabase},
     galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, SystemId},
+    tech::ResearchState,
 };
 
 /// Schwellwert für Bevölkerungswachstum (+1 Bevölkerung bei Erreichen).
@@ -22,13 +23,14 @@ pub struct EmpireId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ColonyId(pub u32);
 
-/// Spieler- oder KI-Imperium mit globalen Ressourcen.
+/// Spieler- oder KI-Imperium mit globalen Ressourcen & Forschungsstand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Empire {
     pub id: EmpireId,
     pub name: String,
     pub credits: i32,
     pub research_points: i32,
+    pub research: ResearchState,
 }
 
 impl Empire {
@@ -39,6 +41,7 @@ impl Empire {
             name: "Terranische Föderation".to_string(),
             credits: STARTING_CREDITS,
             research_points: 0,
+            research: ResearchState::default(),
         }
     }
 }

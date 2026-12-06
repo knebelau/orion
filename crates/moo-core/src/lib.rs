@@ -4,6 +4,7 @@ pub mod data;
 pub mod fleet;
 pub mod galaxy;
 pub mod state;
+pub mod tech;
 
 pub use colony::{
     BuildQueueItem, Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome,
@@ -23,6 +24,7 @@ pub use galaxy::{
     DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
 };
 pub use state::GameState;
+pub use tech::{ResearchState, TechStatus};
 
 /// Zentrale, headless Spiel-Engine. Mutationen erfolgen ausschließlich über `execute`.
 #[derive(Debug, Clone)]
@@ -77,11 +79,41 @@ impl GameEngine {
             .buildings
             .iter()
             .filter(|def| {
-                def.required_tech.is_none()
+                def.required_tech
+                    .as_ref()
+                    .is_none_or(|req| self.state.empire.research.is_unlocked(req))
                     && !colony.buildings.contains(&def.id)
                     && !colony.build_queue.iter().any(|q| q.building_id == def.id)
             })
             .collect()
+    }
+
+    /// Liefert den aktuellen Forschungsstatus einer Technologie.
+    #[must_use]
+    pub fn tech_status(&self, tech_id: &TechId) -> Option<TechStatus> {
+        let def = self.db.tech(tech_id)?;
+        Some(self.state.empire.research.status(def))
+    }
+
+    /// Schätzt die verbleibenden Runden bis zum Abschluss einer Technologie.
+    /// Gibt `None` zurück, wenn die Technologie bereits erforscht ist oder keine Forschung erzeugt wird.
+    #[must_use]
+    pub fn estimated_turns_for_tech(&self, tech_id: &TechId) -> Option<u32> {
+        let def = self.db.tech(tech_id)?;
+        if self.state.empire.research.is_unlocked(tech_id) {
+            return None;
+        }
+        let research_per_turn = self.empire_income().research_per_turn;
+        if research_per_turn <= 0 {
+            return None;
+        }
+        let invested = if self.state.empire.research.active_tech.as_ref() == Some(tech_id) {
+            self.state.empire.research.progress
+        } else {
+            0
+        };
+        let remaining = (def.cost - invested).max(1) as u32;
+        Some(remaining.div_ceil(research_per_turn as u32))
     }
 
     /// Schätzt die verbleibenden Runden für einen Bauauftrag auf einer Kolonie.
@@ -148,6 +180,7 @@ impl GameEngine {
                 fleet_id,
                 planet_id,
             } => self.colonize_planet(fleet_id, planet_id),
+            GameCommand::SelectResearch { tech_id } => self.select_research(tech_id),
             GameCommand::EndTurn => Ok(self.end_turn()),
         }
     }
@@ -197,10 +230,12 @@ impl GameEngine {
         };
 
         if let Some(req_tech) = &def.required_tech {
-            return Err(GameError::InvalidCommand(format!(
-                "Gebäude '{}' benötigt Technologie '{}'.",
-                def.name, req_tech.0
-            )));
+            if !self.state.empire.research.is_unlocked(req_tech) {
+                return Err(GameError::InvalidCommand(format!(
+                    "Gebäude '{}' benötigt Technologie '{}'.",
+                    def.name, req_tech.0
+                )));
+            }
         }
 
         let Some(colony) = self.state.colonies.iter_mut().find(|c| c.id == colony_id) else {
@@ -403,6 +438,14 @@ impl GameEngine {
         }])
     }
 
+    fn select_research(&mut self, tech_id: TechId) -> Result<Vec<GameEvent>, GameError> {
+        self.state
+            .empire
+            .research
+            .select_research(tech_id.clone(), &self.db)?;
+        Ok(vec![GameEvent::ResearchSelected { tech_id }])
+    }
+
     fn end_turn(&mut self) -> Vec<GameEvent> {
         let mut events = Vec::new();
         let mut credits_delta: i32 = 0;
@@ -472,6 +515,17 @@ impl GameEngine {
 
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;
+
+        // 3. Forschungspunkte in die aktive Technologie investieren.
+        if let Some(tech_id) = self
+            .state
+            .empire
+            .research
+            .advance(research_delta, &self.db)
+        {
+            events.push(GameEvent::TechResearched { tech_id });
+        }
+
         self.state.turn += 1;
 
         events.push(GameEvent::TurnEnded {

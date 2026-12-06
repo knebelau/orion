@@ -92,7 +92,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M6: Forschung & Technologiebaum
+## [x] M6: Forschung & Technologiebaum
+**Status:** Erledigt
 **Ziel:** Datengetriebener Tech-Tree mit echten Freischaltungen.
 
 - **Core (`moo-core`):**

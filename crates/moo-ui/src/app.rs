@@ -1,12 +1,13 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    DataError, FleetId, GameCommand, GameEngine, SystemId, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT,
-    MIN_SYSTEM_COUNT,
+    DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId, DEFAULT_SYSTEM_COUNT,
+    MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT,
 };
 
 use crate::views::{
     starmap::{draw_starmap, StarmapCamera},
     system_panel::draw_system_panel,
+    tech::draw_tech_window,
 };
 
 const DEFAULT_SEED: u64 = 42;
@@ -19,6 +20,8 @@ pub struct OrionApp {
     selected_fleet: Option<FleetId>,
     seed_input: String,
     system_count_input: usize,
+    show_tech_window: bool,
+    status_notice: Option<String>,
     status_error: Option<String>,
 }
 
@@ -34,6 +37,8 @@ impl OrionApp {
             selected_fleet: None,
             seed_input: DEFAULT_SEED.to_string(),
             system_count_input: DEFAULT_SYSTEM_COUNT,
+            show_tech_window: false,
+            status_notice: None,
             status_error: None,
         })
     }
@@ -41,13 +46,25 @@ impl OrionApp {
     fn execute_command(&mut self, cmd: GameCommand) {
         let is_new_game = matches!(cmd, GameCommand::NewGame { .. });
         match self.engine.execute(cmd) {
-            Ok(_) => {
+            Ok(events) => {
                 self.status_error = None;
+                self.status_notice = None;
                 if is_new_game {
                     self.camera.reset();
                     self.selected_system =
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
                     self.selected_fleet = None;
+                    self.show_tech_window = false;
+                }
+                for event in events {
+                    if let GameEvent::TechResearched { tech_id } = event {
+                        let tech_name = self
+                            .engine
+                            .db()
+                            .tech(&tech_id)
+                            .map_or_else(|| tech_id.as_str().to_string(), |t| t.name.clone());
+                        self.status_notice = Some(format!("Technologie erforscht: {tech_name}!"));
+                    }
                 }
                 // Selektierte Flotte bereinigen, falls sie nicht mehr existiert oder im Transit ist.
                 if let Some(fleet_id) = self.selected_fleet {
@@ -92,8 +109,13 @@ impl eframe::App for OrionApp {
 
         let turn = self.engine.state().turn;
         let credits = self.engine.state().empire.credits;
-        let research = self.engine.state().empire.research_points;
+        let research = &self.engine.state().empire.research;
         let income = self.engine.empire_income();
+        let active_tech_label = research
+            .active_tech
+            .as_ref()
+            .and_then(|id| self.engine.db().tech(id))
+            .map(|t| format!("{} ({}/{})", t.name, research.progress, t.cost));
 
         egui::TopBottomPanel::top("orion_top_bar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -109,10 +131,19 @@ impl eframe::App for OrionApp {
                 );
                 ui.separator();
 
-                ui.colored_label(
-                    Color32::from_rgb(110, 200, 255),
-                    format!("Forschung: {research} ({:+})", income.research_per_turn),
-                );
+                let tech_btn_text = match &active_tech_label {
+                    Some(active) => format!("Forschung: {active} ({:+})", income.research_per_turn),
+                    None => format!("Forschung: Keine ({:+})", income.research_per_turn),
+                };
+                if ui
+                    .selectable_label(
+                        self.show_tech_window,
+                        RichText::new(tech_btn_text).color(Color32::from_rgb(110, 200, 255)),
+                    )
+                    .clicked()
+                {
+                    self.show_tech_window = !self.show_tech_window;
+                }
                 ui.separator();
 
                 if ui
@@ -143,6 +174,11 @@ impl eframe::App for OrionApp {
 
                 if ui.button("Zentrieren").clicked() {
                     self.camera.reset();
+                }
+
+                if let Some(notice) = &self.status_notice {
+                    ui.separator();
+                    ui.colored_label(Color32::from_rgb(120, 230, 145), notice);
                 }
 
                 if let Some(err) = &self.status_error {
@@ -191,6 +227,11 @@ impl eframe::App for OrionApp {
             });
 
         if let Some(cmd) = map_cmd {
+            self.execute_command(cmd);
+        }
+
+        let tech_cmd = draw_tech_window(ctx, &self.engine, &mut self.show_tech_window);
+        if let Some(cmd) = tech_cmd {
             self.execute_command(cmd);
         }
     }

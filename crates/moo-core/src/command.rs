@@ -3,7 +3,7 @@ use thiserror::Error;
 
 use crate::{
     colony::ColonyId,
-    data::BuildingId,
+    data::{BuildingId, TechId},
     fleet::FleetId,
     galaxy::{PlanetId, SystemId},
 };
@@ -42,7 +42,9 @@ pub enum GameCommand {
         fleet_id: FleetId,
         planet_id: PlanetId,
     },
-    /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Flotten & Ressourcen.
+    /// Wählt eine Technologie als aktives Forschungsprojekt aus.
+    SelectResearch { tech_id: TechId },
+    /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
     EndTurn,
 }
 
@@ -95,6 +97,10 @@ pub enum GameEvent {
         colony_id: ColonyId,
         new_population: u32,
     },
+    /// Eine Technologie wurde als aktives Forschungsprojekt ausgewählt.
+    ResearchSelected { tech_id: TechId },
+    /// Eine Technologie wurde vollständig erforscht und freigeschaltet.
+    TechResearched { tech_id: TechId },
     /// Eine Runde wurde erfolgreich abgeschlossen.
     TurnEnded {
         new_turn: u32,

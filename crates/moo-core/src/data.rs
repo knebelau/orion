@@ -21,9 +21,16 @@ impl BuildingId {
 }
 
 /// Typisierte Technologie-ID aus `assets/data/techs.ron`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct TechId(pub String);
+
+impl TechId {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 
 /// Typisierte Schiffsrumpf-ID aus `assets/data/hulls.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -56,6 +63,8 @@ pub struct TechDef {
     pub id: TechId,
     pub name: String,
     pub category: String,
+    #[serde(default)]
+    pub description: String,
     pub cost: i32,
     pub prerequisites: Vec<TechId>,
 }
@@ -101,6 +110,8 @@ pub enum DataError {
         id: String,
         cost: i32,
     },
+    #[error("Zyklische Tech-Abhängigkeit entdeckt bei '{tech_id}'")]
+    CyclicTechDependency { tech_id: String },
 }
 
 /// Read-only Datenbank aller statischen Spielinhalte (geladen aus `assets/data/*.ron`).
@@ -171,6 +182,33 @@ impl GameDatabase {
         self.techs.iter().find(|t| &t.id == id)
     }
 
+    /// Liefert alle Gebäude, die durch diese Technologie freigeschaltet werden.
+    #[must_use]
+    pub fn buildings_unlocked_by(&self, tech_id: &TechId) -> Vec<&BuildingDef> {
+        self.buildings
+            .iter()
+            .filter(|b| b.required_tech.as_ref() == Some(tech_id))
+            .collect()
+    }
+
+    /// Liefert alle Schiffsrümpfe, die durch diese Technologie freigeschaltet werden.
+    #[must_use]
+    pub fn hulls_unlocked_by(&self, tech_id: &TechId) -> Vec<&HullDef> {
+        self.hulls
+            .iter()
+            .filter(|h| h.required_tech.as_ref() == Some(tech_id))
+            .collect()
+    }
+
+    /// Liefert alle Waffen, die durch diese Technologie freigeschaltet werden.
+    #[must_use]
+    pub fn weapons_unlocked_by(&self, tech_id: &TechId) -> Vec<&WeaponDef> {
+        self.weapons
+            .iter()
+            .filter(|w| w.required_tech.as_ref() == Some(tech_id))
+            .collect()
+    }
+
     fn validate(&self) -> Result<(), DataError> {
         let mut tech_ids = HashSet::new();
         for tech in &self.techs {
@@ -198,6 +236,17 @@ impl GameDatabase {
                         missing_tech: prereq.0.clone(),
                     });
                 }
+            }
+        }
+
+        // Zyklusprüfung im Tech-Abhängigkeitsgraphen (DFS).
+        for tech in &self.techs {
+            let mut visiting = HashSet::new();
+            let mut visited = HashSet::new();
+            if self.has_tech_cycle(&tech.id, &mut visiting, &mut visited) {
+                return Err(DataError::CyclicTechDependency {
+                    tech_id: tech.id.0.clone(),
+                });
             }
         }
 
@@ -280,5 +329,29 @@ impl GameDatabase {
         }
 
         Ok(())
+    }
+
+    fn has_tech_cycle<'a>(
+        &'a self,
+        tech_id: &'a TechId,
+        visiting: &mut HashSet<&'a TechId>,
+        visited: &mut HashSet<&'a TechId>,
+    ) -> bool {
+        if visited.contains(tech_id) {
+            return false;
+        }
+        if !visiting.insert(tech_id) {
+            return true;
+        }
+        if let Some(tech) = self.tech(tech_id) {
+            for prereq in &tech.prerequisites {
+                if self.has_tech_cycle(prereq, visiting, visited) {
+                    return true;
+                }
+            }
+        }
+        visiting.remove(tech_id);
+        visited.insert(tech_id);
+        false
     }
 }
