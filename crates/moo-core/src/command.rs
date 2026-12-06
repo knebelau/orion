@@ -8,6 +8,7 @@ use crate::{
     events::{ActiveEventId, EventId},
     fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{PlanetId, SystemId},
+    state::GameResult,
 };
 
 /// Alle Zustandsänderungen in `moo-core` laufen ausschließlich über `GameCommand`.
@@ -62,6 +63,8 @@ pub enum GameCommand {
         active_id: ActiveEventId,
         choice_index: usize,
     },
+    /// Lädt einen serialisierten Spielzustand (RON-String).
+    LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
     EndTurn,
 }
@@ -158,6 +161,10 @@ pub enum GameEvent {
         event_id: EventId,
         choice_index: usize,
     },
+    /// Ein serialisierter Spielstand wurde erfolgreich geladen.
+    GameLoaded { turn: u32, seed: u64 },
+    /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.
+    GameEnded { result: GameResult },
     /// Eine Runde wurde erfolgreich abgeschlossen.
     TurnEnded {
         new_turn: u32,

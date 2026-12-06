@@ -17,7 +17,7 @@ pub const HOME_START_POPULATION: u32 = 6;
 pub const STARTING_CREDITS: i32 = 100;
 
 /// Eindeutige ID eines Imperiums.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct EmpireId(pub u32);
 
 /// Eindeutige ID einer Kolonie.
@@ -40,6 +40,17 @@ impl Empire {
         Self {
             id: EmpireId(0),
             name: "Terranische Föderation".to_string(),
+            credits: STARTING_CREDITS,
+            research_points: 0,
+            research: ResearchState::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn new_ai(id: EmpireId, name: impl Into<String>) -> Self {
+        Self {
+            id,
+            name: name.into(),
             credits: STARTING_CREDITS,
             research_points: 0,
             research: ResearchState::default(),

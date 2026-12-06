@@ -1,9 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    colony::{Colony, ColonyId, ColonyYields, Empire, EmpireIncome},
+    colony::{Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome},
     combat::{CombatReport, CombatReportId, PIRATE_EMPIRE_ID},
     data::GameDatabase,
     events::{ActiveEvent, EventId},
@@ -13,6 +13,27 @@ use crate::{
     galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
 };
 
+/// Imperiums-ID der ersten KI-Fraktion.
+pub const AI_EMPIRE_ID: EmpireId = EmpireId(1);
+
+/// Art des Spielendes (Sieg- oder Niederlage-Bedingung).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VictoryKind {
+    /// Eroberung: Alle gegnerischen Kolonien wurden vernichtet.
+    Conquest,
+    /// Technologie: Alle Technologien im Tech-Tree wurden erforscht.
+    Technology,
+}
+
+/// Ergebnis einer abgeschlossenen Spielpartie.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameResult {
+    pub winner: EmpireId,
+    pub winner_name: String,
+    pub kind: VictoryKind,
+    pub turn: u32,
+}
+
 /// Vollständiger, serialisierbarer Spielzustand von `moo-core`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameState {
@@ -21,14 +42,17 @@ pub struct GameState {
     pub rng_counter: u64,
     pub galaxy: Galaxy,
     pub empire: Empire,
+    pub ai_empires: Vec<Empire>,
     pub colonies: Vec<Colony>,
     pub fleets: Vec<Fleet>,
     pub ship_designs: Vec<ShipDesign>,
     pub explored_systems: BTreeSet<SystemId>,
+    pub ai_explored_systems: BTreeMap<EmpireId, BTreeSet<SystemId>>,
     pub pending_events: Vec<ActiveEvent>,
     pub event_flags: BTreeSet<String>,
     pub triggered_events: BTreeSet<EventId>,
     pub combat_reports: Vec<CombatReport>,
+    pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
     pub next_fleet_id: u32,
     pub next_ship_id: u32,
@@ -53,9 +77,12 @@ impl GameState {
         let mut colonies = Vec::new();
         let mut fleets = Vec::new();
         let mut explored_systems = BTreeSet::new();
+        let mut ai_empires = Vec::new();
+        let mut ai_explored_systems = BTreeMap::new();
         let mut next_colony_id = 1_u32;
         let mut next_fleet_id = 1_u32;
         let mut next_ship_id = 1_u32;
+        let mut ai_home_system_id = None;
 
         // Heimatkolonie & Startflotten in System 0 anlegen.
         if let Some(home_system) = galaxy.systems.first() {
@@ -96,12 +123,64 @@ impl GameState {
             });
             next_fleet_id += 1;
             next_ship_id += 1;
+
+            // KI-Fraktion auf dem am weitesten entfernten System (SystemId >= 2) starten.
+            let farthest = galaxy
+                .systems
+                .iter()
+                .filter(|s| s.id.0 >= 2 && !s.planets.is_empty())
+                .max_by(|a, b| {
+                    let da = (a.x - home_system.x).hypot(a.y - home_system.y);
+                    let db = (b.x - home_system.x).hypot(b.y - home_system.y);
+                    da.total_cmp(&db)
+                });
+
+            if let Some(ai_sys) = farthest {
+                let ai_empire = Empire::new_ai(AI_EMPIRE_ID, "Zeta-Kollektiv");
+                ai_home_system_id = Some(ai_sys.id);
+
+                let mut ai_seen = BTreeSet::new();
+                ai_seen.insert(ai_sys.id);
+                ai_explored_systems.insert(ai_empire.id, ai_seen);
+
+                if let Some(ai_planet) = ai_sys.planets.first() {
+                    colonies.push(Colony::new_home(
+                        ColonyId(next_colony_id),
+                        ai_sys.id,
+                        ai_planet,
+                        ai_empire.id,
+                    ));
+                    next_colony_id += 1;
+                }
+
+                fleets.push(Fleet {
+                    id: FleetId(next_fleet_id),
+                    owner: ai_empire.id,
+                    name: "Zeta-Späher I".to_string(),
+                    ships: vec![Ship::new_scout(ShipId(next_ship_id))],
+                    status: FleetStatus::Orbiting(ai_sys.id),
+                });
+                next_fleet_id += 1;
+                next_ship_id += 1;
+
+                fleets.push(Fleet {
+                    id: FleetId(next_fleet_id),
+                    owner: ai_empire.id,
+                    name: "Zeta-Kolonieschiff I".to_string(),
+                    ships: vec![Ship::new_colony_ship(ShipId(next_ship_id))],
+                    status: FleetStatus::Orbiting(ai_sys.id),
+                });
+                next_fleet_id += 1;
+                next_ship_id += 1;
+
+                ai_empires.push(ai_empire);
+            }
         }
 
-        // Neutrale Piraten-/Wächter-Flotten in bis zu 4 reichen Systemen (SystemId >= 2) platzieren.
+        // Neutrale Piraten-/Wächter-Flotten in bis zu 4 reichen Systemen (SystemId >= 2, nicht KI-Heimat) platzieren.
         let mut guardian_count = 0_usize;
         for system in &galaxy.systems {
-            if system.id.0 < 2 || guardian_count >= 4 {
+            if system.id.0 < 2 || Some(system.id) == ai_home_system_id || guardian_count >= 4 {
                 continue;
             }
             let has_rich_planet = system.planets.iter().any(|p| {
@@ -133,20 +212,42 @@ impl GameState {
             rng_counter: 0,
             galaxy,
             empire,
+            ai_empires,
             colonies,
             fleets,
             ship_designs,
             explored_systems,
+            ai_explored_systems,
             pending_events: Vec::new(),
             event_flags: BTreeSet::new(),
             triggered_events: BTreeSet::new(),
             combat_reports: Vec::new(),
+            game_result: None,
             next_colony_id,
             next_fleet_id,
             next_ship_id,
             next_design_id,
             next_active_event_id: 1,
             next_combat_report_id: 1,
+        }
+    }
+
+    /// Liefert ein Imperium (Spieler oder KI) anhand seiner `EmpireId`.
+    #[must_use]
+    pub fn empire_by_id(&self, id: EmpireId) -> Option<&Empire> {
+        if self.empire.id == id {
+            Some(&self.empire)
+        } else {
+            self.ai_empires.iter().find(|e| e.id == id)
+        }
+    }
+
+    /// Liefert eine veränderliche Referenz auf ein Imperium (Spieler oder KI).
+    pub fn empire_by_id_mut(&mut self, id: EmpireId) -> Option<&mut Empire> {
+        if self.empire.id == id {
+            Some(&mut self.empire)
+        } else {
+            self.ai_empires.iter_mut().find(|e| e.id == id)
         }
     }
 

@@ -139,7 +139,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M9: KI-Gegner, Siegbedingungen & Save/Load
+## [x] M9: KI-Gegner, Siegbedingungen & Save/Load
+**Status:** Erledigt
 **Ziel:** Vollständige Spielpartie gegen mindestens eine KI-Fraktion inkl. Speichern & Laden.
 
 - **Core (`moo-core`):**

@@ -80,7 +80,7 @@ const ROMAN_ORBITS: &[&str] = &["I", "II", "III", "IV", "V", "VI"];
 pub struct SystemId(pub u32);
 
 /// Eindeutige ID eines Planeten.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PlanetId(pub u32);
 
 /// Spektralklasse eines Sterns.

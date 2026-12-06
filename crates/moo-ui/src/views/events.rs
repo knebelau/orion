@@ -102,6 +102,13 @@ impl EventLog {
                     };
                     Some(format!("[R{turn}] Raumkampf in {sys}: {outcome_str}!"))
                 }
+                GameEvent::GameLoaded { turn, seed } => {
+                    Some(format!("[R{turn}] Spielstand geladen (Seed {seed})."))
+                }
+                GameEvent::GameEnded { result } => Some(format!(
+                    "[R{}] Spiel beendet – Gewinner: {} ({:?})!",
+                    result.turn, result.winner_name, result.kind
+                )),
                 GameEvent::TurnEnded {
                     new_turn,
                     credits_delta,

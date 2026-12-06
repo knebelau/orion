@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod colony;
 pub mod combat;
 pub mod command;
@@ -8,6 +9,7 @@ pub mod galaxy;
 pub mod state;
 pub mod tech;
 
+pub use ai::generate_ai_commands;
 pub use colony::{
     BuildQueueItem, BuildTarget, Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome,
     GROWTH_THRESHOLD, HOME_START_POPULATION, STARVATION_THRESHOLD, STARTING_CREDITS,
@@ -33,7 +35,7 @@ pub use galaxy::{
     Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
     DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
 };
-pub use state::GameState;
+pub use state::{GameResult, GameState, VictoryKind, AI_EMPIRE_ID};
 pub use tech::{ResearchState, TechStatus};
 
 /// Zentrale, headless Spiel-Engine. Mutationen erfolgen ausschließlich über `execute`.
@@ -228,8 +230,16 @@ impl GameEngine {
         Some(calculate_travel_turns(origin, dest, fleet.speed()))
     }
 
+    /// Serialisiert den kompletten `GameState` als lesbaren RON-String (Save/Load).
+    pub fn save_to_ron(&self) -> Result<String, GameError> {
+        ron::ser::to_string_pretty(&self.state, ron::ser::PrettyConfig::default()).map_err(|e| {
+            GameError::InvalidCommand(format!("Spielstand konnte nicht serialisiert werden: {e}"))
+        })
+    }
+
     /// Führt ein `GameCommand` aus und gibt resultierende `GameEvent`s zurück.
     pub fn execute(&mut self, cmd: GameCommand) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
         match cmd {
             GameCommand::NoOp => Ok(vec![GameEvent::NoOpExecuted]),
             GameCommand::NewGame { seed, system_count } => {
@@ -242,6 +252,7 @@ impl GameEngine {
                 self.state = GameState::with_system_count(seed, system_count);
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
+            GameCommand::LoadGame { serialized_state } => self.load_from_ron(&serialized_state),
             GameCommand::SetColonyFocus {
                 colony_id,
                 farmers,
@@ -251,11 +262,11 @@ impl GameEngine {
             GameCommand::QueueBuilding {
                 colony_id,
                 building_id,
-            } => self.queue_building(colony_id, building_id),
+            } => self.queue_building_for(player_id, colony_id, building_id),
             GameCommand::QueueShip {
                 colony_id,
                 design_id,
-            } => self.queue_ship(colony_id, design_id),
+            } => self.queue_ship_for(player_id, colony_id, design_id),
             GameCommand::CancelBuildItem {
                 colony_id,
                 queue_index,
@@ -268,18 +279,62 @@ impl GameEngine {
             GameCommand::MoveFleet {
                 fleet_id,
                 target_system,
-            } => self.move_fleet(fleet_id, target_system),
+            } => self.move_fleet_for(player_id, fleet_id, target_system),
             GameCommand::ColonizePlanet {
                 fleet_id,
                 planet_id,
-            } => self.colonize_planet(fleet_id, planet_id),
-            GameCommand::SelectResearch { tech_id } => self.select_research(tech_id),
+            } => self.colonize_planet_for(player_id, fleet_id, planet_id),
+            GameCommand::SelectResearch { tech_id } => self.select_research_for(player_id, tech_id),
             GameCommand::ResolveEvent {
                 active_id,
                 choice_index,
             } => events::resolve_event(active_id, choice_index, &mut self.state, &self.db),
             GameCommand::EndTurn => self.end_turn(),
         }
+    }
+
+    fn execute_ai_command(
+        &mut self,
+        empire_id: EmpireId,
+        cmd: GameCommand,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        match cmd {
+            GameCommand::QueueBuilding {
+                colony_id,
+                building_id,
+            } => self.queue_building_for(empire_id, colony_id, building_id),
+            GameCommand::QueueShip {
+                colony_id,
+                design_id,
+            } => self.queue_ship_for(empire_id, colony_id, design_id),
+            GameCommand::MoveFleet {
+                fleet_id,
+                target_system,
+            } => self.move_fleet_for(empire_id, fleet_id, target_system),
+            GameCommand::ColonizePlanet {
+                fleet_id,
+                planet_id,
+            } => self.colonize_planet_for(empire_id, fleet_id, planet_id),
+            GameCommand::SelectResearch { tech_id } => self.select_research_for(empire_id, tech_id),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    fn load_from_ron(&mut self, serialized_state: &str) -> Result<Vec<GameEvent>, GameError> {
+        let loaded: GameState = ron::from_str(serialized_state).map_err(|e| {
+            GameError::InvalidCommand(format!("Ungültiger Spielstand (RON-Fehler): {e}"))
+        })?;
+
+        if loaded.galaxy.systems.is_empty() || loaded.turn == 0 {
+            return Err(GameError::InvalidCommand(
+                "Geladener Spielstand ist unvollständig.".to_string(),
+            ));
+        }
+
+        let turn = loaded.turn;
+        let seed = loaded.seed;
+        self.state = loaded;
+        Ok(vec![GameEvent::GameLoaded { turn, seed }])
     }
 
     fn set_colony_focus(
@@ -314,8 +369,9 @@ impl GameEngine {
         Ok(vec![GameEvent::ColonyFocusUpdated { colony_id }])
     }
 
-    fn queue_building(
+    fn queue_building_for(
         &mut self,
+        empire_id: EmpireId,
         colony_id: ColonyId,
         building_id: BuildingId,
     ) -> Result<Vec<GameEvent>, GameError> {
@@ -327,7 +383,11 @@ impl GameEngine {
         };
 
         if let Some(req_tech) = &def.required_tech {
-            if !self.state.empire.research.is_unlocked(req_tech) {
+            let unlocked = self
+                .state
+                .empire_by_id(empire_id)
+                .is_some_and(|e| e.research.is_unlocked(req_tech));
+            if !unlocked {
                 return Err(GameError::InvalidCommand(format!(
                     "Gebäude '{}' benötigt Technologie '{}'.",
                     def.name, req_tech.0
@@ -335,7 +395,12 @@ impl GameEngine {
             }
         }
 
-        let Some(colony) = self.state.colonies.iter_mut().find(|c| c.id == colony_id) else {
+        let Some(colony) = self
+            .state
+            .colonies
+            .iter_mut()
+            .find(|c| c.id == colony_id && c.owner == empire_id)
+        else {
             return Err(GameError::InvalidCommand(format!(
                 "Kolonie {:?} existiert nicht.",
                 colony_id
@@ -371,8 +436,9 @@ impl GameEngine {
         }])
     }
 
-    fn queue_ship(
+    fn queue_ship_for(
         &mut self,
+        empire_id: EmpireId,
         colony_id: ColonyId,
         design_id: ShipDesignId,
     ) -> Result<Vec<GameEvent>, GameError> {
@@ -383,7 +449,12 @@ impl GameEngine {
             )));
         }
 
-        let Some(colony) = self.state.colonies.iter_mut().find(|c| c.id == colony_id) else {
+        let Some(colony) = self
+            .state
+            .colonies
+            .iter_mut()
+            .find(|c| c.id == colony_id && c.owner == empire_id)
+        else {
             return Err(GameError::InvalidCommand(format!(
                 "Kolonie {:?} existiert nicht.",
                 colony_id
@@ -470,8 +541,9 @@ impl GameEngine {
         }
     }
 
-    fn move_fleet(
+    fn move_fleet_for(
         &mut self,
+        empire_id: EmpireId,
         fleet_id: FleetId,
         target_system: SystemId,
     ) -> Result<Vec<GameEvent>, GameError> {
@@ -489,7 +561,7 @@ impl GameEngine {
             )));
         };
 
-        if self.state.fleets[fleet_idx].owner != self.state.empire.id {
+        if self.state.fleets[fleet_idx].owner != empire_id {
             return Err(GameError::InvalidCommand(
                 "Fremde Flotten können nicht gesteuert werden.".to_string(),
             ));
@@ -535,8 +607,9 @@ impl GameEngine {
         }])
     }
 
-    fn colonize_planet(
+    fn colonize_planet_for(
         &mut self,
+        empire_id: EmpireId,
         fleet_id: FleetId,
         planet_id: PlanetId,
     ) -> Result<Vec<GameEvent>, GameError> {
@@ -547,7 +620,7 @@ impl GameEngine {
             )));
         };
 
-        if self.state.fleets[fleet_idx].owner != self.state.empire.id {
+        if self.state.fleets[fleet_idx].owner != empire_id {
             return Err(GameError::InvalidCommand(
                 "Fremde Flotten können nicht kolonisieren.".to_string(),
             ));
@@ -598,47 +671,81 @@ impl GameEngine {
         let colony_id = ColonyId(self.state.next_colony_id);
         self.state.next_colony_id += 1;
 
-        let new_colony = Colony::new_outpost(colony_id, system_id, &planet, self.state.empire.id);
+        let new_colony = Colony::new_outpost(colony_id, system_id, &planet, empire_id);
         self.state.colonies.push(new_colony);
-        self.state.explored_systems.insert(system_id);
+        if empire_id == self.state.empire.id {
+            self.state.explored_systems.insert(system_id);
+        } else {
+            self.state
+                .ai_explored_systems
+                .entry(empire_id)
+                .or_default()
+                .insert(system_id);
+        }
 
         let mut emitted = vec![GameEvent::PlanetColonized {
             colony_id,
             system_id,
             planet_id,
         }];
-        emitted.extend(events::trigger_events(
-            EventTrigger::OnColonyFounded,
-            EventContext {
-                system_id: Some(system_id),
-                planet_id: Some(planet_id),
-                colony_id: Some(colony_id),
-            },
-            &mut self.state,
-            &self.db,
-        ));
+        if empire_id == self.state.empire.id {
+            emitted.extend(events::trigger_events(
+                EventTrigger::OnColonyFounded,
+                EventContext {
+                    system_id: Some(system_id),
+                    planet_id: Some(planet_id),
+                    colony_id: Some(colony_id),
+                },
+                &mut self.state,
+                &self.db,
+            ));
+        }
 
         Ok(emitted)
     }
 
-    fn select_research(&mut self, tech_id: TechId) -> Result<Vec<GameEvent>, GameError> {
-        self.state
-            .empire
+    fn select_research_for(
+        &mut self,
+        empire_id: EmpireId,
+        tech_id: TechId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let Some(empire) = self.state.empire_by_id_mut(empire_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Imperium {:?} existiert nicht.",
+                empire_id
+            )));
+        };
+        empire
             .research
             .select_research(tech_id.clone(), &self.db)?;
         Ok(vec![GameEvent::ResearchSelected { tech_id }])
     }
 
     fn end_turn(&mut self) -> Result<Vec<GameEvent>, GameError> {
+        if self.state.game_result.is_some() {
+            return Err(GameError::InvalidCommand(
+                "Das Spiel ist bereits beendet.".to_string(),
+            ));
+        }
         if self.state.has_blocking_events() {
             return Err(GameError::InvalidCommand(
                 "Offenes Pflicht-Event muss zuerst entschieden werden.".to_string(),
             ));
         }
 
+        // 0. KI-Fraktionen generieren und führen ihre Runden-Kommandos aus.
+        let ai_ids: Vec<EmpireId> = self.state.ai_empires.iter().map(|e| e.id).collect();
+        for ai_id in ai_ids {
+            let ai_cmds = ai::generate_ai_commands(&self.state, &self.db, ai_id);
+            for cmd in ai_cmds {
+                let _ = self.execute_ai_command(ai_id, cmd);
+            }
+        }
+
         let mut events = Vec::new();
         let mut credits_delta: i32 = 0;
         let mut research_delta: i32 = 0;
+        let mut ai_deltas: Vec<(EmpireId, i32, i32)> = Vec::new();
         let mut newly_explored_systems = Vec::new();
         let mut built_ships: Vec<(ColonyId, SystemId, EmpireId, ShipDesignId)> = Vec::new();
 
@@ -652,6 +759,12 @@ impl GameEngine {
             if colony.owner == self.state.empire.id {
                 credits_delta += yields.credits;
                 research_delta += yields.research;
+            } else if let Some((_, cr, rp)) = ai_deltas.iter_mut().find(|(id, _, _)| *id == colony.owner)
+            {
+                *cr += yields.credits;
+                *rp += yields.research;
+            } else {
+                ai_deltas.push((colony.owner, yields.credits, yields.research));
             }
 
             let completed =
@@ -727,6 +840,12 @@ impl GameEngine {
                         events.push(GameEvent::SystemExplored {
                             system_id: destination,
                         });
+                    } else if fleet.owner != self.state.empire.id {
+                        self.state
+                            .ai_explored_systems
+                            .entry(fleet.owner)
+                            .or_default()
+                            .insert(destination);
                     }
                 } else {
                     fleet.status = FleetStatus::InTransit {
@@ -744,6 +863,15 @@ impl GameEngine {
 
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;
+
+        // KI-Ressourcen & KI-Forschung fortschreiben.
+        for (ai_id, ai_cr, ai_rp) in ai_deltas {
+            if let Some(ai_emp) = self.state.empire_by_id_mut(ai_id) {
+                ai_emp.credits += ai_cr;
+                ai_emp.research_points += ai_rp;
+                ai_emp.research.advance(ai_rp, &self.db);
+            }
+        }
 
         // 3. Forschungspunkte in die aktive Technologie investieren.
         let mut tech_completed = false;
@@ -788,6 +916,12 @@ impl GameEngine {
             &self.db,
         ));
 
+        // 5. Sieg-/Niederlage-Bedingungen prüfen.
+        if let Some(result) = self.evaluate_victory_conditions() {
+            self.state.game_result = Some(result.clone());
+            events.push(GameEvent::GameEnded { result });
+        }
+
         events.push(GameEvent::TurnEnded {
             new_turn: self.state.turn,
             credits_delta,
@@ -795,6 +929,73 @@ impl GameEngine {
         });
 
         Ok(events)
+    }
+
+    fn evaluate_victory_conditions(&self) -> Option<GameResult> {
+        let player_id = self.state.empire.id;
+        let player_colonies = self
+            .state
+            .colonies
+            .iter()
+            .filter(|c| c.owner == player_id)
+            .count();
+
+        if player_colonies == 0 {
+            let winner = self
+                .state
+                .ai_empires
+                .first()
+                .map_or((PIRATE_EMPIRE_ID, "Gegner".to_string()), |ai| {
+                    (ai.id, ai.name.clone())
+                });
+            return Some(GameResult {
+                winner: winner.0,
+                winner_name: winner.1,
+                kind: VictoryKind::Conquest,
+                turn: self.state.turn,
+            });
+        }
+
+        if !self.state.ai_empires.is_empty() {
+            let surviving_ai_colonies = self
+                .state
+                .colonies
+                .iter()
+                .filter(|c| self.state.ai_empires.iter().any(|ai| ai.id == c.owner))
+                .count();
+            if surviving_ai_colonies == 0 {
+                return Some(GameResult {
+                    winner: player_id,
+                    winner_name: self.state.empire.name.clone(),
+                    kind: VictoryKind::Conquest,
+                    turn: self.state.turn,
+                });
+            }
+        }
+
+        let total_techs = self.db.techs.len();
+        if total_techs > 0 {
+            if self.state.empire.research.unlocked_techs.len() >= total_techs {
+                return Some(GameResult {
+                    winner: player_id,
+                    winner_name: self.state.empire.name.clone(),
+                    kind: VictoryKind::Technology,
+                    turn: self.state.turn,
+                });
+            }
+            for ai in &self.state.ai_empires {
+                if ai.research.unlocked_techs.len() >= total_techs {
+                    return Some(GameResult {
+                        winner: ai.id,
+                        winner_name: ai.name.clone(),
+                        kind: VictoryKind::Technology,
+                        turn: self.state.turn,
+                    });
+                }
+            }
+        }
+
+        None
     }
 }
 
@@ -849,7 +1050,14 @@ mod tests {
         assert_eq!(engine.state().turn, 1);
         assert_eq!(engine.state().seed, 42);
         assert_eq!(engine.state().galaxy.systems.len(), DEFAULT_SYSTEM_COUNT);
-        assert_eq!(engine.state().colonies.len(), 1);
+        let player_colonies = engine
+            .state()
+            .colonies
+            .iter()
+            .filter(|c| c.owner == engine.state().empire.id)
+            .count();
+        assert_eq!(player_colonies, 1);
+        assert_eq!(engine.state().ai_empires.len(), 1);
         let player_fleets = engine
             .state()
             .fleets
@@ -1207,7 +1415,23 @@ mod tests {
     fn fleet_moves_over_multiple_turns_and_explores_target_system() {
         let mut engine = test_engine(42);
         let scout_id = FleetId(1);
-        let target = SystemId(1);
+        let home = engine.state().galaxy.system(SystemId(0)).expect("Home");
+        let target = engine
+            .state()
+            .galaxy
+            .systems
+            .iter()
+            .filter(|s| {
+                s.id != SystemId(0)
+                    && engine.state().fleets_orbiting(s.id).is_empty()
+            })
+            .min_by(|a, b| {
+                let da = (a.x - home.x).hypot(a.y - home.y);
+                let db = (b.x - home.x).hypot(b.y - home.y);
+                da.total_cmp(&db)
+            })
+            .expect("Nachbarsystem muss existieren")
+            .id;
 
         assert!(!engine.state().is_explored(target));
         let expected_turns = engine
@@ -1314,7 +1538,13 @@ mod tests {
                 ..
             } if *planet_id == uninhabited
         )));
-        assert_eq!(engine.state().colonies.len(), 2);
+        let player_colonies = engine
+            .state()
+            .colonies
+            .iter()
+            .filter(|c| c.owner == engine.state().empire.id)
+            .count();
+        assert_eq!(player_colonies, 2);
         assert!(engine.state().colony_on_planet(uninhabited).is_some());
         assert!(engine.state().fleet(colony_fleet_id).is_none());
     }

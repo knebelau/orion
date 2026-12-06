@@ -7,6 +7,8 @@ use moo_core::{
 use crate::views::{
     combat_report::draw_combat_report_modal,
     events::{draw_event_modal, EventLog},
+    factions::{draw_factions_window, draw_game_over_modal},
+    save_load::{draw_save_load_window, SaveLoadState},
     ship_designer::{draw_ship_designer_window, ShipDesignerState},
     starmap::{draw_starmap, StarmapCamera},
     system_panel::draw_system_panel,
@@ -25,6 +27,9 @@ pub struct OrionApp {
     system_count_input: usize,
     show_tech_window: bool,
     show_ship_designer: bool,
+    show_factions: bool,
+    show_save_load: bool,
+    save_load_state: SaveLoadState,
     ship_designer: ShipDesignerState,
     active_combat_report: Option<CombatReportId>,
     show_event_log: bool,
@@ -52,6 +57,9 @@ impl OrionApp {
             system_count_input: DEFAULT_SYSTEM_COUNT,
             show_tech_window: false,
             show_ship_designer: false,
+            show_factions: false,
+            show_save_load: false,
+            save_load_state: SaveLoadState::default(),
             ship_designer: ShipDesignerState::default(),
             active_combat_report: None,
             show_event_log: true,
@@ -63,11 +71,12 @@ impl OrionApp {
 
     fn execute_command(&mut self, cmd: GameCommand) {
         let is_new_game = matches!(cmd, GameCommand::NewGame { .. });
+        let is_load_game = matches!(cmd, GameCommand::LoadGame { .. });
         match self.engine.execute(cmd) {
             Ok(events) => {
                 self.status_error = None;
                 self.status_notice = None;
-                if is_new_game {
+                if is_new_game || is_load_game {
                     self.camera.reset();
                     self.selected_system =
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
@@ -75,7 +84,11 @@ impl OrionApp {
                     self.show_tech_window = false;
                     self.show_ship_designer = false;
                     self.active_combat_report = None;
-                    self.event_log.clear();
+                    self.seed_input = self.engine.state().seed.to_string();
+                    self.system_count_input = self.engine.state().galaxy.systems.len();
+                    if is_new_game {
+                        self.event_log.clear();
+                    }
                 }
                 self.event_log.record_events(&events, &self.engine);
                 for event in events {
@@ -92,6 +105,10 @@ impl OrionApp {
                         GameEvent::ShipDesignSaved { name, .. } => {
                             self.status_notice =
                                 Some(format!("Schiffsdesign '{name}' gespeichert."));
+                        }
+                        GameEvent::GameLoaded { turn, .. } => {
+                            self.status_notice =
+                                Some(format!("Spielstand geladen (Runde {turn})."));
                         }
                         GameEvent::CombatResolved { report_id, .. } => {
                             self.active_combat_report = Some(report_id);
@@ -179,14 +196,19 @@ impl eframe::App for OrionApp {
                 }
                 ui.separator();
 
-                let has_blocking = self.engine.has_blocking_events();
+                let has_blocking =
+                    self.engine.has_blocking_events() || self.engine.state().game_result.is_some();
                 let end_turn_resp = ui.add_enabled(
                     !has_blocking,
                     egui::Button::new(RichText::new("Runde beenden").strong()),
                 );
                 if has_blocking {
-                    end_turn_resp
-                        .on_disabled_hover_text("Offenes Pflicht-Event muss zuerst entschieden werden.");
+                    let reason = if self.engine.state().game_result.is_some() {
+                        "Die Partie ist beendet."
+                    } else {
+                        "Offenes Pflicht-Event muss zuerst entschieden werden."
+                    };
+                    end_turn_resp.on_disabled_hover_text(reason);
                 } else if end_turn_resp.clicked() {
                     end_turn_clicked = true;
                 }
@@ -198,8 +220,18 @@ impl eframe::App for OrionApp {
                 {
                     self.show_ship_designer = !self.show_ship_designer;
                 }
-                ui.separator();
-
+                if ui
+                    .selectable_label(self.show_factions, "Fraktionen")
+                    .clicked()
+                {
+                    self.show_factions = !self.show_factions;
+                }
+                if ui
+                    .selectable_label(self.show_save_load, "Speichern/Laden")
+                    .clicked()
+                {
+                    self.show_save_load = !self.show_save_load;
+                }
                 if ui
                     .selectable_label(self.show_event_log, "Log")
                     .clicked()
@@ -303,10 +335,25 @@ impl eframe::App for OrionApp {
             self.execute_command(cmd);
         }
 
+        draw_factions_window(ctx, &self.engine, &mut self.show_factions);
+
+        if let Some(load_cmd) = draw_save_load_window(
+            ctx,
+            &self.engine,
+            &mut self.save_load_state,
+            &mut self.show_save_load,
+        ) {
+            self.execute_command(load_cmd);
+        }
+
         draw_combat_report_modal(ctx, &self.engine, &mut self.active_combat_report);
 
         if let Some(event_cmd) = draw_event_modal(ctx, &self.engine) {
             self.execute_command(event_cmd);
+        }
+
+        if let Some(game_over_cmd) = draw_game_over_modal(ctx, &self.engine) {
+            self.execute_command(game_over_cmd);
         }
     }
 }

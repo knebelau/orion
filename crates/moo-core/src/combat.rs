@@ -336,7 +336,13 @@ mod tests {
             .expect("Design speichern");
 
         let design_id = ShipDesignId(3);
-        let fleet_count_before = engine.state().fleets.len();
+        let player_id = engine.state().empire.id;
+        let fleet_count_before = engine
+            .state()
+            .fleets
+            .iter()
+            .filter(|f| f.owner == player_id)
+            .count();
 
         engine
             .execute(GameCommand::QueueShip {
@@ -363,7 +369,13 @@ mod tests {
             built_event.is_some(),
             "GameEvent::ShipBuilt muss bei Fertigstellung ausgelöst werden"
         );
-        assert_eq!(engine.state().fleets.len(), fleet_count_before + 1);
+        let fleet_count_after = engine
+            .state()
+            .fleets
+            .iter()
+            .filter(|f| f.owner == player_id)
+            .count();
+        assert_eq!(fleet_count_after, fleet_count_before + 1);
     }
 
     #[test]
