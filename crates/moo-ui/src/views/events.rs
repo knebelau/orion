@@ -307,6 +307,13 @@ impl EventLog {
                     key: "events.log.colonist_transferred",
                     args: vec![("turn", turn.to_string())],
                 }),
+                GameEvent::ShipScrapped { credits_gained, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.ship_scrapped",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("credits", credits_gained.to_string()),
+                    ],
+                }),
                 GameEvent::NoOpExecuted
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
@@ -317,6 +324,8 @@ impl EventLog {
                 | GameEvent::EndlessProjectQueued { .. }
                 | GameEvent::TaxRateUpdated { .. }
                 | GameEvent::FleetDeparted { .. }
+                | GameEvent::FleetSplit { .. }
+                | GameEvent::FleetsMerged { .. }
                 | GameEvent::ResearchSelected { .. } => None,
             };
 

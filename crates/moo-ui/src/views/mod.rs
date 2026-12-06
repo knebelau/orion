@@ -1,4 +1,5 @@
 pub mod combat_report;
+pub mod empire_screens;
 pub mod events;
 pub mod factions;
 pub mod menu;

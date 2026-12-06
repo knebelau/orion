@@ -250,8 +250,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M17: Imperiums-Management-Screens (Colonies, Fleets & Planets)
-**Status:** Offen
+## [x] M17: Imperiums-Management-Screens (Colonies, Fleets & Planets)
+**Status:** Erledigt
 **Ziel:** MoO2-typische Übersichts-Screens für größere Galaxien mit vielen Kolonien und Flotten.
 
 - **Core (`moo-core`):**

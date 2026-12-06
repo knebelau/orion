@@ -128,6 +128,7 @@ pub fn generate_ai_commands(
                     s.id != origin_id
                         && explored.contains(&s.id)
                         && !claimed_targets.contains(&s.id)
+                        && state.is_system_in_fuel_range(fleet.owner, s.id)
                         && s.planets
                             .iter()
                             .any(|p| state.colony_on_planet(p.id).is_none())
@@ -155,6 +156,7 @@ pub fn generate_ai_commands(
                     s.id != origin_id
                         && !explored.contains(&s.id)
                         && !claimed_targets.contains(&s.id)
+                        && state.is_system_in_fuel_range(fleet.owner, s.id)
                 })
                 .min_by(|a, b| {
                     let da = (a.x - origin_sys.x).hypot(a.y - origin_sys.y);

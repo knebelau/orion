@@ -1,0 +1,510 @@
+use egui::{Color32, RichText, ScrollArea, Vec2};
+use moo_core::{
+    BuildTarget, ColonyId, EndlessProject, FleetId, FleetStatus, GameCommand, GameEngine,
+    MineralRichness, SystemId,
+};
+
+use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EmpireTab {
+    #[default]
+    Colonies,
+    Fleets,
+    Planets,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ColonySortBy {
+    #[default]
+    Name,
+    Population,
+    Production,
+    Research,
+    Credits,
+}
+
+/// UI-lokaler Zustand für die Imperiums-Übersichts-Screens (Colonies / Fleets / Planets).
+#[derive(Debug, Default)]
+pub struct EmpireScreensState {
+    pub active_tab: EmpireTab,
+    pub colony_sort: ColonySortBy,
+    pub sort_desc: bool,
+    pub planet_search: String,
+    pub only_uncolonized: bool,
+    pub only_rich: bool,
+}
+
+/// Zeichnet das Imperiums-Management-Fenster mit den Tabs Kolonien, Flotten und Planeten.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_empire_screens_window(
+    ctx: &egui::Context,
+    engine: &GameEngine,
+    sprites: &SpriteAtlas,
+    i18n: &I18n,
+    ui_state: &mut EmpireScreensState,
+    open: &mut bool,
+    selected_system: &mut Option<SystemId>,
+    selected_fleet: &mut Option<FleetId>,
+    open_colony: &mut Option<ColonyId>,
+) -> Option<GameCommand> {
+    if !*open {
+        return None;
+    }
+
+    let mut command = None;
+    let mut close_window = false;
+    let size = UiLayout::from_ctx(ctx).modal_size(760.0, 540.0);
+
+    egui::Window::new(i18n.t("empire.window_title"))
+        .id(egui::Id::new("orion_empire_screens"))
+        .open(open)
+        .default_size(size)
+        .max_size(size)
+        .resizable(true)
+        .show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .selectable_label(
+                        ui_state.active_tab == EmpireTab::Colonies,
+                        i18n.t("empire.tab.colonies"),
+                    )
+                    .clicked()
+                {
+                    ui_state.active_tab = EmpireTab::Colonies;
+                }
+                if ui
+                    .selectable_label(
+                        ui_state.active_tab == EmpireTab::Fleets,
+                        i18n.t("empire.tab.fleets"),
+                    )
+                    .clicked()
+                {
+                    ui_state.active_tab = EmpireTab::Fleets;
+                }
+                if ui
+                    .selectable_label(
+                        ui_state.active_tab == EmpireTab::Planets,
+                        i18n.t("empire.tab.planets"),
+                    )
+                    .clicked()
+                {
+                    ui_state.active_tab = EmpireTab::Planets;
+                }
+            });
+
+            ui.separator();
+
+            match ui_state.active_tab {
+                EmpireTab::Colonies => {
+                    if let Some((sys_id, col_id)) =
+                        draw_colonies_tab(ui, engine, sprites, i18n, ui_state)
+                    {
+                        *selected_system = Some(sys_id);
+                        *open_colony = Some(col_id);
+                        close_window = true;
+                    }
+                }
+                EmpireTab::Fleets => {
+                    let (cmd, pick_fleet) = draw_fleets_tab(ui, engine, sprites, i18n);
+                    if let Some(c) = cmd {
+                        command = Some(c);
+                    }
+                    if let Some((sys_id, fleet_id)) = pick_fleet {
+                        *selected_system = Some(sys_id);
+                        *selected_fleet = Some(fleet_id);
+                        close_window = true;
+                    }
+                }
+                EmpireTab::Planets => {
+                    if let Some(sys_id) = draw_planets_tab(ui, engine, sprites, i18n, ui_state) {
+                        *selected_system = Some(sys_id);
+                        close_window = true;
+                    }
+                }
+            }
+        });
+
+    if close_window {
+        *open = false;
+    }
+
+    command
+}
+
+fn draw_colonies_tab(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    sprites: &SpriteAtlas,
+    i18n: &I18n,
+    ui_state: &mut EmpireScreensState,
+) -> Option<(SystemId, ColonyId)> {
+    let mut jump_to = None;
+
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(i18n.t("empire.colonies.sort_by"));
+        for (col, key) in [
+            (ColonySortBy::Name, "empire.colonies.col_name"),
+            (ColonySortBy::Population, "empire.colonies.col_pop"),
+            (ColonySortBy::Production, "empire.colonies.col_prod"),
+            (ColonySortBy::Research, "empire.colonies.col_res"),
+            (ColonySortBy::Credits, "empire.colonies.col_cr"),
+        ] {
+            let active = ui_state.colony_sort == col;
+            let arrow = if active {
+                if ui_state.sort_desc { " ▼" } else { " ▲" }
+            } else {
+                ""
+            };
+            if ui
+                .selectable_label(active, format!("{}{arrow}", i18n.t(key)))
+                .clicked()
+            {
+                if active {
+                    ui_state.sort_desc = !ui_state.sort_desc;
+                } else {
+                    ui_state.colony_sort = col;
+                    ui_state.sort_desc = col != ColonySortBy::Name;
+                }
+            }
+        }
+    });
+    ui.add_space(6.0);
+
+    let mut rows: Vec<_> = engine
+        .player_colony_ids()
+        .into_iter()
+        .filter_map(|id| {
+            let col = engine.state().colonies.iter().find(|c| c.id == id)?;
+            let ov = engine.colony_overview(id)?;
+            Some((col, ov))
+        })
+        .collect();
+
+    rows.sort_by(|(ca, oa), (cb, ob)| {
+        let ord = match ui_state.colony_sort {
+            ColonySortBy::Name => oa.planet_name.cmp(&ob.planet_name),
+            ColonySortBy::Population => ca.population.cmp(&cb.population),
+            ColonySortBy::Production => oa.yields.production.cmp(&ob.yields.production),
+            ColonySortBy::Research => oa.yields.research.cmp(&ob.yields.research),
+            ColonySortBy::Credits => oa.yields.credits.cmp(&ob.yields.credits),
+        };
+        if ui_state.sort_desc {
+            ord.reverse()
+        } else {
+            ord
+        }
+    });
+
+    ScrollArea::vertical()
+        .id_salt("empire_colonies_scroll")
+        .show(ui, |ui| {
+            for (colony, ov) in rows {
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(tex) = sprites.planet(ov.biome) {
+                            ui.add(egui::Image::new((tex.id(), Vec2::splat(26.0))));
+                        }
+                        ui.label(
+                            RichText::new(format!("{} ({})", ov.planet_name, ov.system_name))
+                                .strong(),
+                        );
+                        ui.separator();
+                        ui.label(format!("{}/{}", colony.population, colony.max_population));
+                        ui.separator();
+                        let food_str = format!("{:+}", ov.yields.food_net);
+                        let cr_str = format!("{:+}", ov.yields.credits);
+                        ui.label(i18n.tf("colony.yield.food", &[("val", &food_str)]));
+                        ui.label(i18n.tf(
+                            "colony.yield.prod",
+                            &[("val", &ov.yields.production.to_string())],
+                        ));
+                        ui.label(i18n.tf(
+                            "colony.yield.research",
+                            &[("val", &ov.yields.research.to_string())],
+                        ));
+                        ui.label(i18n.tf("colony.yield.credits", &[("val", &cr_str)]));
+
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button(i18n.t("planet_screen.open_button")).clicked() {
+                                jump_to = Some((ov.system_id, colony.id));
+                            }
+                        });
+                    });
+
+                    let build_label = match colony.build_queue.first().map(|q| &q.target) {
+                        Some(BuildTarget::Building(id)) => engine
+                            .db()
+                            .building(id)
+                            .map_or_else(|| id.as_str().to_string(), |b| i18n.building_name(b).to_string()),
+                        Some(BuildTarget::Ship(id)) => engine
+                            .state()
+                            .ship_design(*id)
+                            .map_or_else(|| format!("#{}", id.0), |d| d.name.clone()),
+                        Some(BuildTarget::Freighter) => {
+                            i18n.t("planet_screen.freighter_build").to_string()
+                        }
+                        Some(BuildTarget::Endless(EndlessProject::Housing)) => {
+                            i18n.t("planet_screen.endless.housing").to_string()
+                        }
+                        Some(BuildTarget::Endless(EndlessProject::TradeGoods)) => {
+                            i18n.t("planet_screen.endless.trade_goods").to_string()
+                        }
+                        None => i18n.t("empire.colonies.idle").to_string(),
+                    };
+                    ui.weak(i18n.tf("empire.colonies.building_now", &[("item", &build_label)]));
+                });
+                ui.add_space(4.0);
+            }
+        });
+
+    jump_to
+}
+
+fn draw_fleets_tab(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    sprites: &SpriteAtlas,
+    i18n: &I18n,
+) -> (Option<GameCommand>, Option<(SystemId, FleetId)>) {
+    let mut command = None;
+    let mut pick_fleet = None;
+    let state = engine.state();
+    let player_id = state.empire.id;
+
+    let range_str = format!("{:.0}", engine.player_fuel_range());
+    ui.weak(i18n.tf("empire.fleets.fuel_range", &[("range", &range_str)]));
+    ui.add_space(4.0);
+
+    let player_fleets: Vec<_> = state
+        .fleets
+        .iter()
+        .filter(|f| f.owner == player_id)
+        .collect();
+
+    ScrollArea::vertical()
+        .id_salt("empire_fleets_scroll")
+        .show(ui, |ui| {
+            if player_fleets.is_empty() {
+                ui.weak(i18n.t("empire.fleets.empty"));
+                return;
+            }
+
+            for fleet in &player_fleets {
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(first_ship) = fleet.ships.first() {
+                            if let Some(tex) = sprites.ship(&first_ship.hull_id, false) {
+                                ui.add(egui::Image::new((tex.id(), Vec2::splat(22.0))));
+                            }
+                        }
+                        ui.colored_label(
+                            Color32::from_rgb(100, 225, 255),
+                            RichText::new(&fleet.name).strong(),
+                        );
+
+                        match fleet.status {
+                            FleetStatus::Orbiting(sys_id) => {
+                                let sys_name = state
+                                    .galaxy
+                                    .system(sys_id)
+                                    .map_or_else(|| format!("#{}", sys_id.0), |s| s.name.clone());
+                                ui.label(i18n.tf("empire.fleets.orbiting", &[("system", &sys_name)]));
+
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui.button(i18n.t("system.fleet.move")).clicked() {
+                                            pick_fleet = Some((sys_id, fleet.id));
+                                        }
+                                        // Falls eine weitere eigene Flotte im selben Orbit ist -> Merge anbieten
+                                        if let Some(other) = player_fleets.iter().find(|o| {
+                                            o.id != fleet.id && o.orbiting_system() == Some(sys_id)
+                                        }) {
+                                            if ui
+                                                .button(i18n.tf(
+                                                    "empire.fleets.merge_into",
+                                                    &[("target", &other.name)],
+                                                ))
+                                                .clicked()
+                                            {
+                                                command = Some(GameCommand::MergeFleets {
+                                                    source_fleet: fleet.id,
+                                                    target_fleet: other.id,
+                                                });
+                                            }
+                                        }
+                                    },
+                                );
+                            }
+                            FleetStatus::InTransit {
+                                destination,
+                                turns_remaining,
+                                ..
+                            } => {
+                                let dest_name = state
+                                    .galaxy
+                                    .system(destination)
+                                    .map_or_else(|| format!("#{}", destination.0), |s| s.name.clone());
+                                ui.weak(i18n.tf(
+                                    "empire.fleets.in_transit",
+                                    &[
+                                        ("dest", &dest_name),
+                                        ("turns", &turns_remaining.to_string()),
+                                    ],
+                                ));
+                            }
+                        }
+                    });
+
+                    let can_edit = fleet.orbiting_system().is_some();
+                    let can_split = can_edit && fleet.ships.len() > 1;
+                    for ship in &fleet.ships {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.small(format!(
+                                "• {} (HP {}/{}, ATK {})",
+                                ship.name, ship.current_hp, ship.max_hp, ship.attack
+                            ));
+                            if can_edit {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .small_button(i18n.t("empire.fleets.scrap"))
+                                            .clicked()
+                                        {
+                                            command = Some(GameCommand::ScrapShip {
+                                                fleet_id: fleet.id,
+                                                ship_id: ship.id,
+                                            });
+                                        }
+                                        if can_split
+                                            && ui
+                                                .small_button(i18n.t("empire.fleets.split"))
+                                                .clicked()
+                                        {
+                                            command = Some(GameCommand::SplitFleet {
+                                                fleet_id: fleet.id,
+                                                ship_id: ship.id,
+                                            });
+                                        }
+                                    },
+                                );
+                            }
+                        });
+                    }
+                });
+                ui.add_space(4.0);
+            }
+        });
+
+    (command, pick_fleet)
+}
+
+fn draw_planets_tab(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    sprites: &SpriteAtlas,
+    i18n: &I18n,
+    ui_state: &mut EmpireScreensState,
+) -> Option<SystemId> {
+    let mut focus_system = None;
+    let state = engine.state();
+
+    ui.horizontal_wrapped(|ui| {
+        ui.label(i18n.t("empire.planets.search"));
+        ui.add(egui::TextEdit::singleline(&mut ui_state.planet_search).desired_width(150.0));
+        ui.checkbox(
+            &mut ui_state.only_uncolonized,
+            i18n.t("empire.planets.filter_uncolonized"),
+        );
+        ui.checkbox(&mut ui_state.only_rich, i18n.t("empire.planets.filter_rich"));
+    });
+    ui.add_space(6.0);
+
+    let query = ui_state.planet_search.trim().to_lowercase();
+
+    ScrollArea::vertical()
+        .id_salt("empire_planets_scroll")
+        .show(ui, |ui| {
+            let mut count = 0_usize;
+            for system in &state.galaxy.systems {
+                if !state.is_explored(system.id) {
+                    continue;
+                }
+                for planet in &system.planets {
+                    let colony = state.colony_on_planet(planet.id);
+                    if ui_state.only_uncolonized && colony.is_some() {
+                        continue;
+                    }
+                    if ui_state.only_rich
+                        && !matches!(
+                            planet.minerals,
+                            MineralRichness::Rich | MineralRichness::UltraRich
+                        )
+                    {
+                        continue;
+                    }
+                    if !query.is_empty()
+                        && !planet.name.to_lowercase().contains(&query)
+                        && !system.name.to_lowercase().contains(&query)
+                    {
+                        continue;
+                    }
+
+                    count += 1;
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            if let Some(tex) = sprites.planet(planet.biome) {
+                                ui.add(egui::Image::new((tex.id(), Vec2::splat(24.0))));
+                            }
+                            ui.label(RichText::new(&planet.name).strong());
+                            ui.weak(format!("({})", system.name));
+                            ui.separator();
+                            ui.label(format!(
+                                "{} · {} · {}",
+                                i18n.biome(planet.biome),
+                                i18n.planet_size(planet.size),
+                                i18n.minerals(planet.minerals)
+                            ));
+                            ui.separator();
+                            match colony {
+                                Some(c) if c.owner == state.empire.id => {
+                                    ui.colored_label(
+                                        Color32::from_rgb(100, 230, 145),
+                                        i18n.t("colony.own_colony"),
+                                    );
+                                }
+                                Some(_) => {
+                                    ui.colored_label(
+                                        Color32::from_rgb(255, 130, 130),
+                                        i18n.t("system.fleet.hostile"),
+                                    );
+                                }
+                                None => {
+                                    ui.weak(i18n.t("empire.planets.uninhabited"));
+                                }
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button(i18n.t("empire.planets.focus")).clicked() {
+                                        focus_system = Some(system.id);
+                                    }
+                                },
+                            );
+                        });
+                    });
+                    ui.add_space(3.0);
+                }
+            }
+            if count == 0 {
+                ui.weak(i18n.t("empire.planets.none"));
+            }
+        });
+
+    focus_system
+}

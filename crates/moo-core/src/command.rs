@@ -71,6 +71,15 @@ pub enum GameCommand {
         fleet_id: FleetId,
         target_system: SystemId,
     },
+    /// Spaltet ein einzelnes Schiff aus einer Flotte in eine neue Flotte im selben Orbit ab.
+    SplitFleet { fleet_id: FleetId, ship_id: ShipId },
+    /// Legt zwei eigene Flotten im selben Orbit zu einer Flotte zusammen.
+    MergeFleets {
+        source_fleet: FleetId,
+        target_fleet: FleetId,
+    },
+    /// Verschrotter ein Schiff aus einer eigenen Flotte im Orbit gegen Credits.
+    ScrapShip { fleet_id: FleetId, ship_id: ShipId },
     /// Kolonisiert einen unbewohnten Planeten mithilfe einer Flotte mit Kolonieschiff im selben System.
     ColonizePlanet {
         fleet_id: FleetId,
@@ -186,6 +195,23 @@ pub enum GameEvent {
     FleetArrived {
         fleet_id: FleetId,
         system_id: SystemId,
+    },
+    /// Ein Schiff wurde in eine neue Flotte abgespalten.
+    FleetSplit {
+        source_fleet: FleetId,
+        new_fleet: FleetId,
+        ship_id: ShipId,
+    },
+    /// Zwei Flotten wurden im Orbit zusammengelegt.
+    FleetsMerged {
+        source_fleet: FleetId,
+        target_fleet: FleetId,
+    },
+    /// Ein Schiff wurde verschrottet und lieferte Credits zurück.
+    ShipScrapped {
+        fleet_id: FleetId,
+        ship_id: ShipId,
+        credits_gained: i32,
     },
     /// Ein bisher unbekanntes Sternensystem wurde erstmals erkundet.
     SystemExplored { system_id: SystemId },

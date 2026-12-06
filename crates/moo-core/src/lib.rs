@@ -41,7 +41,8 @@ pub use events::{
 };
 pub use fleet::{
     calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId,
-    ShipDesignPreview, ShipId, COLONY_SHIP_SPEED, SCOUT_SPEED,
+    ShipDesignPreview, ShipId, BASE_FUEL_RANGE, COLONY_SHIP_SPEED, FUSION_POWER_RANGE_BONUS,
+    NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
 };
 pub use galaxy::{
     Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
@@ -287,6 +288,19 @@ impl GameEngine {
         Some(needed.div_ceil(prod))
     }
 
+    /// Liefert die aktuelle Treibstoff-Reichweite des Spieler-Imperiums.
+    #[must_use]
+    pub fn player_fuel_range(&self) -> f32 {
+        self.state.empire_fuel_range(self.state.empire.id)
+    }
+
+    /// Prüft, ob ein System innerhalb der Treibstoff-Reichweite des Spielers liegt.
+    #[must_use]
+    pub fn is_system_in_player_fuel_range(&self, system_id: SystemId) -> bool {
+        self.state
+            .is_system_in_fuel_range(self.state.empire.id, system_id)
+    }
+
     /// Berechnet die geschätzte Reisezeit in Runden für eine im Orbit befindliche Flotte
     /// zu einem Zielsystem (für UI-Vorschau ohne UI-Spiellogik).
     #[must_use]
@@ -371,6 +385,12 @@ impl GameEngine {
                 fleet_id,
                 target_system,
             } => self.move_fleet_for(player_id, fleet_id, target_system),
+            GameCommand::SplitFleet { fleet_id, ship_id } => self.split_fleet(fleet_id, ship_id),
+            GameCommand::MergeFleets {
+                source_fleet,
+                target_fleet,
+            } => self.merge_fleets(source_fleet, target_fleet),
+            GameCommand::ScrapShip { fleet_id, ship_id } => self.scrap_ship(fleet_id, ship_id),
             GameCommand::ColonizePlanet {
                 fleet_id,
                 planet_id,
@@ -905,6 +925,14 @@ impl GameEngine {
             ));
         }
 
+        if !self.state.is_system_in_fuel_range(empire_id, target_system) {
+            return Err(GameError::InvalidCommand(format!(
+                "Zielsystem '{}' liegt außerhalb der Treibstoff-Reichweite ({:.0}).",
+                dest.name,
+                self.state.empire_fuel_range(empire_id)
+            )));
+        }
+
         let Some(origin) = self.state.galaxy.system(origin_id) else {
             return Err(GameError::InvalidCommand(format!(
                 "Startsystem {:?} nicht gefunden.",
@@ -927,6 +955,179 @@ impl GameEngine {
             origin: origin_id,
             destination: target_system,
             turns,
+        }])
+    }
+
+    fn split_fleet(
+        &mut self,
+        fleet_id: FleetId,
+        ship_id: ShipId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(fleet_idx) = self
+            .state
+            .fleets
+            .iter()
+            .position(|f| f.id == fleet_id && f.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Flotte {:?} nicht gefunden.",
+                fleet_id
+            )));
+        };
+
+        let system_id = match self.state.fleets[fleet_idx].status {
+            FleetStatus::Orbiting(sys) => sys,
+            FleetStatus::InTransit { .. } => {
+                return Err(GameError::InvalidCommand(
+                    "Flotten im Transit können nicht aufgeteilt werden.".to_string(),
+                ));
+            }
+        };
+
+        if self.state.fleets[fleet_idx].ships.len() < 2 {
+            return Err(GameError::InvalidCommand(
+                "Eine Flotte benötigt mindestens 2 Schiffe zum Aufteilen.".to_string(),
+            ));
+        }
+
+        let Some(ship_pos) = self.state.fleets[fleet_idx]
+            .ships
+            .iter()
+            .position(|s| s.id == ship_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Schiff {:?} nicht in Flotte {:?}.",
+                ship_id, fleet_id
+            )));
+        };
+
+        let ship = self.state.fleets[fleet_idx].ships.remove(ship_pos);
+        let new_fleet_id = FleetId(self.state.next_fleet_id);
+        self.state.next_fleet_id += 1;
+        let new_name = format!("{} #{}", ship.name, new_fleet_id.0);
+        self.state.fleets.push(Fleet {
+            id: new_fleet_id,
+            owner: player_id,
+            name: new_name,
+            ships: vec![ship],
+            status: FleetStatus::Orbiting(system_id),
+        });
+
+        Ok(vec![GameEvent::FleetSplit {
+            source_fleet: fleet_id,
+            new_fleet: new_fleet_id,
+            ship_id,
+        }])
+    }
+
+    fn merge_fleets(
+        &mut self,
+        source_fleet: FleetId,
+        target_fleet: FleetId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        if source_fleet == target_fleet {
+            return Err(GameError::InvalidCommand(
+                "Quell- und Zielflotte müssen unterschiedlich sein.".to_string(),
+            ));
+        }
+
+        let Some(src_idx) = self
+            .state
+            .fleets
+            .iter()
+            .position(|f| f.id == source_fleet && f.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Quellflotte {:?} nicht gefunden.",
+                source_fleet
+            )));
+        };
+        let Some(dst_idx) = self
+            .state
+            .fleets
+            .iter()
+            .position(|f| f.id == target_fleet && f.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Zielflotte {:?} nicht gefunden.",
+                target_fleet
+            )));
+        };
+
+        let (Some(src_sys), Some(dst_sys)) = (
+            self.state.fleets[src_idx].orbiting_system(),
+            self.state.fleets[dst_idx].orbiting_system(),
+        ) else {
+            return Err(GameError::InvalidCommand(
+                "Nur Flotten im Orbit können zusammengelegt werden.".to_string(),
+            ));
+        };
+
+        if src_sys != dst_sys {
+            return Err(GameError::InvalidCommand(
+                "Beide Flotten müssen im selben Sternensystem sein.".to_string(),
+            ));
+        }
+
+        let moved_ships = std::mem::take(&mut self.state.fleets[src_idx].ships);
+        self.state.fleets[dst_idx].ships.extend(moved_ships);
+        self.state.fleets.remove(src_idx);
+
+        Ok(vec![GameEvent::FleetsMerged {
+            source_fleet,
+            target_fleet,
+        }])
+    }
+
+    fn scrap_ship(
+        &mut self,
+        fleet_id: FleetId,
+        ship_id: ShipId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(fleet_idx) = self
+            .state
+            .fleets
+            .iter()
+            .position(|f| f.id == fleet_id && f.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Flotte {:?} nicht gefunden.",
+                fleet_id
+            )));
+        };
+
+        if self.state.fleets[fleet_idx].orbiting_system().is_none() {
+            return Err(GameError::InvalidCommand(
+                "Schiffe im Transit können nicht verschrottet werden.".to_string(),
+            ));
+        }
+
+        let Some(ship_pos) = self.state.fleets[fleet_idx]
+            .ships
+            .iter()
+            .position(|s| s.id == ship_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Schiff {:?} nicht in Flotte {:?}.",
+                ship_id, fleet_id
+            )));
+        };
+
+        let ship = self.state.fleets[fleet_idx].ships.remove(ship_pos);
+        let credits_gained = (ship.max_hp / 2).max(5) as i32;
+        self.state.empire.credits += credits_gained;
+
+        if self.state.fleets[fleet_idx].ships.is_empty() {
+            self.state.fleets.remove(fleet_idx);
+        }
+
+        Ok(vec![GameEvent::ShipScrapped {
+            fleet_id,
+            ship_id,
+            credits_gained,
         }])
     }
 

@@ -13,6 +13,7 @@ use crate::{
     sprites::SpriteAtlas,
     views::{
         combat_report::draw_combat_report_modal,
+        empire_screens::{draw_empire_screens_window, EmpireScreensState},
         events::{draw_event_modal, EventLog},
         factions::{draw_factions_window, draw_game_over_modal},
         menu::{
@@ -50,11 +51,13 @@ pub struct OrionApp {
     selected_fleet: Option<FleetId>,
     open_colony: Option<ColonyId>,
     show_tech_window: bool,
+    show_empire_screens: bool,
     show_ship_designer: bool,
     show_factions: bool,
     show_save_load: bool,
     show_mobile_menu: bool,
     mobile_sheet_tab: MobileSheetTab,
+    empire_screens: EmpireScreensState,
     save_load_state: SaveLoadState,
     ship_designer: ShipDesignerState,
     active_combat_report: Option<CombatReportId>,
@@ -87,11 +90,13 @@ impl OrionApp {
             selected_fleet: None,
             open_colony: None,
             show_tech_window: false,
+            show_empire_screens: false,
             show_ship_designer: false,
             show_factions: false,
             show_save_load: false,
             show_mobile_menu: false,
             mobile_sheet_tab: MobileSheetTab::Hidden,
+            empire_screens: EmpireScreensState::default(),
             save_load_state: SaveLoadState::default(),
             ship_designer: ShipDesignerState::default(),
             active_combat_report: None,
@@ -119,6 +124,7 @@ impl OrionApp {
                     self.selected_fleet = None;
                     self.open_colony = None;
                     self.show_tech_window = false;
+                    self.show_empire_screens = false;
                     self.show_ship_designer = false;
                     self.show_factions = false;
                     self.active_combat_report = None;
@@ -346,6 +352,12 @@ impl eframe::App for OrionApp {
 
                     ui.separator();
                     if ui
+                        .selectable_label(self.show_empire_screens, self.i18n.t("app.nav.empire"))
+                        .clicked()
+                    {
+                        self.show_empire_screens = !self.show_empire_screens;
+                    }
+                    if ui
                         .selectable_label(
                             self.show_ship_designer,
                             self.i18n.t("app.nav.ship_designer"),
@@ -426,6 +438,13 @@ impl eframe::App for OrionApp {
                         .clicked()
                     {
                         self.show_tech_window = !self.show_tech_window;
+                        self.show_mobile_menu = false;
+                    }
+                    if ui
+                        .selectable_label(self.show_empire_screens, self.i18n.t("app.nav.empire"))
+                        .clicked()
+                    {
+                        self.show_empire_screens = !self.show_empire_screens;
                         self.show_mobile_menu = false;
                     }
                     if ui
@@ -616,6 +635,20 @@ impl eframe::App for OrionApp {
             &mut self.open_colony,
         ) {
             self.execute_command(planet_cmd);
+        }
+
+        if let Some(empire_cmd) = draw_empire_screens_window(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.empire_screens,
+            &mut self.show_empire_screens,
+            &mut self.selected_system,
+            &mut self.selected_fleet,
+            &mut self.open_colony,
+        ) {
+            self.execute_command(empire_cmd);
         }
 
         let tech_cmd = draw_tech_window(ctx, &self.engine, &self.i18n, &mut self.show_tech_window);

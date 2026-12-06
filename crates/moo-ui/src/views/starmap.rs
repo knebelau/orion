@@ -173,6 +173,18 @@ pub fn draw_starmap(
     // Flugrouten für Flotten im Transit zeichnen (unter den Sternen).
     draw_transit_fleets(&painter, engine, i18n, camera, rect);
 
+    // Treibstoff-Reichweiten-Kreise um eigene Kolonien anzeigen, wenn eine Flotte gewählt ist.
+    if selected_fleet.is_some() {
+        let range_px = engine.player_fuel_range() * camera.zoom;
+        let range_stroke = Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(90, 210, 255, 75));
+        for system in &galaxy.systems {
+            if state.system_has_colony(system.id) {
+                let center = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
+                painter.circle_stroke(center, range_px, range_stroke);
+            }
+        }
+    }
+
     // Zielwahl-Vorschau-Linie zeichnen.
     if let (Some(fleet_id), Some(target_id)) = (*selected_fleet, hovered_system) {
         if let Some(fleet) = state.fleet(fleet_id) {
@@ -183,13 +195,25 @@ pub fn draw_starmap(
                     {
                         let p0 = camera.world_to_screen(Pos2::new(origin.x, origin.y), rect);
                         let p1 = camera.world_to_screen(Pos2::new(dest.x, dest.y), rect);
-                        painter.line_segment(
-                            [p0, p1],
-                            Stroke::new(1.8_f32, Color32::from_rgb(255, 220, 95)),
-                        );
-                        if let Some(turns) = engine.estimate_fleet_travel_turns(fleet_id, target_id)
+                        let in_range = engine.is_system_in_player_fuel_range(target_id);
+                        let line_color = if in_range {
+                            Color32::from_rgb(255, 220, 95)
+                        } else {
+                            Color32::from_rgb(255, 100, 100)
+                        };
+                        painter.line_segment([p0, p1], Stroke::new(1.8_f32, line_color));
+                        let mid = Pos2::new((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5 - 8.0);
+                        if !in_range {
+                            painter.text(
+                                mid,
+                                Align2::CENTER_BOTTOM,
+                                i18n.t("starmap.out_of_range"),
+                                FontId::proportional(12.0),
+                                Color32::from_rgb(255, 120, 120),
+                            );
+                        } else if let Some(turns) =
+                            engine.estimate_fleet_travel_turns(fleet_id, target_id)
                         {
-                            let mid = Pos2::new((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5 - 8.0);
                             painter.text(
                                 mid,
                                 Align2::CENTER_BOTTOM,

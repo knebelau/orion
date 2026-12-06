@@ -12,6 +12,12 @@ use crate::{
 pub const SCOUT_SPEED: f32 = 150.0;
 /// Standard-Geschwindigkeit eines Kolonieschiffs (Galaxie-Einheiten pro Runde).
 pub const COLONY_SHIP_SPEED: f32 = 110.0;
+/// Basis-Treibstoffreichweite ab eigenen Kolonien (Galaxie-Einheiten).
+pub const BASE_FUEL_RANGE: f32 = 600.0;
+/// Reichweiten-Bonus durch Technologie `nuclear_drive`.
+pub const NUCLEAR_DRIVE_RANGE_BONUS: f32 = 300.0;
+/// Reichweiten-Bonus durch Technologie `fusion_power`.
+pub const FUSION_POWER_RANGE_BONUS: f32 = 450.0;
 
 /// Eindeutige ID einer Flotte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -370,4 +376,126 @@ pub fn calculate_travel_turns(origin: &StarSystem, destination: &StarSystem, spe
     let distance = (dx * dx + dy * dy).sqrt();
     let effective_speed = speed.max(1.0);
     (distance / effective_speed).ceil().max(1.0) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{GalaxySize, GameCommand, GameConfig, GameEngine, TechId};
+
+    #[test]
+    fn merge_split_and_scrap_fleets_in_orbit() {
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let player_id = engine.state().empire.id;
+        let player_fleets: Vec<_> = engine
+            .state()
+            .fleets
+            .iter()
+            .filter(|f| f.owner == player_id)
+            .map(|f| f.id)
+            .collect();
+        assert_eq!(player_fleets.len(), 2);
+        let f1 = player_fleets[0];
+        let f2 = player_fleets[1];
+
+        // 1-Schiff-Flotte darf nicht geteilt werden.
+        let ship_in_f1 = engine.state().fleet(f1).expect("f1").ships[0].id;
+        assert!(engine
+            .execute(GameCommand::SplitFleet {
+                fleet_id: f1,
+                ship_id: ship_in_f1,
+            })
+            .is_err());
+
+        // Beide Startflotten im Heimatsystem zusammenlegen.
+        engine
+            .execute(GameCommand::MergeFleets {
+                source_fleet: f2,
+                target_fleet: f1,
+            })
+            .expect("Merge im selben Orbit");
+        assert!(engine.state().fleet(f2).is_none());
+        assert_eq!(engine.state().fleet(f1).expect("f1").ships.len(), 2);
+
+        // Ein Schiff wieder abspalten.
+        let second_ship = engine.state().fleet(f1).expect("f1").ships[1].id;
+        engine
+            .execute(GameCommand::SplitFleet {
+                fleet_id: f1,
+                ship_id: second_ship,
+            })
+            .expect("Split");
+        assert_eq!(engine.state().fleet(f1).expect("f1").ships.len(), 1);
+
+        // Schiff verschrotten liefert Credits und entfernt die leere Flotte.
+        let credits_before = engine.state().empire.credits;
+        engine
+            .execute(GameCommand::ScrapShip {
+                fleet_id: f1,
+                ship_id: ship_in_f1,
+            })
+            .expect("Scrap");
+        assert!(engine.state().fleet(f1).is_none());
+        assert!(engine.state().empire.credits > credits_before);
+    }
+
+    #[test]
+    fn fuel_range_blocks_distant_systems_until_nuclear_drive_is_researched() {
+        let cfg = GameConfig {
+            galaxy_size: GalaxySize::Huge,
+            ai_count: 1,
+            seed: Some(42),
+            ..GameConfig::default()
+        };
+        let mut engine = GameEngine::from_config(&cfg).expect("Engine");
+        let player_id = engine.state().empire.id;
+        let scout_id = engine
+            .state()
+            .fleets
+            .iter()
+            .find(|f| f.owner == player_id)
+            .expect("Scout")
+            .id;
+
+        let out_of_range_sys = engine
+            .state()
+            .galaxy
+            .systems
+            .iter()
+            .find(|s| !engine.is_system_in_player_fuel_range(s.id))
+            .map(|s| s.id)
+            .expect("Riesige Galaxie muss Systeme außerhalb Basis-Reichweite haben");
+
+        assert!(
+            engine
+                .execute(GameCommand::MoveFleet {
+                    fleet_id: scout_id,
+                    target_system: out_of_range_sys,
+                })
+                .is_err(),
+            "Flug außerhalb der Treibstoff-Reichweite muss abgelehnt werden"
+        );
+
+        let base_range = engine.player_fuel_range();
+        // Nuclear Drive erforschen -> Reichweite steigt deutlich.
+        engine
+            .execute(GameCommand::SelectResearch {
+                tech_id: TechId("nuclear_drive".to_string()),
+            })
+            .expect("Research");
+        for _ in 0..20 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("Event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("Turn");
+            if engine.player_fuel_range() > base_range {
+                break;
+            }
+        }
+        assert!(engine.player_fuel_range() > base_range);
+    }
 }

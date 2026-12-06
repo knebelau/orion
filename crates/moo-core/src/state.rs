@@ -6,11 +6,12 @@ use crate::{
     colony::{Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome},
     combat::{CombatReport, CombatReportId, PIRATE_EMPIRE_ID},
     config::{Difficulty, GameConfig},
-    data::GameDatabase,
+    data::{GameDatabase, TechId},
     diplomacy::{DiplomaticRelation, DiplomaticStance, TRADE_AGREEMENT_CREDITS_BONUS},
     events::{ActiveEvent, EventId},
     fleet::{
         starter_ship_designs, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId, ShipId,
+        BASE_FUEL_RANGE, FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS,
     },
     galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
     race::{RaceModifiers, RaceSelection},
@@ -471,6 +472,50 @@ impl GameState {
     pub fn is_peaceful_with(&self, other: EmpireId) -> bool {
         self.relation(other)
             .is_some_and(|r| r.stance.prevents_combat())
+    }
+
+    /// Berechnet die maximale Treibstoff-Reichweite eines Imperiums ab eigenen Kolonien.
+    #[must_use]
+    pub fn empire_fuel_range(&self, empire_id: EmpireId) -> f32 {
+        let mut range = BASE_FUEL_RANGE;
+        if let Some(empire) = self.empire_by_id(empire_id) {
+            if empire
+                .research
+                .is_unlocked(&TechId("nuclear_drive".to_string()))
+            {
+                range += NUCLEAR_DRIVE_RANGE_BONUS;
+            }
+            if empire
+                .research
+                .is_unlocked(&TechId("fusion_power".to_string()))
+            {
+                range += FUSION_POWER_RANGE_BONUS;
+            }
+        }
+        range
+    }
+
+    /// Prüft, ob ein Zielsystem innerhalb der Treibstoff-Reichweite eines Imperiums liegt.
+    #[must_use]
+    pub fn is_system_in_fuel_range(&self, empire_id: EmpireId, target_system: SystemId) -> bool {
+        let Some(target) = self.galaxy.system(target_system) else {
+            return false;
+        };
+        let own_colony_systems: Vec<SystemId> = self
+            .colonies
+            .iter()
+            .filter(|c| c.owner == empire_id)
+            .map(|c| c.system_id)
+            .collect();
+        if own_colony_systems.is_empty() {
+            return true;
+        }
+        let max_range = self.empire_fuel_range(empire_id);
+        own_colony_systems.into_iter().any(|sys_id| {
+            self.galaxy.system(sys_id).is_some_and(|home| {
+                (target.x - home.x).hypot(target.y - home.y) <= max_range + 0.01
+            })
+        })
     }
 
     /// Berechnet das gesamte Pro-Runde-Einkommen und den Frachter-Bedarf des Spieler-Imperiums.
