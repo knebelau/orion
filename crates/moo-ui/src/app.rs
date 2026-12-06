@@ -1,11 +1,13 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId, DEFAULT_SYSTEM_COUNT,
-    MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT,
+    CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId,
+    DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT,
 };
 
 use crate::views::{
+    combat_report::draw_combat_report_modal,
     events::{draw_event_modal, EventLog},
+    ship_designer::{draw_ship_designer_window, ShipDesignerState},
     starmap::{draw_starmap, StarmapCamera},
     system_panel::draw_system_panel,
     tech::draw_tech_window,
@@ -22,6 +24,9 @@ pub struct OrionApp {
     seed_input: String,
     system_count_input: usize,
     show_tech_window: bool,
+    show_ship_designer: bool,
+    ship_designer: ShipDesignerState,
+    active_combat_report: Option<CombatReportId>,
     show_event_log: bool,
     event_log: EventLog,
     status_notice: Option<String>,
@@ -46,6 +51,9 @@ impl OrionApp {
             seed_input: DEFAULT_SEED.to_string(),
             system_count_input: DEFAULT_SYSTEM_COUNT,
             show_tech_window: false,
+            show_ship_designer: false,
+            ship_designer: ShipDesignerState::default(),
+            active_combat_report: None,
             show_event_log: true,
             event_log,
             status_notice: None,
@@ -65,17 +73,30 @@ impl OrionApp {
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
                     self.selected_fleet = None;
                     self.show_tech_window = false;
+                    self.show_ship_designer = false;
+                    self.active_combat_report = None;
                     self.event_log.clear();
                 }
                 self.event_log.record_events(&events, &self.engine);
                 for event in events {
-                    if let GameEvent::TechResearched { tech_id } = event {
-                        let tech_name = self
-                            .engine
-                            .db()
-                            .tech(&tech_id)
-                            .map_or_else(|| tech_id.as_str().to_string(), |t| t.name.clone());
-                        self.status_notice = Some(format!("Technologie erforscht: {tech_name}!"));
+                    match event {
+                        GameEvent::TechResearched { tech_id } => {
+                            let tech_name = self
+                                .engine
+                                .db()
+                                .tech(&tech_id)
+                                .map_or_else(|| tech_id.as_str().to_string(), |t| t.name.clone());
+                            self.status_notice =
+                                Some(format!("Technologie erforscht: {tech_name}!"));
+                        }
+                        GameEvent::ShipDesignSaved { name, .. } => {
+                            self.status_notice =
+                                Some(format!("Schiffsdesign '{name}' gespeichert."));
+                        }
+                        GameEvent::CombatResolved { report_id, .. } => {
+                            self.active_combat_report = Some(report_id);
+                        }
+                        _ => {}
                     }
                 }
                 // Selektierte Flotte bereinigen, falls sie nicht mehr existiert oder im Transit ist.
@@ -172,6 +193,14 @@ impl eframe::App for OrionApp {
 
                 ui.separator();
                 if ui
+                    .selectable_label(self.show_ship_designer, "Schiffsdesigner")
+                    .clicked()
+                {
+                    self.show_ship_designer = !self.show_ship_designer;
+                }
+                ui.separator();
+
+                if ui
                     .selectable_label(self.show_event_log, "Log")
                     .clicked()
                 {
@@ -263,6 +292,18 @@ impl eframe::App for OrionApp {
         if let Some(cmd) = tech_cmd {
             self.execute_command(cmd);
         }
+
+        let design_cmd = draw_ship_designer_window(
+            ctx,
+            &self.engine,
+            &mut self.ship_designer,
+            &mut self.show_ship_designer,
+        );
+        if let Some(cmd) = design_cmd {
+            self.execute_command(cmd);
+        }
+
+        draw_combat_report_modal(ctx, &self.engine, &mut self.active_combat_report);
 
         if let Some(event_cmd) = draw_event_modal(ctx, &self.engine) {
             self.execute_command(event_cmd);

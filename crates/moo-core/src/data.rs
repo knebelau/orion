@@ -35,15 +35,41 @@ impl TechId {
     }
 }
 
+const fn default_hull_power() -> u32 {
+    15
+}
+
+const fn default_hull_speed() -> f32 {
+    120.0
+}
+
+const fn default_weapon_power() -> u32 {
+    4
+}
+
 /// Typisierte Schiffsrumpf-ID aus `assets/data/hulls.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct HullId(pub String);
 
+impl HullId {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// Typisierte Waffen-ID aus `assets/data/weapons.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct WeaponId(pub String);
+
+impl WeaponId {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 
 /// Statische Definition eines Kolonie-Gebäudes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,13 +99,19 @@ pub struct TechDef {
 }
 
 /// Statische Definition eines Schiffsrumpfs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HullDef {
     pub id: HullId,
     pub name: String,
     pub space: u32,
+    #[serde(default = "default_hull_power")]
+    pub power: u32,
     pub hit_points: u32,
+    #[serde(default = "default_hull_speed")]
+    pub speed: f32,
     pub cost: i32,
+    #[serde(default)]
+    pub can_colonize: bool,
     pub required_tech: Option<TechId>,
 }
 
@@ -90,6 +122,8 @@ pub struct WeaponDef {
     pub name: String,
     pub damage: u32,
     pub space: u32,
+    #[serde(default = "default_weapon_power")]
+    pub power: u32,
     pub cost: i32,
     pub required_tech: Option<TechId>,
 }
@@ -215,6 +249,18 @@ impl GameDatabase {
     #[must_use]
     pub fn event(&self, id: &EventId) -> Option<&EventDef> {
         self.events.iter().find(|e| &e.id == id)
+    }
+
+    /// Sucht eine Rumpf-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn hull(&self, id: &HullId) -> Option<&HullDef> {
+        self.hulls.iter().find(|h| &h.id == id)
+    }
+
+    /// Sucht eine Waffen-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn weapon(&self, id: &WeaponId) -> Option<&WeaponDef> {
+        self.weapons.iter().find(|w| &w.id == id)
     }
 
     /// Liefert alle Gebäude, die durch diese Technologie freigeschaltet werden.

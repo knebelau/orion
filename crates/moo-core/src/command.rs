@@ -3,9 +3,10 @@ use thiserror::Error;
 
 use crate::{
     colony::ColonyId,
-    data::{BuildingId, TechId},
+    combat::{CombatOutcome, CombatReportId},
+    data::{BuildingId, HullId, TechId, WeaponId},
     events::{ActiveEventId, EventId},
-    fleet::FleetId,
+    fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{PlanetId, SystemId},
 };
 
@@ -28,10 +29,21 @@ pub enum GameCommand {
         colony_id: ColonyId,
         building_id: BuildingId,
     },
+    /// Fügt ein Schiff (gespeichertes Design) der Bauqueue einer Kolonie hinzu.
+    QueueShip {
+        colony_id: ColonyId,
+        design_id: ShipDesignId,
+    },
     /// Entfernt einen Eintrag aus der Bauqueue einer Kolonie.
     CancelBuildItem {
         colony_id: ColonyId,
         queue_index: usize,
+    },
+    /// Speichert ein validiertes Schiffsdesign im Imperium.
+    SaveShipDesign {
+        name: String,
+        hull_id: HullId,
+        weapons: Vec<WeaponId>,
     },
     /// Schickt eine im Orbit befindliche Flotte zu einem Zielsystem.
     MoveFleet {
@@ -72,6 +84,34 @@ pub enum GameEvent {
     BuildItemCancelled {
         colony_id: ColonyId,
         building_id: BuildingId,
+    },
+    /// Ein Schiffsbauauftrag wurde in die Bauqueue aufgenommen.
+    ShipQueued {
+        colony_id: ColonyId,
+        design_id: ShipDesignId,
+    },
+    /// Ein Schiffsbauauftrag wurde abgebrochen.
+    ShipBuildCancelled {
+        colony_id: ColonyId,
+        design_id: ShipDesignId,
+    },
+    /// Ein neues Schiff wurde fertiggestellt und im Orbit stationiert.
+    ShipBuilt {
+        colony_id: ColonyId,
+        fleet_id: FleetId,
+        ship_id: ShipId,
+        design_id: ShipDesignId,
+    },
+    /// Ein neues Schiffsdesign wurde gespeichert.
+    ShipDesignSaved {
+        design_id: ShipDesignId,
+        name: String,
+    },
+    /// Ein Raumgefecht wurde ausgewertet und ein Kampfbericht erstellt.
+    CombatResolved {
+        report_id: CombatReportId,
+        system_id: SystemId,
+        outcome: CombatOutcome,
     },
     /// Ein Gebäude wurde fertiggestellt.
     BuildingCompleted {

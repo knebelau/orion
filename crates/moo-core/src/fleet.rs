@@ -2,8 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     colony::EmpireId,
-    data::HullId,
+    command::GameError,
+    data::{GameDatabase, HullId, WeaponId},
     galaxy::{StarSystem, SystemId},
+    tech::ResearchState,
 };
 
 /// Standard-Geschwindigkeit eines Aufklärers (Galaxie-Einheiten pro Runde).
@@ -19,12 +21,213 @@ pub struct FleetId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ShipId(pub u32);
 
+/// Eindeutige ID eines gespeicherten Schiffsdesigns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ShipDesignId(pub u32);
+
+/// Gespeicherter Schiffsentwurf des Spielers (Rumpf + Waffen + berechnete Werte).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShipDesign {
+    pub id: ShipDesignId,
+    pub name: String,
+    pub hull_id: HullId,
+    pub weapons: Vec<WeaponId>,
+    pub cost: i32,
+    pub max_hp: u32,
+    pub attack: u32,
+    pub space_used: u32,
+    pub power_used: u32,
+    pub speed: f32,
+    pub can_colonize: bool,
+}
+
+/// Berechnete Vorschau-Werte für den Schiffsdesigner im UI (inkl. Validierungsstatus).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShipDesignPreview {
+    pub cost: i32,
+    pub max_hp: u32,
+    pub attack: u32,
+    pub space_used: u32,
+    pub space_max: u32,
+    pub power_used: u32,
+    pub power_max: u32,
+    pub speed: f32,
+    pub can_colonize: bool,
+    pub validation_error: Option<String>,
+}
+
+/// Validiert ein Schiffsdesign (Rumpf, Waffen, Tech-Freischaltung, Platz & Energie)
+/// und liefert die berechneten Werte zurück.
+pub fn validate_ship_design(
+    name: &str,
+    hull_id: &HullId,
+    weapons: &[WeaponId],
+    research: &ResearchState,
+    db: &GameDatabase,
+) -> Result<ShipDesignPreview, GameError> {
+    if name.trim().is_empty() {
+        return Err(GameError::InvalidCommand(
+            "Der Name des Schiffsdesigns darf nicht leer sein.".to_string(),
+        ));
+    }
+
+    let Some(hull) = db.hull(hull_id) else {
+        return Err(GameError::InvalidCommand(format!(
+            "Unbekannter Schiffsrumpf '{}'.",
+            hull_id.as_str()
+        )));
+    };
+
+    if let Some(req_tech) = &hull.required_tech {
+        if !research.is_unlocked(req_tech) {
+            return Err(GameError::InvalidCommand(format!(
+                "Rumpf '{}' benötigt Technologie '{}'.",
+                hull.name,
+                req_tech.as_str()
+            )));
+        }
+    }
+
+    let mut space_used = 0_u32;
+    let mut power_used = 0_u32;
+    let mut attack = 0_u32;
+    let mut cost = hull.cost;
+
+    for weapon_id in weapons {
+        let Some(weapon) = db.weapon(weapon_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Unbekannte Waffe '{}'.",
+                weapon_id.as_str()
+            )));
+        };
+        if let Some(req_tech) = &weapon.required_tech {
+            if !research.is_unlocked(req_tech) {
+                return Err(GameError::InvalidCommand(format!(
+                    "Waffe '{}' benötigt Technologie '{}'.",
+                    weapon.name,
+                    req_tech.as_str()
+                )));
+            }
+        }
+        space_used = space_used.saturating_add(weapon.space);
+        power_used = power_used.saturating_add(weapon.power);
+        attack = attack.saturating_add(weapon.damage);
+        cost = cost.saturating_add(weapon.cost);
+    }
+
+    if space_used > hull.space {
+        return Err(GameError::InvalidCommand(format!(
+            "Nicht genügend Platz im Rumpf '{}' ({space_used}/{}).",
+            hull.name, hull.space
+        )));
+    }
+
+    if power_used > hull.power {
+        return Err(GameError::InvalidCommand(format!(
+            "Nicht genügend Energie im Rumpf '{}' ({power_used}/{}).",
+            hull.name, hull.power
+        )));
+    }
+
+    Ok(ShipDesignPreview {
+        cost,
+        max_hp: hull.hit_points,
+        attack,
+        space_used,
+        space_max: hull.space,
+        power_used,
+        power_max: hull.power,
+        speed: hull.speed,
+        can_colonize: hull.can_colonize,
+        validation_error: None,
+    })
+}
+
+/// Erzeugt eine nicht-fehlbare Vorschau für den Schiffsdesigner im UI.
+#[must_use]
+pub fn preview_ship_design(
+    name: &str,
+    hull_id: &HullId,
+    weapons: &[WeaponId],
+    research: &ResearchState,
+    db: &GameDatabase,
+) -> Option<ShipDesignPreview> {
+    let hull = db.hull(hull_id)?;
+    let mut space_used = 0_u32;
+    let mut power_used = 0_u32;
+    let mut attack = 0_u32;
+    let mut cost = hull.cost;
+
+    for weapon_id in weapons {
+        if let Some(weapon) = db.weapon(weapon_id) {
+            space_used = space_used.saturating_add(weapon.space);
+            power_used = power_used.saturating_add(weapon.power);
+            attack = attack.saturating_add(weapon.damage);
+            cost = cost.saturating_add(weapon.cost);
+        }
+    }
+
+    let validation_error = validate_ship_design(name, hull_id, weapons, research, db)
+        .err()
+        .map(|e| e.to_string());
+
+    Some(ShipDesignPreview {
+        cost,
+        max_hp: hull.hit_points,
+        attack,
+        space_used,
+        space_max: hull.space,
+        power_used,
+        power_max: hull.power,
+        speed: hull.speed,
+        can_colonize: hull.can_colonize,
+        validation_error,
+    })
+}
+
+/// Liefert die initialen Standard-Schiffsdesigns zu Spielbeginn.
+#[must_use]
+pub fn starter_ship_designs() -> Vec<ShipDesign> {
+    vec![
+        ShipDesign {
+            id: ShipDesignId(1),
+            name: "Aufklärer Mk I".to_string(),
+            hull_id: HullId("scout_hull".to_string()),
+            weapons: vec![WeaponId("laser_cannon".to_string())],
+            cost: 40,
+            max_hp: 10,
+            attack: 4,
+            space_used: 5,
+            power_used: 4,
+            speed: SCOUT_SPEED,
+            can_colonize: false,
+        },
+        ShipDesign {
+            id: ShipDesignId(2),
+            name: "Kolonieschiff".to_string(),
+            hull_id: HullId("colony_hull".to_string()),
+            weapons: Vec::new(),
+            cost: 80,
+            max_hp: 15,
+            attack: 0,
+            space_used: 0,
+            power_used: 0,
+            speed: COLONY_SHIP_SPEED,
+            can_colonize: true,
+        },
+    ]
+}
+
 /// Ein einzelnes Raumschiff innerhalb einer Flotte.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ship {
     pub id: ShipId,
     pub name: String,
     pub hull_id: HullId,
+    pub design_id: Option<ShipDesignId>,
+    pub max_hp: u32,
+    pub current_hp: u32,
+    pub attack: u32,
     pub speed: f32,
     pub can_colonize: bool,
 }
@@ -36,6 +239,10 @@ impl Ship {
             id,
             name: "Aufklärer".to_string(),
             hull_id: HullId("scout_hull".to_string()),
+            design_id: Some(ShipDesignId(1)),
+            max_hp: 10,
+            current_hp: 10,
+            attack: 4,
             speed: SCOUT_SPEED,
             can_colonize: false,
         }
@@ -47,8 +254,44 @@ impl Ship {
             id,
             name: "Kolonieschiff".to_string(),
             hull_id: HullId("colony_hull".to_string()),
+            design_id: Some(ShipDesignId(2)),
+            max_hp: 15,
+            current_hp: 15,
+            attack: 0,
             speed: COLONY_SHIP_SPEED,
             can_colonize: true,
+        }
+    }
+
+    /// Erzeugt ein neutrales Piraten-/Wächter-Schiff für reiche Sternensysteme.
+    #[must_use]
+    pub fn new_pirate_raider(id: ShipId) -> Self {
+        Self {
+            id,
+            name: "Piraten-Jäger".to_string(),
+            hull_id: HullId("scout_hull".to_string()),
+            design_id: None,
+            max_hp: 14,
+            current_hp: 14,
+            attack: 5,
+            speed: 120.0,
+            can_colonize: false,
+        }
+    }
+
+    /// Erzeugt ein neues Schiff aus einem gespeicherten `ShipDesign`.
+    #[must_use]
+    pub fn from_design(id: ShipId, design: &ShipDesign) -> Self {
+        Self {
+            id,
+            name: design.name.clone(),
+            hull_id: design.hull_id.clone(),
+            design_id: Some(design.id),
+            max_hp: design.max_hp,
+            current_hp: design.max_hp,
+            attack: design.attack,
+            speed: design.speed,
+            can_colonize: design.can_colonize,
         }
     }
 }
@@ -86,6 +329,18 @@ impl Fleet {
             .map(|s| s.speed)
             .fold(f32::INFINITY, f32::min)
             .min(1000.0)
+    }
+
+    /// Gesamte Angriffskraft aller Schiffe dieser Flotte.
+    #[must_use]
+    pub fn total_attack(&self) -> u32 {
+        self.ships.iter().map(|s| s.attack).sum()
+    }
+
+    /// Gesamte aktuelle Hüllenpunkte aller Schiffe dieser Flotte.
+    #[must_use]
+    pub fn total_hp(&self) -> u32 {
+        self.ships.iter().map(|s| s.current_hp).sum()
     }
 
     /// Prüft, ob mindestens ein Schiff dieser Flotte Planeten kolonisieren kann.

@@ -4,10 +4,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     colony::{Colony, ColonyId, ColonyYields, Empire, EmpireIncome},
+    combat::{CombatReport, CombatReportId, PIRATE_EMPIRE_ID},
     data::GameDatabase,
     events::{ActiveEvent, EventId},
-    fleet::{Fleet, FleetId, FleetStatus, Ship, ShipId},
-    galaxy::{Biome, Galaxy, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
+    fleet::{
+        starter_ship_designs, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId, ShipId,
+    },
+    galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
 };
 
 /// Vollständiger, serialisierbarer Spielzustand von `moo-core`.
@@ -20,12 +23,18 @@ pub struct GameState {
     pub empire: Empire,
     pub colonies: Vec<Colony>,
     pub fleets: Vec<Fleet>,
+    pub ship_designs: Vec<ShipDesign>,
     pub explored_systems: BTreeSet<SystemId>,
     pub pending_events: Vec<ActiveEvent>,
     pub event_flags: BTreeSet<String>,
     pub triggered_events: BTreeSet<EventId>,
+    pub combat_reports: Vec<CombatReport>,
     pub next_colony_id: u32,
+    pub next_fleet_id: u32,
+    pub next_ship_id: u32,
+    pub next_design_id: u32,
     pub next_active_event_id: u32,
+    pub next_combat_report_id: u32,
 }
 
 impl GameState {
@@ -45,6 +54,8 @@ impl GameState {
         let mut fleets = Vec::new();
         let mut explored_systems = BTreeSet::new();
         let mut next_colony_id = 1_u32;
+        let mut next_fleet_id = 1_u32;
+        let mut next_ship_id = 1_u32;
 
         // Heimatkolonie & Startflotten in System 0 anlegen.
         if let Some(home_system) = galaxy.systems.first() {
@@ -67,21 +78,54 @@ impl GameState {
             }
 
             fleets.push(Fleet {
-                id: FleetId(1),
+                id: FleetId(next_fleet_id),
                 owner: empire.id,
                 name: "Aufklärer I".to_string(),
-                ships: vec![Ship::new_scout(ShipId(1))],
+                ships: vec![Ship::new_scout(ShipId(next_ship_id))],
                 status: FleetStatus::Orbiting(home_system.id),
             });
+            next_fleet_id += 1;
+            next_ship_id += 1;
 
             fleets.push(Fleet {
-                id: FleetId(2),
+                id: FleetId(next_fleet_id),
                 owner: empire.id,
                 name: "Kolonieflotte I".to_string(),
-                ships: vec![Ship::new_colony_ship(ShipId(2))],
+                ships: vec![Ship::new_colony_ship(ShipId(next_ship_id))],
                 status: FleetStatus::Orbiting(home_system.id),
             });
+            next_fleet_id += 1;
+            next_ship_id += 1;
         }
+
+        // Neutrale Piraten-/Wächter-Flotten in bis zu 4 reichen Systemen (SystemId >= 2) platzieren.
+        let mut guardian_count = 0_usize;
+        for system in &galaxy.systems {
+            if system.id.0 < 2 || guardian_count >= 4 {
+                continue;
+            }
+            let has_rich_planet = system.planets.iter().any(|p| {
+                matches!(
+                    p.minerals,
+                    MineralRichness::Rich | MineralRichness::UltraRich
+                )
+            });
+            if has_rich_planet {
+                guardian_count += 1;
+                fleets.push(Fleet {
+                    id: FleetId(next_fleet_id),
+                    owner: PIRATE_EMPIRE_ID,
+                    name: format!("Piraten-Wächter {}", guardian_count),
+                    ships: vec![Ship::new_pirate_raider(ShipId(next_ship_id))],
+                    status: FleetStatus::Orbiting(system.id),
+                });
+                next_fleet_id += 1;
+                next_ship_id += 1;
+            }
+        }
+
+        let ship_designs = starter_ship_designs();
+        let next_design_id = (ship_designs.len() as u32) + 1;
 
         Self {
             turn: 1,
@@ -91,13 +135,31 @@ impl GameState {
             empire,
             colonies,
             fleets,
+            ship_designs,
             explored_systems,
             pending_events: Vec::new(),
             event_flags: BTreeSet::new(),
             triggered_events: BTreeSet::new(),
+            combat_reports: Vec::new(),
             next_colony_id,
+            next_fleet_id,
+            next_ship_id,
+            next_design_id,
             next_active_event_id: 1,
+            next_combat_report_id: 1,
         }
+    }
+
+    /// Liefert ein gespeichertes Schiffsdesign anhand seiner ID.
+    #[must_use]
+    pub fn ship_design(&self, id: ShipDesignId) -> Option<&ShipDesign> {
+        self.ship_designs.iter().find(|d| d.id == id)
+    }
+
+    /// Liefert einen gespeicherten Kampfbericht anhand seiner ID.
+    #[must_use]
+    pub fn combat_report(&self, id: CombatReportId) -> Option<&CombatReport> {
+        self.combat_reports.iter().find(|r| r.id == id)
     }
 
     /// Prüft, ob mindestens ein offenes Pflicht-Event vorliegt, das `EndTurn` blockiert.

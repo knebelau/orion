@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     data::{BuildingId, GameDatabase},
+    fleet::{ShipDesign, ShipDesignId},
     galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, SystemId},
     tech::ResearchState,
 };
@@ -46,10 +47,17 @@ impl Empire {
     }
 }
 
+/// Ziel eines Eintrags in der Kolonie-Bauqueue (Gebäude oder Schiff).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BuildTarget {
+    Building(BuildingId),
+    Ship(ShipDesignId),
+}
+
 /// Ein laufender oder wartender Bauauftrag in einer Kolonie-Bauqueue.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildQueueItem {
-    pub building_id: BuildingId,
+    pub target: BuildTarget,
     pub progress: i32,
 }
 
@@ -201,8 +209,13 @@ impl Colony {
     }
 
     /// Verarbeitet die Bauqueue mit der verfügbaren Produktion einer Runde und liefert
-    /// alle in dieser Runde fertiggestellten Gebäude zurück.
-    pub fn advance_build_queue(&mut self, production: i32, db: &GameDatabase) -> Vec<BuildingId> {
+    /// alle in dieser Runde fertiggestellten Bauaufträge (Gebäude & Schiffe) zurück.
+    pub fn advance_build_queue(
+        &mut self,
+        production: i32,
+        db: &GameDatabase,
+        ship_designs: &[ShipDesign],
+    ) -> Vec<BuildTarget> {
         let mut completed = Vec::new();
         if production <= 0 || self.build_queue.is_empty() {
             return completed;
@@ -213,17 +226,23 @@ impl Colony {
             let Some(front) = self.build_queue.first_mut() else {
                 break;
             };
-            let Some(def) = db.building(&front.building_id) else {
+            let cost = match &front.target {
+                BuildTarget::Building(id) => db.building(id).map(|b| b.cost),
+                BuildTarget::Ship(id) => ship_designs.iter().find(|d| d.id == *id).map(|d| d.cost),
+            };
+            let Some(item_cost) = cost else {
                 self.build_queue.remove(0);
                 continue;
             };
 
-            let needed = (def.cost - front.progress).max(0);
+            let needed = (item_cost - front.progress).max(0);
             if remaining_production >= needed {
                 remaining_production -= needed;
                 let done = self.build_queue.remove(0);
-                self.buildings.push(done.building_id.clone());
-                completed.push(done.building_id);
+                if let BuildTarget::Building(ref building_id) = done.target {
+                    self.buildings.push(building_id.clone());
+                }
+                completed.push(done.target);
             } else {
                 front.progress += remaining_production;
                 remaining_production = 0;

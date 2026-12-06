@@ -123,7 +123,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M8: Schiffsdesigner, Schiffsbau & Raumkampf (MVP)
+## [x] M8: Schiffsdesigner, Schiffsbau & Raumkampf (MVP)
+**Status:** Erledigt
 **Ziel:** Eigene Schiffe entwerfen, in Kolonien bauen und taktische/rundenbasierte Gefechte austragen.
 
 - **Core (`moo-core`):**

@@ -1,7 +1,7 @@
 use egui::{Color32, ProgressBar, RichText, Vec2};
 use moo_core::{
-    Biome, BuildingDef, Colony, FleetId, FleetStatus, GameCommand, GameEngine, SystemId,
-    GROWTH_THRESHOLD,
+    Biome, BuildTarget, BuildingDef, Colony, FleetId, FleetStatus, GameCommand, GameEngine,
+    SystemId, GROWTH_THRESHOLD,
 };
 
 use super::starmap::star_color;
@@ -159,26 +159,44 @@ fn draw_fleets_section(
     ui.label(RichText::new("Flotten").strong());
 
     for fleet in orbiting {
-        let is_selected = *selected_fleet == Some(fleet.id);
+        let is_player = fleet.owner == state.empire.id;
+        let is_selected = is_player && *selected_fleet == Some(fleet.id);
+        let fleet_color = if is_player {
+            Color32::from_rgb(100, 225, 255)
+        } else {
+            Color32::from_rgb(255, 110, 110)
+        };
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.colored_label(
-                    Color32::from_rgb(100, 225, 255),
-                    RichText::new(&fleet.name).strong(),
-                );
+                ui.colored_label(fleet_color, RichText::new(&fleet.name).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if is_selected {
-                        if ui.small_button("Abbrechen").clicked() {
-                            *selected_fleet = None;
+                    if is_player {
+                        if is_selected {
+                            if ui.small_button("Abbrechen").clicked() {
+                                *selected_fleet = None;
+                            }
+                        } else if ui.small_button("Bewegen").clicked() {
+                            *selected_fleet = Some(fleet.id);
                         }
-                    } else if ui.small_button("Bewegen").clicked() {
-                        *selected_fleet = Some(fleet.id);
+                    } else {
+                        ui.colored_label(
+                            Color32::from_rgb(255, 130, 130),
+                            RichText::new("Feindlich").small(),
+                        );
                     }
                 });
             });
             let ship_names: Vec<&str> = fleet.ships.iter().map(|s| s.name.as_str()).collect();
-            ui.label(RichText::new(ship_names.join(", ")).small());
+            ui.label(
+                RichText::new(format!(
+                    "{} (HP {}, ATK {})",
+                    ship_names.join(", "),
+                    fleet.total_hp(),
+                    fleet.total_attack()
+                ))
+                .small(),
+            );
             if is_selected {
                 ui.colored_label(
                     Color32::from_rgb(255, 225, 110),
@@ -389,17 +407,24 @@ fn draw_build_queue_section(
         );
     } else {
         for (idx, item) in colony.build_queue.iter().enumerate() {
-            let Some(def) = engine.db().building(&item.building_id) else {
-                continue;
+            let (name, cost) = match &item.target {
+                BuildTarget::Building(id) => match engine.db().building(id) {
+                    Some(def) => (def.name.clone(), def.cost),
+                    None => continue,
+                },
+                BuildTarget::Ship(id) => match engine.state().ship_design(*id) {
+                    Some(design) => (format!("Schiff: {}", design.name), design.cost),
+                    None => continue,
+                },
             };
-            let remaining = (def.cost - item.progress).max(0);
+            let remaining = (cost - item.progress).max(0);
             let turns_text = match engine.estimated_turns_to_build(colony.id, remaining) {
                 Some(turns) => format!("{turns} R."),
                 None => "∞".to_string(),
             };
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{}. {}", idx + 1, def.name)).small());
+                ui.label(RichText::new(format!("{}. {}", idx + 1, name)).small());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("×").on_hover_text("Abbrechen").clicked() {
                         cmd = Some(GameCommand::CancelBuildItem {
@@ -412,11 +437,11 @@ fn draw_build_queue_section(
             });
 
             if idx == 0 {
-                let ratio = (item.progress as f32 / def.cost.max(1) as f32).clamp(0.0, 1.0);
+                let ratio = (item.progress as f32 / cost.max(1) as f32).clamp(0.0, 1.0);
                 ui.add(
                     ProgressBar::new(ratio)
                         .desired_height(11.0)
-                        .text(format!("{}/{}", item.progress, def.cost)),
+                        .text(format!("{}/{}", item.progress, cost)),
                 );
             }
         }
@@ -459,6 +484,31 @@ fn draw_build_queue_section(
                     .color(Color32::from_rgb(165, 180, 200)),
             );
         }
+    }
+
+    ui.add_space(6.0);
+    ui.label(RichText::new("Schiffsbau").small().strong());
+    for design in &engine.state().ship_designs {
+        let turns_text = match engine.estimated_turns_to_build(colony.id, design.cost) {
+            Some(turns) => format!("{turns} R."),
+            None => "∞".to_string(),
+        };
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&design.name).small())
+                .on_hover_text(format!(
+                    "HP: {} · Angriff: {} · Geschw.: {:.0}",
+                    design.max_hp, design.attack, design.speed
+                ));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("Bauen").clicked() {
+                    cmd = Some(GameCommand::QueueShip {
+                        colony_id: colony.id,
+                        design_id: design.id,
+                    });
+                }
+                ui.label(RichText::new(format!("{} P ({turns_text})", design.cost)).small());
+            });
+        });
     }
 
     if !colony.buildings.is_empty() {

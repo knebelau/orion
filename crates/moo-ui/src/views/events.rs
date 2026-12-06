@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use egui::{Align2, Color32, RichText, ScrollArea};
-use moo_core::{GameCommand, GameEngine, GameEvent};
+use moo_core::{CombatOutcome, GameCommand, GameEngine, GameEvent};
 
 const MAX_LOG_ENTRIES: usize = 40;
 
@@ -79,6 +79,29 @@ impl EventLog {
                         .map_or_else(|| event_id.as_str().to_string(), |e| e.title.clone());
                     Some(format!("[R{turn}] Ereignis abgeschlossen: {title}."))
                 }
+                GameEvent::ShipBuilt { design_id, .. } => {
+                    let name = engine
+                        .state()
+                        .ship_design(*design_id)
+                        .map_or_else(|| format!("Design {}", design_id.0), |d| d.name.clone());
+                    Some(format!("[R{turn}] Schiff fertiggestellt: {name}."))
+                }
+                GameEvent::ShipDesignSaved { name, .. } => {
+                    Some(format!("[R{turn}] Schiffsdesign gespeichert: {name}."))
+                }
+                GameEvent::CombatResolved {
+                    system_id, outcome, ..
+                } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    let outcome_str = match outcome {
+                        CombatOutcome::AttackerVictory => "Sieg",
+                        CombatOutcome::DefenderVictory => "Niederlage",
+                        CombatOutcome::Draw => "Unentschieden",
+                    };
+                    Some(format!("[R{turn}] Raumkampf in {sys}: {outcome_str}!"))
+                }
                 GameEvent::TurnEnded {
                     new_turn,
                     credits_delta,
@@ -90,6 +113,8 @@ impl EventLog {
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
                 | GameEvent::BuildItemCancelled { .. }
+                | GameEvent::ShipQueued { .. }
+                | GameEvent::ShipBuildCancelled { .. }
                 | GameEvent::FleetDeparted { .. }
                 | GameEvent::ResearchSelected { .. } => None,
             };

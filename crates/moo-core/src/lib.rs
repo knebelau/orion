@@ -1,4 +1,5 @@
 pub mod colony;
+pub mod combat;
 pub mod command;
 pub mod data;
 pub mod events;
@@ -8,8 +9,12 @@ pub mod state;
 pub mod tech;
 
 pub use colony::{
-    BuildQueueItem, Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome,
+    BuildQueueItem, BuildTarget, Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome,
     GROWTH_THRESHOLD, HOME_START_POPULATION, STARVATION_THRESHOLD, STARTING_CREDITS,
+};
+pub use combat::{
+    CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, MAX_COMBAT_ROUNDS,
+    PIRATE_EMPIRE_ID,
 };
 pub use command::{GameCommand, GameError, GameEvent};
 pub use data::{
@@ -21,8 +26,8 @@ pub use events::{
     EventId, EventTrigger,
 };
 pub use fleet::{
-    calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipId, COLONY_SHIP_SPEED,
-    SCOUT_SPEED,
+    calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId,
+    ShipDesignPreview, ShipId, COLONY_SHIP_SPEED, SCOUT_SPEED,
 };
 pub use galaxy::{
     Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
@@ -94,9 +99,51 @@ impl GameEngine {
                     .as_ref()
                     .is_none_or(|req| self.state.empire.research.is_unlocked(req))
                     && !colony.buildings.contains(&def.id)
-                    && !colony.build_queue.iter().any(|q| q.building_id == def.id)
+                    && !colony
+                        .build_queue
+                        .iter()
+                        .any(|q| matches!(&q.target, BuildTarget::Building(id) if id == &def.id))
             })
             .collect()
+    }
+
+    /// Liefert alle für das Imperium freigeschalteten Schiffsrümpfe.
+    #[must_use]
+    pub fn unlocked_hulls(&self) -> Vec<&HullDef> {
+        self.db
+            .hulls
+            .iter()
+            .filter(|h| {
+                h.required_tech
+                    .as_ref()
+                    .is_none_or(|req| self.state.empire.research.is_unlocked(req))
+            })
+            .collect()
+    }
+
+    /// Liefert alle für das Imperium freigeschalteten Schiffswaffen.
+    #[must_use]
+    pub fn unlocked_weapons(&self) -> Vec<&WeaponDef> {
+        self.db
+            .weapons
+            .iter()
+            .filter(|w| {
+                w.required_tech
+                    .as_ref()
+                    .is_none_or(|req| self.state.empire.research.is_unlocked(req))
+            })
+            .collect()
+    }
+
+    /// Berechnet eine Live-Vorschau für den Schiffsdesigner im UI.
+    #[must_use]
+    pub fn preview_ship_design(
+        &self,
+        name: &str,
+        hull_id: &HullId,
+        weapons: &[WeaponId],
+    ) -> Option<ShipDesignPreview> {
+        fleet::preview_ship_design(name, hull_id, weapons, &self.state.empire.research, &self.db)
     }
 
     /// Liefert den aktuellen Forschungsstatus einer Technologie.
@@ -205,10 +252,19 @@ impl GameEngine {
                 colony_id,
                 building_id,
             } => self.queue_building(colony_id, building_id),
+            GameCommand::QueueShip {
+                colony_id,
+                design_id,
+            } => self.queue_ship(colony_id, design_id),
             GameCommand::CancelBuildItem {
                 colony_id,
                 queue_index,
             } => self.cancel_build_item(colony_id, queue_index),
+            GameCommand::SaveShipDesign {
+                name,
+                hull_id,
+                weapons,
+            } => self.save_ship_design(name, hull_id, weapons),
             GameCommand::MoveFleet {
                 fleet_id,
                 target_system,
@@ -296,7 +352,7 @@ impl GameEngine {
         if colony
             .build_queue
             .iter()
-            .any(|item| item.building_id == building_id)
+            .any(|item| matches!(&item.target, BuildTarget::Building(id) if id == &building_id))
         {
             return Err(GameError::InvalidCommand(format!(
                 "Gebäude '{}' ist bereits in der Bauqueue.",
@@ -305,13 +361,81 @@ impl GameEngine {
         }
 
         colony.build_queue.push(BuildQueueItem {
-            building_id: building_id.clone(),
+            target: BuildTarget::Building(building_id.clone()),
             progress: 0,
         });
 
         Ok(vec![GameEvent::BuildingQueued {
             colony_id,
             building_id,
+        }])
+    }
+
+    fn queue_ship(
+        &mut self,
+        colony_id: ColonyId,
+        design_id: ShipDesignId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        if self.state.ship_design(design_id).is_none() {
+            return Err(GameError::InvalidCommand(format!(
+                "Schiffsdesign {:?} existiert nicht.",
+                design_id
+            )));
+        }
+
+        let Some(colony) = self.state.colonies.iter_mut().find(|c| c.id == colony_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+
+        colony.build_queue.push(BuildQueueItem {
+            target: BuildTarget::Ship(design_id),
+            progress: 0,
+        });
+
+        Ok(vec![GameEvent::ShipQueued {
+            colony_id,
+            design_id,
+        }])
+    }
+
+    fn save_ship_design(
+        &mut self,
+        name: String,
+        hull_id: HullId,
+        weapons: Vec<WeaponId>,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let trimmed = name.trim().to_string();
+        let preview = fleet::validate_ship_design(
+            &trimmed,
+            &hull_id,
+            &weapons,
+            &self.state.empire.research,
+            &self.db,
+        )?;
+
+        let design_id = ShipDesignId(self.state.next_design_id);
+        self.state.next_design_id += 1;
+
+        self.state.ship_designs.push(ShipDesign {
+            id: design_id,
+            name: trimmed.clone(),
+            hull_id,
+            weapons,
+            cost: preview.cost,
+            max_hp: preview.max_hp,
+            attack: preview.attack,
+            space_used: preview.space_used,
+            power_used: preview.power_used,
+            speed: preview.speed,
+            can_colonize: preview.can_colonize,
+        });
+
+        Ok(vec![GameEvent::ShipDesignSaved {
+            design_id,
+            name: trimmed,
         }])
     }
 
@@ -334,10 +458,16 @@ impl GameEngine {
         }
 
         let removed = colony.build_queue.remove(queue_index);
-        Ok(vec![GameEvent::BuildItemCancelled {
-            colony_id,
-            building_id: removed.building_id,
-        }])
+        match removed.target {
+            BuildTarget::Building(building_id) => Ok(vec![GameEvent::BuildItemCancelled {
+                colony_id,
+                building_id,
+            }]),
+            BuildTarget::Ship(design_id) => Ok(vec![GameEvent::ShipBuildCancelled {
+                colony_id,
+                design_id,
+            }]),
+        }
     }
 
     fn move_fleet(
@@ -510,6 +640,7 @@ impl GameEngine {
         let mut credits_delta: i32 = 0;
         let mut research_delta: i32 = 0;
         let mut newly_explored_systems = Vec::new();
+        let mut built_ships: Vec<(ColonyId, SystemId, EmpireId, ShipDesignId)> = Vec::new();
 
         // 1. Kolonien verarbeiten (Erträge, Bauqueue, Wachstum).
         for colony in &mut self.state.colonies {
@@ -523,18 +654,52 @@ impl GameEngine {
                 research_delta += yields.research;
             }
 
-            let completed = colony.advance_build_queue(yields.production, &self.db);
-            for building_id in completed {
-                events.push(GameEvent::BuildingCompleted {
-                    colony_id: colony.id,
-                    building_id,
-                });
+            let completed =
+                colony.advance_build_queue(yields.production, &self.db, &self.state.ship_designs);
+            for target in completed {
+                match target {
+                    BuildTarget::Building(building_id) => {
+                        events.push(GameEvent::BuildingCompleted {
+                            colony_id: colony.id,
+                            building_id,
+                        });
+                    }
+                    BuildTarget::Ship(design_id) => {
+                        built_ships.push((colony.id, colony.system_id, colony.owner, design_id));
+                    }
+                }
             }
 
             if let Some(new_population) = colony.advance_population(yields.food_net) {
                 events.push(GameEvent::ColonyPopulationChanged {
                     colony_id: colony.id,
                     new_population,
+                });
+            }
+        }
+
+        // Fertiggestellte Schiffe als neue Flotten im Orbit der jeweiligen Kolonie spawnen.
+        for (colony_id, system_id, owner, design_id) in built_ships {
+            if let Some(design) = self.state.ship_design(design_id).cloned() {
+                let fleet_id = FleetId(self.state.next_fleet_id);
+                self.state.next_fleet_id += 1;
+                let ship_id = ShipId(self.state.next_ship_id);
+                self.state.next_ship_id += 1;
+                let ship = Ship::from_design(ship_id, &design);
+
+                self.state.fleets.push(Fleet {
+                    id: fleet_id,
+                    owner,
+                    name: format!("{} #{}", design.name, fleet_id.0),
+                    ships: vec![ship],
+                    status: FleetStatus::Orbiting(system_id),
+                });
+
+                events.push(GameEvent::ShipBuilt {
+                    colony_id,
+                    fleet_id,
+                    ship_id,
+                    design_id,
                 });
             }
         }
@@ -573,6 +738,9 @@ impl GameEngine {
                 }
             }
         }
+
+        // 2b. Raumkämpfe in Systemen mit feindlichen Flotten auswerten.
+        events.extend(combat::resolve_system_combats(&mut self.state));
 
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;
@@ -682,7 +850,13 @@ mod tests {
         assert_eq!(engine.state().seed, 42);
         assert_eq!(engine.state().galaxy.systems.len(), DEFAULT_SYSTEM_COUNT);
         assert_eq!(engine.state().colonies.len(), 1);
-        assert_eq!(engine.state().fleets.len(), 2);
+        let player_fleets = engine
+            .state()
+            .fleets
+            .iter()
+            .filter(|f| f.owner == engine.state().empire.id)
+            .count();
+        assert_eq!(player_fleets, 2);
 
         // Nur Heimatsystem ist initial erkundet.
         assert!(engine.state().is_explored(SystemId(0)));
