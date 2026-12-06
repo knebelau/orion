@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use moo_core::{Biome, CombatOutcome, DiplomaticStance, MineralRichness, PlanetSize, StarType, VictoryKind};
+use moo_core::{
+    Biome, CombatOutcome, Difficulty, DiplomaticStance, GalaxySize, MineralRichness, PlanetSize,
+    StarType, VictoryKind,
+};
 
 const DE_JSON: &str = include_str!("../../../assets/i18n/de.json");
 const EN_JSON: &str = include_str!("../../../assets/i18n/en.json");
@@ -175,6 +178,28 @@ impl I18n {
             CombatOutcome::AttackerVictory => "combat.outcome.victory_short",
             CombatOutcome::DefenderVictory => "combat.outcome.defeat_short",
             CombatOutcome::Draw => "combat.outcome.draw_short",
+        };
+        self.t(key)
+    }
+
+    #[must_use]
+    pub fn galaxy_size(&self, size: GalaxySize) -> &str {
+        let key = match size {
+            GalaxySize::Small => "size.small",
+            GalaxySize::Medium => "size.medium",
+            GalaxySize::Large => "size.large",
+            GalaxySize::Huge => "size.huge",
+        };
+        self.t(key)
+    }
+
+    #[must_use]
+    pub fn difficulty(&self, difficulty: Difficulty) -> &str {
+        let key = match difficulty {
+            Difficulty::Easy => "difficulty.easy",
+            Difficulty::Normal => "difficulty.normal",
+            Difficulty::Hard => "difficulty.hard",
+            Difficulty::Impossible => "difficulty.impossible",
         };
         self.t(key)
     }

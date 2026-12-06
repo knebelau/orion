@@ -178,8 +178,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M12: Neues Spiel & Einstellungen (New Game Setup)
-**Status:** Offen
+## [x] M12: Neues Spiel & Einstellungen (New Game Setup)
+**Status:** Erledigt
 **Ziel:** Spielstart über ein Konfigurationsmenü statt direkt in eine feste Standard-Galaxie.
 
 - **Core (`moo-core`):**
@@ -217,3 +217,107 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Seitenleisten (Planeten-/Flotten-Infos) werden auf kleinen Screens als Bottom-Sheet oder einklappbare Tabs statt fester Side-Panels dargestellt.
   - Sternenkarte: Touch-Drag zum Verschieben (Pan) und Pinch-to-Zoom (oder +/- Zoom-Buttons für Touch).
 - **Akzeptanzkriterium:** Alle Screens (New Game, Sternenkarte, Planeten-Screen) sind im Browser-DevTools-Mobile-Modus (z. B. iPhone-Viewport) ohne abgeschnittene Buttons bedienbar.
+
+---
+
+## [ ] M15: Völker, Spezies-Traits & Custom Race Designer
+**Status:** Offen
+**Ziel:** Spielbare Völker mit eigenen Boni sowie ein MoO2-inspirierter Custom Race Designer im Spielstart-Menü.
+
+- **Data (`assets/data/`):**
+  - `races.ron` (6–8 vorgefertigte Völker-Archetypen mit Namen, Beschreibung und Trait-Kombination).
+  - `traits.ron` (positive/negative Traits mit Punktkosten, z. B. *Creative*, *Subterranean*, *Repulsive*, Boni auf Forschung/Produktion/Wachstum/Kampf).
+- **Core (`moo-core`):**
+  - Spezies-Modifikatoren wirken auf Bevölkerungswachstum, Produktion, Forschung, Credits, Spionage und Raumkampf.
+  - `GameConfig` (aus M12) nimmt Spieler-Volk (vorgefertigt oder Custom) sowie KI-Völker auf; Validierung des Trait-Punktebudgets + Unit-Tests.
+- **UI (`moo-ui`):**
+  - Volksauswahl und Custom-Race-Editor im „Neues Spiel“-Screen (M12) inkl. Live-Anzeige verbleibender Trait-Punkte.
+
+---
+
+## [ ] M16: Tiefe Kolonie-Ökonomie (Steuern, Moral, Verschmutzung, Frachter & Buyout)
+**Status:** Offen
+**Ziel:** Strategische Wirtschaftssteuerung im Stil von MoO2 über einzelne Kolonien hinaus.
+
+- **Core (`moo-core`):**
+  - Globaler Steuersatz (0–50 %: mehr Credits vs. sinkende Moral) via `GameCommand::SetTaxRate`.
+  - Umweltverschmutzung durch Industrie-Output und automatische/manuelle Säuberung; Moral-Einfluss auf Erträge.
+  - **Buyout:** Laufendes Bauprojekt gegen Credits sofort abschließen (`GameCommand::BuyoutBuildItem`), plus Endlos-Bauziele (*Housing* / *Trade Goods*).
+  - **Frachter-Netzwerk:** Frachter-Pool verteilt Nahrungsüberschüsse automatisch an Mangel-Kolonien und erlaubt Kolonisten-Transfers zwischen eigenen Planeten.
+  - Unit-Tests für Steuern, Moral, Verschmutzung, Buyout und Frachter-Versorgung.
+- **UI (`moo-ui`):**
+  - Steuerregler & Frachter-Status in der Top-Bar sowie Buyout-, Moral- und Verschmutzungsanzeige im Planeten-Screen (M13).
+
+---
+
+## [ ] M17: Imperiums-Management-Screens (Colonies, Fleets & Planets)
+**Status:** Offen
+**Ziel:** MoO2-typische Übersichts-Screens für größere Galaxien mit vielen Kolonien und Flotten.
+
+- **Core (`moo-core`):**
+  - Flotten-Commands: `SplitFleet`, `MergeFleets`, `ScrapShip`.
+  - Treibstoff-Reichweite (`fuel_range`) ab eigenen Kolonien/Außenposten begrenzt erreichbare Systeme.
+  - Unit-Tests für Flotten-Aufteilung/-Zusammenführung, Verschrotten und Reichweitenprüfung.
+- **UI (`moo-ui`):**
+  - **Colonies-Screen:** Sortierbare Tabelle aller eigenen Kolonien (Bevölkerung, Erträge, aktuelles Bauprojekt, Schnellwechsel).
+  - **Fleets-Screen:** Übersicht aller Flotten mit Split/Merge/Scrap sowie Reichweiten-Kreisen auf der Sternenkarte.
+  - **Planets-Screen:** Durchsuch-/filterbare Liste aller erkundeten Planeten (z. B. kolonisierbar, reich, unbesiedelt).
+
+---
+
+## [ ] M18: Erweiterter Tech-Tree (MoO2-Wahlprinzip) & Schiffs-Subsysteme
+**Status:** Offen
+**Ziel:** Klassisches MoO2-Forschungsdilemma (Auswahl pro Tech-Stufe) und tiefere Schiffskonfiguration.
+
+- **Data (`assets/data/`):**
+  - Ausbau von `techs.ron` auf 8 Forschungsfelder mit Tier-Gruppen („1 aus 3“-Wahl pro Stufe, außer bei *Creative*).
+  - Neue `systems.ron` für Schilde, Panzerung, Zielcomputer, Antriebe, Treibstoffzellen und Spezialmodule.
+- **Core (`moo-core`):**
+  - Wahl einer Tech sperrt Alternativen derselben Stufe für reguläre Forschung (weiterhin über Tech-Tausch oder Spionage erlangbar).
+  - Schiffsdesigner & Kampf-Resolver berücksichtigen Schilde, Panzerung, Trefferchance, Initiative und **Refit** bestehender Schiffe.
+  - Unit-Tests für Tier-Exklusivität, *Creative*-Ausnahme und Subsystem-Effekte im Kampf.
+- **UI (`moo-ui`):**
+  - Überarbeiteter Tech-Screen nach Feldern/Stufen + erweiterter Schiffsdesigner inkl. Subsystem-Slots und Refit-Option.
+
+---
+
+## [ ] M19: Taktischer 2D-Raumkampf, Sternenbasen & Planeten-Invasion
+**Status:** Offen
+**Ziel:** Optionaler rundenbasierter Taktikkampf im Weltraum sowie Eroberung befestigter Kolonien.
+
+- **Core (`moo-core`):**
+  - Rundenbasierte 2D-Kampfarena (Bewegung, Waffenreichweite, Schilde/Panzerung, Rückzug) als Alternative zum Auto-Resolver, gesteuert über `GameCommand`s.
+  - Orbitale Verteidigung (**Sternenbasis**, **Raketenbasis**), **Orbital-Bombardement** und **Truppentransporter / Bodenkampf** zur Kolonie-Eroberung.
+  - Deterministische Unit-Tests für Taktik-Züge, Rückzug, Bombardement und Bodeninvasion.
+- **UI (`moo-ui`):**
+  - Interaktives Kampf-Canvas mit Schiffs-Sprites, Laser-/Raketen-Linien, HP-/Schildbalken, Zug-Steuerung und Auto-Resolve-Button.
+  - Invasions-/Bombardement-Dialog bei feindlichen Kolonien im Orbit.
+
+---
+
+## [ ] M20: Anführer (Leaders), Spionage & Galaktischer Rat
+**Status:** Offen
+**Ziel:** Klassische MoO2-Strategie-Ebenen für Personal, verdeckte Operationen und Diplomatiesieg.
+
+- **Data (`assets/data/`):**
+  - `leaders.ron` (Kolonie-Verwalter & Flotten-Kommandanten mit Traits, Anheuerkosten und Unterhalt).
+- **Core (`moo-core`):**
+  - Leader-Pool, Anheuern/Entlassen, Zuweisung zu Kolonie oder Flotte, XP & Level-Up.
+  - **Spionage:** Spione rekrutieren und Gegnern zuweisen (Spionageabwehr, Tech-Diebstahl, Sabotage).
+  - **Galaktischer Rat:** Periodische Abstimmung zum Galaktischen Imperator (Diplomatiesieg auf Basis von Bevölkerung & Beziehungen).
+  - Unit-Tests für Leader-Boni, deterministische Spionage-Ergebnisse und Ratswahl.
+- **UI (`moo-ui`):**
+  - Leaders-Fenster, Spionage-Bereich in der Diplomatie und Abstimmungs-Modal für den Galaktischen Rat.
+
+---
+
+## [ ] M21: Content-i18n, Endgame (Orion-System) & Audio/Visual Polish
+**Status:** Offen
+**Ziel:** Vollständige Mehrsprachigkeit inkl. Spielinhalte, ikonisches Endgame-Ziel und atmosphärischer Feinschliff.
+
+- **Data & i18n:**
+  - Übersetzungs-Keys für alle Inhalte in `assets/data/*.ron` (Techs, Gebäude, Events, Rümpfe, Waffen, Völker) in `assets/i18n/de.json` und `en.json`.
+- **Core (`moo-core`):**
+  - Besonderes **Orion-System** (bewacht vom Guardian, belohnt mit Spitzen-Tech) sowie Nebel und Wurmlöcher auf der Sternenkarte.
+- **UI (`moo-ui`):**
+  - WebAudio-Soundeffekte (Klicks, Laser, Rundenende, stummschaltbar), Tastenkürzel (z. B. `Space`/`Enter` für Rundenende), Parallax-Sternenhintergrund und Minimap.

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     colony::{Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome},
     combat::{CombatReport, CombatReportId, PIRATE_EMPIRE_ID},
+    config::{Difficulty, GameConfig},
     data::GameDatabase,
     diplomacy::{DiplomaticRelation, DiplomaticStance, TRADE_AGREEMENT_CREDITS_BONUS},
     events::{ActiveEvent, EventId},
@@ -16,6 +17,14 @@ use crate::{
 
 /// Imperiums-ID der ersten KI-Fraktion.
 pub const AI_EMPIRE_ID: EmpireId = EmpireId(1);
+
+const AI_FACTION_NAMES: &[&str] = &[
+    "Zeta-Kollektiv",
+    "Vega-Syndikat",
+    "Krell-Imperium",
+    "Lyra-Konklave",
+    "Draconis-Dominion",
+];
 
 /// Art des Spielendes (Sieg- oder Niederlage-Bedingung).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +49,8 @@ pub struct GameResult {
 pub struct GameState {
     pub turn: u32,
     pub seed: u64,
+    #[serde(default)]
+    pub difficulty: Difficulty,
     pub rng_counter: u64,
     pub galaxy: Galaxy,
     pub empire: Empire,
@@ -74,8 +85,23 @@ impl GameState {
     /// einer initialen Heimatkolonie und den Startflotten im Heimatsystem.
     #[must_use]
     pub fn with_system_count(seed: u64, system_count: usize) -> Self {
+        let config = GameConfig {
+            seed: Some(seed),
+            custom_system_count: Some(system_count),
+            ..GameConfig::default()
+        };
+        Self::from_config(&config)
+    }
+
+    /// Erzeugt einen neuen Spielzustand entsprechend einer `GameConfig`
+    /// (Galaxie-Größe, KI-Anzahl, Schwierigkeitsgrad und deterministischer Seed).
+    #[must_use]
+    pub fn from_config(config: &GameConfig) -> Self {
+        let seed = config.resolved_seed();
+        let system_count = config.effective_system_count();
         let galaxy = Galaxy::generate(seed, system_count);
-        let empire = Empire::new_player();
+        let mut empire = Empire::new_player();
+        empire.credits = config.difficulty.player_starting_credits();
         let mut colonies = Vec::new();
         let mut fleets = Vec::new();
         let mut explored_systems = BTreeSet::new();
@@ -84,11 +110,12 @@ impl GameState {
         let mut next_colony_id = 1_u32;
         let mut next_fleet_id = 1_u32;
         let mut next_ship_id = 1_u32;
-        let mut ai_home_system_id = None;
+        let mut occupied_home_systems: Vec<(SystemId, f32, f32)> = Vec::new();
 
         // Heimatkolonie & Startflotten in System 0 anlegen.
         if let Some(home_system) = galaxy.systems.first() {
             explored_systems.insert(home_system.id);
+            occupied_home_systems.push((home_system.id, home_system.x, home_system.y));
 
             let home_planet = home_system
                 .planets
@@ -126,20 +153,38 @@ impl GameState {
             next_fleet_id += 1;
             next_ship_id += 1;
 
-            // KI-Fraktion auf dem am weitesten entfernten System (SystemId >= 2) starten.
-            let farthest = galaxy
-                .systems
-                .iter()
-                .filter(|s| s.id.0 >= 2 && !s.planets.is_empty())
-                .max_by(|a, b| {
-                    let da = (a.x - home_system.x).hypot(a.y - home_system.y);
-                    let db = (b.x - home_system.x).hypot(b.y - home_system.y);
-                    da.total_cmp(&db)
-                });
+            // KI-Fraktionen mit größtmöglichem Abstand zu bereits belegten Heimatsystemen platzieren.
+            for ai_idx in 0..config.ai_count {
+                let candidate = galaxy
+                    .systems
+                    .iter()
+                    .filter(|s| {
+                        s.id.0 >= 2
+                            && !s.planets.is_empty()
+                            && !occupied_home_systems.iter().any(|(id, _, _)| *id == s.id)
+                    })
+                    .max_by(|a, b| {
+                        let min_dist = |sys: &crate::galaxy::StarSystem| -> f32 {
+                            occupied_home_systems
+                                .iter()
+                                .map(|(_, hx, hy)| (sys.x - hx).hypot(sys.y - hy))
+                                .fold(f32::INFINITY, f32::min)
+                        };
+                        min_dist(a).total_cmp(&min_dist(b))
+                    });
 
-            if let Some(ai_sys) = farthest {
-                let ai_empire = Empire::new_ai(AI_EMPIRE_ID, "Zeta-Kollektiv");
-                ai_home_system_id = Some(ai_sys.id);
+                let Some(ai_sys) = candidate else {
+                    break;
+                };
+
+                let ai_id = EmpireId((ai_idx as u32) + 1);
+                let ai_name = AI_FACTION_NAMES
+                    .get(ai_idx)
+                    .copied()
+                    .unwrap_or("Sektor-Koalition");
+                let mut ai_empire = Empire::new_ai(ai_id, ai_name);
+                ai_empire.credits = config.difficulty.ai_starting_credits();
+                occupied_home_systems.push((ai_sys.id, ai_sys.x, ai_sys.y));
 
                 let mut ai_seen = BTreeSet::new();
                 ai_seen.insert(ai_sys.id);
@@ -155,10 +200,11 @@ impl GameState {
                     next_colony_id += 1;
                 }
 
+                let prefix = ai_name.split('-').next().unwrap_or(ai_name);
                 fleets.push(Fleet {
                     id: FleetId(next_fleet_id),
                     owner: ai_empire.id,
-                    name: "Zeta-Späher I".to_string(),
+                    name: format!("{prefix}-Späher I"),
                     ships: vec![Ship::new_scout(ShipId(next_ship_id))],
                     status: FleetStatus::Orbiting(ai_sys.id),
                 });
@@ -168,7 +214,7 @@ impl GameState {
                 fleets.push(Fleet {
                     id: FleetId(next_fleet_id),
                     owner: ai_empire.id,
-                    name: "Zeta-Kolonieschiff I".to_string(),
+                    name: format!("{prefix}-Kolonieschiff I"),
                     ships: vec![Ship::new_colony_ship(ShipId(next_ship_id))],
                     status: FleetStatus::Orbiting(ai_sys.id),
                 });
@@ -179,10 +225,14 @@ impl GameState {
             }
         }
 
-        // Neutrale Piraten-/Wächter-Flotten in bis zu 4 reichen Systemen (SystemId >= 2, nicht KI-Heimat) platzieren.
+        // Neutrale Piraten-/Wächter-Flotten in reichen Systemen (SystemId >= 2, keine Heimatsysteme) platzieren.
+        let max_guardians = config.difficulty.max_pirate_guardians();
         let mut guardian_count = 0_usize;
         for system in &galaxy.systems {
-            if system.id.0 < 2 || Some(system.id) == ai_home_system_id || guardian_count >= 4 {
+            if system.id.0 < 2
+                || occupied_home_systems.iter().any(|(id, _, _)| *id == system.id)
+                || guardian_count >= max_guardians
+            {
                 continue;
             }
             let has_rich_planet = system.planets.iter().any(|p| {
@@ -215,6 +265,7 @@ impl GameState {
         Self {
             turn: 1,
             seed,
+            difficulty: config.difficulty,
             rng_counter: 0,
             galaxy,
             empire,

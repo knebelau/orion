@@ -4,6 +4,7 @@ use thiserror::Error;
 use crate::{
     colony::{ColonyId, EmpireId},
     combat::{CombatOutcome, CombatReportId},
+    config::GameConfig,
     data::{BuildingId, HullId, TechId, WeaponId},
     diplomacy::DiplomaticStance,
     events::{ActiveEventId, EventId},
@@ -19,6 +20,8 @@ pub enum GameCommand {
     NoOp,
     /// Startet ein neues Spiel mit deterministisch generierter Galaxie, Heimatkolonie & Startflotten.
     NewGame { seed: u64, system_count: usize },
+    /// Startet ein neues Spiel anhand einer vollständigen `GameConfig`.
+    NewGameWithConfig { config: GameConfig },
     /// Weist die Bevölkerung einer Kolonie auf Bauern, Arbeiter und Wissenschaftler zu.
     SetColonyFocus {
         colony_id: ColonyId,

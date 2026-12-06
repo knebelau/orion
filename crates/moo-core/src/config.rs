@@ -1,0 +1,284 @@
+use serde::{Deserialize, Serialize};
+
+use crate::galaxy::{DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT};
+
+/// Minimale Anzahl an KI-Gegnern (0 = Solo-Sandbox, 1 = 2 Spieler insgesamt).
+pub const MIN_AI_COUNT: usize = 0;
+/// Maximale Anzahl an KI-Gegnern (5 = 6 Spieler insgesamt).
+pub const MAX_AI_COUNT: usize = 5;
+/// Standard-Anzahl an KI-Gegnern.
+pub const DEFAULT_AI_COUNT: usize = 1;
+/// Deterministischer Fallback-Seed, falls `GameConfig::seed` `None` ist.
+pub const DEFAULT_GAME_SEED: u64 = 42;
+
+/// Vordefinierte Galaxie-Größen für das „Neues Spiel“-Setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GalaxySize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+    Huge,
+}
+
+impl GalaxySize {
+    /// Alle verfügbaren Galaxie-Größen in aufsteigender Reihenfolge.
+    #[must_use]
+    pub const fn all() -> [Self; 4] {
+        [Self::Small, Self::Medium, Self::Large, Self::Huge]
+    }
+
+    /// Anzahl der generierten Sternensysteme für diese Galaxie-Größe.
+    #[must_use]
+    pub const fn system_count(self) -> usize {
+        match self {
+            Self::Small => 16,
+            Self::Medium => DEFAULT_SYSTEM_COUNT,
+            Self::Large => 40,
+            Self::Huge => 60,
+        }
+    }
+}
+
+/// Schwierigkeitsgrad einer Spielpartie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Difficulty {
+    Easy,
+    #[default]
+    Normal,
+    Hard,
+    Impossible,
+}
+
+impl Difficulty {
+    /// Alle verfügbaren Schwierigkeitsgrade in aufsteigender Reihenfolge.
+    #[must_use]
+    pub const fn all() -> [Self; 4] {
+        [Self::Easy, Self::Normal, Self::Hard, Self::Impossible]
+    }
+
+    /// Start-Credits des Spielers abhängig vom Schwierigkeitsgrad.
+    #[must_use]
+    pub const fn player_starting_credits(self) -> i32 {
+        match self {
+            Self::Easy => 150,
+            Self::Normal => 100,
+            Self::Hard => 75,
+            Self::Impossible => 50,
+        }
+    }
+
+    /// Start-Credits jeder KI-Fraktion abhängig vom Schwierigkeitsgrad.
+    #[must_use]
+    pub const fn ai_starting_credits(self) -> i32 {
+        match self {
+            Self::Easy => 50,
+            Self::Normal => 100,
+            Self::Hard => 150,
+            Self::Impossible => 220,
+        }
+    }
+
+    /// Maximale Anzahl neutraler Piraten-Wächter-Flotten in reichen Systemen.
+    #[must_use]
+    pub const fn max_pirate_guardians(self) -> usize {
+        match self {
+            Self::Easy => 2,
+            Self::Normal => 4,
+            Self::Hard => 6,
+            Self::Impossible => 8,
+        }
+    }
+}
+
+/// Vollständige Spielstart-Konfiguration für `GameState::from_config`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameConfig {
+    pub galaxy_size: GalaxySize,
+    /// Anzahl der KI-Gegner (`0..=5`, Gesamtspieler = `ai_count + 1`).
+    pub ai_count: usize,
+    pub difficulty: Difficulty,
+    /// Optionaler deterministischer Seed (`None` nutzt deterministischen Fallback-Seed).
+    pub seed: Option<u64>,
+    /// Optionale explizite Systemanzahl (überschreibt `galaxy_size.system_count()`).
+    pub custom_system_count: Option<usize>,
+}
+
+impl Default for GameConfig {
+    fn default() -> Self {
+        Self {
+            galaxy_size: GalaxySize::Medium,
+            ai_count: DEFAULT_AI_COUNT,
+            difficulty: Difficulty::Normal,
+            seed: Some(DEFAULT_GAME_SEED),
+            custom_system_count: None,
+        }
+    }
+}
+
+impl GameConfig {
+    /// Liefert die effektive Systemanzahl dieser Konfiguration.
+    #[must_use]
+    pub fn effective_system_count(&self) -> usize {
+        self.custom_system_count
+            .unwrap_or_else(|| self.galaxy_size.system_count())
+    }
+
+    /// Liefert den effektiven deterministischen Seed.
+    #[must_use]
+    pub fn resolved_seed(&self) -> u64 {
+        self.seed.unwrap_or_else(|| {
+            let size_bits = self.effective_system_count() as u64;
+            let ai_bits = self.ai_count as u64;
+            let diff_bits = match self.difficulty {
+                Difficulty::Easy => 1,
+                Difficulty::Normal => 2,
+                Difficulty::Hard => 3,
+                Difficulty::Impossible => 4,
+            };
+            DEFAULT_GAME_SEED
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(size_bits * 1_000_003 + ai_bits * 97 + diff_bits)
+        })
+    }
+
+    /// Prüft, ob alle Konfigurationsparameter innerhalb gültiger Grenzen liegen.
+    pub fn validate(&self) -> Result<(), String> {
+        let count = self.effective_system_count();
+        if !(MIN_SYSTEM_COUNT..=MAX_SYSTEM_COUNT).contains(&count) {
+            return Err(format!(
+                "Systemanzahl muss zwischen {MIN_SYSTEM_COUNT} und {MAX_SYSTEM_COUNT} liegen (erhalten: {count})."
+            ));
+        }
+        if self.ai_count > MAX_AI_COUNT {
+            return Err(format!(
+                "KI-Anzahl darf höchstens {MAX_AI_COUNT} betragen (erhalten: {}).",
+                self.ai_count
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use crate::{GameCommand, GameEngine, GameState, PIRATE_EMPIRE_ID};
+
+    use super::*;
+
+    #[test]
+    fn galaxy_sizes_generate_expected_system_counts() {
+        for size in GalaxySize::all() {
+            let cfg = GameConfig {
+                galaxy_size: size,
+                ai_count: 1,
+                difficulty: Difficulty::Normal,
+                seed: Some(123),
+                custom_system_count: None,
+            };
+            let state = GameState::from_config(&cfg);
+            assert_eq!(state.galaxy.systems.len(), size.system_count());
+        }
+    }
+
+    #[test]
+    fn multi_ai_setup_places_distinct_home_colonies_and_relations() {
+        let cfg = GameConfig {
+            galaxy_size: GalaxySize::Large,
+            ai_count: 4,
+            difficulty: Difficulty::Hard,
+            seed: Some(777),
+            custom_system_count: None,
+        };
+        let state = GameState::from_config(&cfg);
+
+        assert_eq!(state.ai_empires.len(), 4);
+        assert_eq!(state.relations.len(), 4);
+        assert_eq!(state.colonies.len(), 5); // 1 Spieler + 4 KI
+
+        let home_systems: BTreeSet<_> = state.colonies.iter().map(|c| c.system_id).collect();
+        assert_eq!(
+            home_systems.len(),
+            5,
+            "Spieler und alle KI-Imperien müssen auf unterschiedlichen Heimatsystemen starten"
+        );
+
+        assert_eq!(state.empire.credits, Difficulty::Hard.player_starting_credits());
+        for ai in &state.ai_empires {
+            assert_eq!(ai.credits, Difficulty::Hard.ai_starting_credits());
+            let ai_fleets = state.fleets.iter().filter(|f| f.owner == ai.id).count();
+            assert_eq!(ai_fleets, 2);
+        }
+    }
+
+    #[test]
+    fn solo_sandbox_config_spawns_zero_ai_empires() {
+        let cfg = GameConfig {
+            galaxy_size: GalaxySize::Small,
+            ai_count: 0,
+            difficulty: Difficulty::Easy,
+            seed: None,
+            custom_system_count: None,
+        };
+        let state_a = GameState::from_config(&cfg);
+        let state_b = GameState::from_config(&cfg);
+
+        assert_eq!(state_a, state_b, "Seed=None muss deterministisch bleiben");
+        assert!(state_a.ai_empires.is_empty());
+        assert!(state_a.relations.is_empty());
+        assert_eq!(state_a.colonies.len(), 1);
+        assert_eq!(
+            state_a.empire.credits,
+            Difficulty::Easy.player_starting_credits()
+        );
+        let guardians = state_a
+            .fleets
+            .iter()
+            .filter(|f| f.owner == PIRATE_EMPIRE_ID)
+            .count();
+        assert!(guardians <= Difficulty::Easy.max_pirate_guardians());
+    }
+
+    #[test]
+    fn new_game_with_config_command_validates_and_runs_multi_ai_turns() {
+        let mut engine = GameEngine::new(1).expect("Engine startet");
+
+        let invalid = GameConfig {
+            ai_count: MAX_AI_COUNT + 1,
+            ..GameConfig::default()
+        };
+        assert!(engine
+            .execute(GameCommand::NewGameWithConfig { config: invalid })
+            .is_err());
+
+        let valid = GameConfig {
+            galaxy_size: GalaxySize::Huge,
+            ai_count: 3,
+            difficulty: Difficulty::Impossible,
+            seed: Some(9001),
+            custom_system_count: None,
+        };
+        let events = engine
+            .execute(GameCommand::NewGameWithConfig { config: valid })
+            .expect("Gültige Config startet Spiel");
+        assert!(!events.is_empty());
+        assert_eq!(engine.state().galaxy.systems.len(), 60);
+        assert_eq!(engine.state().ai_empires.len(), 3);
+        assert_eq!(engine.state().difficulty, Difficulty::Impossible);
+
+        for _ in 0..5 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("Event lösbar");
+            }
+            engine.execute(GameCommand::EndTurn).expect("Runde läuft durch");
+        }
+        assert_eq!(engine.state().turn, 6);
+    }
+}

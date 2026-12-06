@@ -1,7 +1,6 @@
 use egui::{Color32, RichText};
 use moo_core::{
     CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId,
-    DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT,
 };
 
 use crate::{
@@ -14,6 +13,9 @@ use crate::{
         combat_report::draw_combat_report_modal,
         events::{draw_event_modal, EventLog},
         factions::{draw_factions_window, draw_game_over_modal},
+        menu::{
+            draw_main_menu, draw_new_game_setup, AppScreen, MenuAction, NewGameSetupState,
+        },
         save_load::{draw_save_load_window, SaveLoadState},
         ship_designer::{draw_ship_designer_window, ShipDesignerState},
         starmap::{draw_starmap, StarmapCamera},
@@ -26,14 +28,16 @@ const DEFAULT_SEED: u64 = 42;
 
 /// Haupt-UI-Anwendung (`eframe`/`egui`). Enthält keine Spiellogik.
 pub struct OrionApp {
+    screen: AppScreen,
+    previous_screen: AppScreen,
+    has_started_game: bool,
+    new_game_setup: NewGameSetupState,
     engine: GameEngine,
     sprites: SpriteAtlas,
     i18n: I18n,
     camera: StarmapCamera,
     selected_system: Option<SystemId>,
     selected_fleet: Option<FleetId>,
-    seed_input: String,
-    system_count_input: usize,
     show_tech_window: bool,
     show_ship_designer: bool,
     show_factions: bool,
@@ -58,14 +62,16 @@ impl OrionApp {
         let mut event_log = EventLog::default();
         event_log.push_game_started(DEFAULT_SEED, engine.state().galaxy.systems.len());
         Ok(Self {
+            screen: AppScreen::MainMenu,
+            previous_screen: AppScreen::MainMenu,
+            has_started_game: false,
+            new_game_setup: NewGameSetupState::default(),
             engine,
             sprites,
             i18n,
             camera: StarmapCamera::default(),
             selected_system,
             selected_fleet: None,
-            seed_input: DEFAULT_SEED.to_string(),
-            system_count_input: DEFAULT_SYSTEM_COUNT,
             show_tech_window: false,
             show_ship_designer: false,
             show_factions: false,
@@ -81,7 +87,10 @@ impl OrionApp {
     }
 
     fn execute_command(&mut self, cmd: GameCommand) {
-        let is_new_game = matches!(cmd, GameCommand::NewGame { .. });
+        let is_new_game = matches!(
+            cmd,
+            GameCommand::NewGame { .. } | GameCommand::NewGameWithConfig { .. }
+        );
         let is_load_game = matches!(cmd, GameCommand::LoadGame { .. });
         match self.engine.execute(cmd) {
             Ok(events) => {
@@ -94,9 +103,8 @@ impl OrionApp {
                     self.selected_fleet = None;
                     self.show_tech_window = false;
                     self.show_ship_designer = false;
+                    self.show_factions = false;
                     self.active_combat_report = None;
-                    self.seed_input = self.engine.state().seed.to_string();
-                    self.system_count_input = self.engine.state().galaxy.systems.len();
                     if is_new_game {
                         self.event_log.clear();
                     }
@@ -152,19 +160,33 @@ impl OrionApp {
         }
     }
 
-    fn request_new_galaxy(&mut self) {
-        let parsed_seed = match self.seed_input.trim().parse::<u64>() {
-            Ok(seed) => seed,
-            Err(_) => {
-                self.status_error = Some(self.i18n.t("app.error.invalid_seed").to_string());
-                return;
+    fn handle_menu_action(&mut self, action: MenuAction) {
+        match action {
+            MenuAction::OpenNewGameSetup => {
+                self.previous_screen = self.screen;
+                self.screen = AppScreen::NewGameSetup;
             }
-        };
-
-        self.execute_command(GameCommand::NewGame {
-            seed: parsed_seed,
-            system_count: self.system_count_input,
-        });
+            MenuAction::ContinueGame => {
+                self.screen = AppScreen::InGame;
+            }
+            MenuAction::Back => {
+                self.screen = if self.previous_screen == AppScreen::InGame && self.has_started_game
+                {
+                    AppScreen::InGame
+                } else {
+                    AppScreen::MainMenu
+                };
+            }
+            MenuAction::StartNewGame(config) => {
+                self.execute_command(GameCommand::NewGameWithConfig { config });
+                self.has_started_game = true;
+                self.screen = AppScreen::InGame;
+            }
+            MenuAction::ChangeLanguage(lang) => {
+                self.i18n.set_language(lang);
+                save_language_to_browser_storage(lang);
+            }
+        }
     }
 }
 
@@ -174,7 +196,25 @@ impl eframe::App for OrionApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let mut generate_clicked = false;
+        match self.screen {
+            AppScreen::MainMenu => {
+                if let Some(action) = draw_main_menu(ctx, &self.i18n, self.has_started_game) {
+                    self.handle_menu_action(action);
+                }
+                return;
+            }
+            AppScreen::NewGameSetup => {
+                if let Some(action) =
+                    draw_new_game_setup(ctx, &self.i18n, &mut self.new_game_setup)
+                {
+                    self.handle_menu_action(action);
+                }
+                return;
+            }
+            AppScreen::InGame => {}
+        }
+
+        let mut open_new_game_setup = false;
         let mut end_turn_clicked = false;
         let mut new_language: Option<Language> = None;
 
@@ -274,22 +314,8 @@ impl eframe::App for OrionApp {
                 }
 
                 ui.separator();
-                ui.label(self.i18n.t("app.seed"));
-                let seed_resp = ui.add(
-                    egui::TextEdit::singleline(&mut self.seed_input).desired_width(72.0),
-                );
-                if seed_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    generate_clicked = true;
-                }
-
-                ui.label(self.i18n.t("app.systems"));
-                ui.add(
-                    egui::DragValue::new(&mut self.system_count_input)
-                        .range(MIN_SYSTEM_COUNT..=MAX_SYSTEM_COUNT),
-                );
-
-                if ui.button(self.i18n.t("app.new_galaxy")).clicked() {
-                    generate_clicked = true;
+                if ui.button(self.i18n.t("app.new_game")).clicked() {
+                    open_new_game_setup = true;
                 }
 
                 if ui.button(self.i18n.t("app.center")).clicked() {
@@ -328,8 +354,9 @@ impl eframe::App for OrionApp {
         if end_turn_clicked {
             self.execute_command(GameCommand::EndTurn);
         }
-        if generate_clicked {
-            self.request_new_galaxy();
+        if open_new_game_setup {
+            self.previous_screen = AppScreen::InGame;
+            self.screen = AppScreen::NewGameSetup;
         }
 
         let mut panel_cmd = None;

@@ -2,6 +2,7 @@ pub mod ai;
 pub mod colony;
 pub mod combat;
 pub mod command;
+pub mod config;
 pub mod data;
 pub mod diplomacy;
 pub mod events;
@@ -20,6 +21,10 @@ pub use combat::{
     PIRATE_EMPIRE_ID,
 };
 pub use command::{GameCommand, GameError, GameEvent};
+pub use config::{
+    Difficulty, GalaxySize, GameConfig, DEFAULT_AI_COUNT, DEFAULT_GAME_SEED, MAX_AI_COUNT,
+    MIN_AI_COUNT,
+};
 pub use data::{
     BuildingDef, BuildingId, DataError, GameDatabase, HullDef, HullId, TechDef, TechId, WeaponDef,
     WeaponId,
@@ -54,6 +59,15 @@ impl GameEngine {
     pub fn new(seed: u64) -> Result<Self, DataError> {
         let db = GameDatabase::load_embedded()?;
         Ok(Self::with_database(seed, db))
+    }
+
+    /// Erstellt eine neue `GameEngine` anhand einer `GameConfig`.
+    pub fn from_config(config: &GameConfig) -> Result<Self, DataError> {
+        let db = GameDatabase::load_embedded()?;
+        Ok(Self {
+            state: GameState::from_config(config),
+            db,
+        })
     }
 
     /// Erstellt eine `GameEngine` mit einer bereits geladenen `GameDatabase` (z. B. für Tests).
@@ -254,6 +268,13 @@ impl GameEngine {
                 }
 
                 self.state = GameState::with_system_count(seed, system_count);
+                Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
+            }
+            GameCommand::NewGameWithConfig { config } => {
+                config.validate().map_err(GameError::InvalidCommand)?;
+                let seed = config.resolved_seed();
+                let system_count = config.effective_system_count();
+                self.state = GameState::from_config(&config);
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
             GameCommand::LoadGame { serialized_state } => self.load_from_ron(&serialized_state),
