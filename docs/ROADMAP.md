@@ -41,7 +41,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M3: Kolonien, Ressourcen & Rundenende-Loop
+## [x] M3: Kolonien, Ressourcen & Rundenende-Loop
+**Status:** Erledigt
 **Ziel:** Erster spielbarer Rundenzyklus mit Heimatkolonie und Wirtschafts-Simulation.
 
 - **Core (`moo-core`):**

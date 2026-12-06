@@ -1,21 +1,28 @@
-use egui::{Color32, RichText, Vec2};
-use moo_core::{Biome, Galaxy, SystemId};
+use egui::{Color32, ProgressBar, RichText, Vec2};
+use moo_core::{Biome, Colony, GameCommand, GameState, SystemId, GROWTH_THRESHOLD};
 
 use super::starmap::star_color;
 
-/// Zeichnet das rechte Detailpanel für das aktuell ausgewählte Sternensystem.
-pub fn draw_system_panel(ui: &mut egui::Ui, galaxy: &Galaxy, selected: Option<SystemId>) {
+/// Zeichnet das rechte Detailpanel für das aktuell ausgewählte Sternensystem
+/// und gibt bei Spieler-Interaktion ggf. ein `GameCommand` zurück.
+pub fn draw_system_panel(
+    ui: &mut egui::Ui,
+    state: &GameState,
+    selected: Option<SystemId>,
+) -> Option<GameCommand> {
+    let mut pending_cmd = None;
+
     ui.heading("System-Details");
     ui.separator();
 
     let Some(system_id) = selected else {
         ui.label("Klicke ein Sternensystem auf der Karte an, um Planeten und Details zu sehen.");
-        return;
+        return None;
     };
 
-    let Some(system) = galaxy.system(system_id) else {
+    let Some(system) = state.galaxy.system(system_id) else {
         ui.label("Ausgewähltes System nicht gefunden.");
-        return;
+        return None;
     };
 
     ui.horizontal(|ui| {
@@ -37,7 +44,7 @@ pub fn draw_system_panel(ui: &mut egui::Ui, galaxy: &Galaxy, selected: Option<Sy
 
     if system.planets.is_empty() {
         ui.label(RichText::new("Keine Planeten in diesem System.").italics());
-        return;
+        return None;
     }
 
     egui::ScrollArea::vertical().show(ui, |ui| {
@@ -57,13 +64,210 @@ pub fn draw_system_panel(ui: &mut egui::Ui, galaxy: &Galaxy, selected: Option<Sy
                             .strong(),
                     );
                 });
-                ui.label(format!("Biom: {}", planet.biome.label()));
-                ui.label(format!("Größe: {}", planet.size.label()));
-                ui.label(format!("Mineralien: {}", planet.minerals.label()));
+                ui.label(format!(
+                    "{}  |  {}  |  {}",
+                    planet.biome.label(),
+                    planet.size.label(),
+                    planet.minerals.label()
+                ));
+
+                if let Some(colony) = state.colony_on_planet(planet.id) {
+                    ui.add_space(4.0);
+                    ui.separator();
+                    if let Some(cmd) = draw_colony_section(ui, state, colony) {
+                        pending_cmd = Some(cmd);
+                    }
+                }
             });
             ui.add_space(4.0);
         }
     });
+
+    pending_cmd
+}
+
+fn draw_colony_section(
+    ui: &mut egui::Ui,
+    state: &GameState,
+    colony: &Colony,
+) -> Option<GameCommand> {
+    let mut cmd = None;
+
+    ui.horizontal(|ui| {
+        ui.colored_label(
+            Color32::from_rgb(80, 225, 145),
+            RichText::new("Eigene Kolonie").strong(),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(format!(
+                "Bevölkerung: {} / {}",
+                colony.population, colony.max_population
+            ));
+        });
+    });
+
+    // Wachstums-Fortschrittsbalken.
+    if colony.population >= colony.max_population {
+        ui.label(RichText::new("Maximale Bevölkerung erreicht").small().italics());
+    } else if colony.growth_progress < 0 {
+        ui.colored_label(
+            Color32::from_rgb(255, 120, 120),
+            format!("Nahrungsmangel ({})", colony.growth_progress),
+        );
+    } else {
+        let ratio = (colony.growth_progress as f32 / GROWTH_THRESHOLD as f32).clamp(0.0, 1.0);
+        ui.add(
+            ProgressBar::new(ratio)
+                .desired_height(12.0)
+                .text(format!(
+                    "Wachstum: {}/{}",
+                    colony.growth_progress, GROWTH_THRESHOLD
+                )),
+        );
+    }
+
+    if let Some(yields) = state.colony_yields(colony.id) {
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            let food_color = if yields.food_net > 0 {
+                Color32::from_rgb(100, 225, 120)
+            } else if yields.food_net < 0 {
+                Color32::from_rgb(255, 110, 110)
+            } else {
+                Color32::from_rgb(200, 200, 200)
+            };
+            ui.colored_label(food_color, format!("Nahrung: {:+}", yields.food_net));
+            ui.separator();
+            ui.label(format!("Prod: +{}", yields.production));
+            ui.separator();
+            ui.label(format!("Forsch: +{}", yields.research));
+            ui.separator();
+            ui.label(format!("Cr: +{}", yields.credits));
+        });
+    }
+
+    ui.add_space(4.0);
+    ui.label(RichText::new("Fokus-Zuweisung:").small().strong());
+
+    // Bauern-Zeile.
+    if let Some((f, w, s)) = focus_row(
+        ui,
+        "Bauern",
+        colony.farmers,
+        colony.population,
+        || {
+            if colony.workers > 0 {
+                Some((colony.farmers + 1, colony.workers - 1, colony.scientists))
+            } else if colony.scientists > 0 {
+                Some((colony.farmers + 1, colony.workers, colony.scientists - 1))
+            } else {
+                None
+            }
+        },
+        || {
+            if colony.farmers > 0 {
+                Some((colony.farmers - 1, colony.workers + 1, colony.scientists))
+            } else {
+                None
+            }
+        },
+    ) {
+        cmd = Some(GameCommand::SetColonyFocus {
+            colony_id: colony.id,
+            farmers: f,
+            workers: w,
+            scientists: s,
+        });
+    }
+
+    // Arbeiter-Zeile.
+    if let Some((f, w, s)) = focus_row(
+        ui,
+        "Arbeiter",
+        colony.workers,
+        colony.population,
+        || {
+            if colony.scientists > 0 {
+                Some((colony.farmers, colony.workers + 1, colony.scientists - 1))
+            } else if colony.farmers > 0 {
+                Some((colony.farmers - 1, colony.workers + 1, colony.scientists))
+            } else {
+                None
+            }
+        },
+        || {
+            if colony.workers > 0 {
+                Some((colony.farmers, colony.workers - 1, colony.scientists + 1))
+            } else {
+                None
+            }
+        },
+    ) {
+        cmd = Some(GameCommand::SetColonyFocus {
+            colony_id: colony.id,
+            farmers: f,
+            workers: w,
+            scientists: s,
+        });
+    }
+
+    // Wissenschaftler-Zeile.
+    if let Some((f, w, s)) = focus_row(
+        ui,
+        "Wissenschaftler",
+        colony.scientists,
+        colony.population,
+        || {
+            if colony.workers > 0 {
+                Some((colony.farmers, colony.workers - 1, colony.scientists + 1))
+            } else if colony.farmers > 0 {
+                Some((colony.farmers - 1, colony.workers, colony.scientists + 1))
+            } else {
+                None
+            }
+        },
+        || {
+            if colony.scientists > 0 {
+                Some((colony.farmers + 1, colony.workers, colony.scientists - 1))
+            } else {
+                None
+            }
+        },
+    ) {
+        cmd = Some(GameCommand::SetColonyFocus {
+            colony_id: colony.id,
+            farmers: f,
+            workers: w,
+            scientists: s,
+        });
+    }
+
+    cmd
+}
+
+fn focus_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: u32,
+    total_pop: u32,
+    on_inc: impl FnOnce() -> Option<(u32, u32, u32)>,
+    on_dec: impl FnOnce() -> Option<(u32, u32, u32)>,
+) -> Option<(u32, u32, u32)> {
+    let mut result = None;
+    ui.horizontal(|ui| {
+        ui.label(format!("{label}: {value}"));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let can_inc = value < total_pop;
+            let can_dec = value > 0;
+            if ui.add_enabled(can_inc, egui::Button::new("+")).clicked() {
+                result = on_inc();
+            }
+            if ui.add_enabled(can_dec, egui::Button::new("-")).clicked() {
+                result = on_dec();
+            }
+        });
+    });
+    result
 }
 
 const fn biome_color(biome: Biome) -> Color32 {

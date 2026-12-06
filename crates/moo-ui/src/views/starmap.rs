@@ -1,5 +1,5 @@
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
-use moo_core::{Galaxy, StarType, SystemId};
+use moo_core::{Galaxy, GameState, StarType, SystemId};
 
 const MIN_ZOOM: f32 = 0.25;
 const MAX_ZOOM: f32 = 3.5;
@@ -58,10 +58,11 @@ impl StarmapCamera {
 /// Zeichnet die interaktive 2D-Sternenkarte mit Zoom, Pan und System-Selektion.
 pub fn draw_starmap(
     ui: &mut egui::Ui,
-    galaxy: &Galaxy,
+    state: &GameState,
     camera: &mut StarmapCamera,
     selected: &mut Option<SystemId>,
 ) {
+    let galaxy = &state.galaxy;
     let available = ui.available_size();
     let (rect, response) = ui.allocate_exact_size(available, Sense::click_and_drag());
 
@@ -141,17 +142,26 @@ pub fn draw_starmap(
         // Sternkern.
         painter.circle_filled(pos, core_radius, base_color);
 
+        // Kolonie-Ring für eigene besiedelte Systeme.
+        if state.system_has_colony(system.id) {
+            painter.circle_stroke(
+                pos,
+                core_radius + 3.0,
+                Stroke::new(1.6_f32, Color32::from_rgb(80, 225, 145)),
+            );
+        }
+
         // Auswahl- oder Hover-Ring.
         if is_selected {
             painter.circle_stroke(
                 pos,
-                core_radius + 6.0,
+                core_radius + 7.0,
                 Stroke::new(2.0_f32, Color32::from_rgb(90, 220, 255)),
             );
         } else if is_hovered {
             painter.circle_stroke(
                 pos,
-                core_radius + 4.5,
+                core_radius + 5.5,
                 Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(200, 220, 255, 160)),
             );
         }

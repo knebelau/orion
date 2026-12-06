@@ -284,6 +284,15 @@ impl Galaxy {
     pub fn system(&self, id: SystemId) -> Option<&StarSystem> {
         self.systems.iter().find(|s| s.id == id)
     }
+
+    /// Sucht einen Planeten anhand seiner `PlanetId`.
+    #[must_use]
+    pub fn planet(&self, id: PlanetId) -> Option<&Planet> {
+        self.systems
+            .iter()
+            .flat_map(|s| s.planets.iter())
+            .find(|p| p.id == id)
+    }
 }
 
 fn find_valid_position(

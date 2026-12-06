@@ -1,4 +1,4 @@
-use egui::Color32;
+use egui::{Color32, RichText};
 use moo_core::{
     GameCommand, GameEngine, SystemId, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT,
 };
@@ -36,6 +36,23 @@ impl OrionApp {
         }
     }
 
+    fn execute_command(&mut self, cmd: GameCommand) {
+        let is_new_game = matches!(cmd, GameCommand::NewGame { .. });
+        match self.engine.execute(cmd) {
+            Ok(_) => {
+                self.status_error = None;
+                if is_new_game {
+                    self.camera.reset();
+                    self.selected_system =
+                        self.engine.state().galaxy.systems.first().map(|s| s.id);
+                }
+            }
+            Err(err) => {
+                self.status_error = Some(err.to_string());
+            }
+        }
+    }
+
     fn request_new_galaxy(&mut self) {
         let parsed_seed = match self.seed_input.trim().parse::<u64>() {
             Ok(seed) => seed,
@@ -46,38 +63,54 @@ impl OrionApp {
             }
         };
 
-        let cmd = GameCommand::NewGame {
+        self.execute_command(GameCommand::NewGame {
             seed: parsed_seed,
             system_count: self.system_count_input,
-        };
-
-        match self.engine.execute(cmd) {
-            Ok(_) => {
-                self.status_error = None;
-                self.camera.reset();
-                self.selected_system = self.engine.state().galaxy.systems.first().map(|s| s.id);
-            }
-            Err(err) => {
-                self.status_error = Some(err.to_string());
-            }
-        }
+        });
     }
 }
 
 impl eframe::App for OrionApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let mut generate_clicked = false;
+        let mut end_turn_clicked = false;
+
+        let turn = self.engine.state().turn;
+        let credits = self.engine.state().empire.credits;
+        let research = self.engine.state().empire.research_points;
+        let income = self.engine.state().empire_income();
 
         egui::TopBottomPanel::top("orion_top_bar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Orion 4X");
                 ui.separator();
-                ui.label(format!("Runde: {}", self.engine.state().turn));
+
+                ui.label(RichText::new(format!("Runde: {turn}")).strong());
                 ui.separator();
 
+                ui.colored_label(
+                    Color32::from_rgb(255, 215, 95),
+                    format!("Credits: {credits} ({:+})", income.credits_per_turn),
+                );
+                ui.separator();
+
+                ui.colored_label(
+                    Color32::from_rgb(110, 200, 255),
+                    format!("Forschung: {research} ({:+})", income.research_per_turn),
+                );
+                ui.separator();
+
+                if ui
+                    .button(RichText::new("Runde beenden").strong())
+                    .clicked()
+                {
+                    end_turn_clicked = true;
+                }
+
+                ui.separator();
                 ui.label("Seed:");
                 let seed_resp = ui.add(
-                    egui::TextEdit::singleline(&mut self.seed_input).desired_width(80.0),
+                    egui::TextEdit::singleline(&mut self.seed_input).desired_width(72.0),
                 );
                 if seed_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     generate_clicked = true;
@@ -104,24 +137,35 @@ impl eframe::App for OrionApp {
             });
         });
 
+        if end_turn_clicked {
+            self.execute_command(GameCommand::EndTurn);
+        }
         if generate_clicked {
             self.request_new_galaxy();
         }
 
-        let state = self.engine.state();
-
+        let mut panel_cmd = None;
         egui::SidePanel::right("system_detail_panel")
             .resizable(true)
-            .default_width(270.0)
-            .min_width(220.0)
+            .default_width(300.0)
+            .min_width(250.0)
             .show(ctx, |ui| {
-                draw_system_panel(ui, &state.galaxy, self.selected_system);
+                panel_cmd = draw_system_panel(ui, self.engine.state(), self.selected_system);
             });
+
+        if let Some(cmd) = panel_cmd {
+            self.execute_command(cmd);
+        }
 
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
-                draw_starmap(ui, &state.galaxy, &mut self.camera, &mut self.selected_system);
+                draw_starmap(
+                    ui,
+                    self.engine.state(),
+                    &mut self.camera,
+                    &mut self.selected_system,
+                );
             });
     }
 }
