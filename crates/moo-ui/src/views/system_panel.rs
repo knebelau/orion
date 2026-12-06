@@ -1,5 +1,7 @@
 use egui::{Color32, ProgressBar, RichText, Vec2};
-use moo_core::{Biome, Colony, GameCommand, GameState, SystemId, GROWTH_THRESHOLD};
+use moo_core::{
+    Biome, BuildingDef, Colony, GameCommand, GameEngine, SystemId, GROWTH_THRESHOLD,
+};
 
 use super::starmap::star_color;
 
@@ -7,10 +9,11 @@ use super::starmap::star_color;
 /// und gibt bei Spieler-Interaktion ggf. ein `GameCommand` zurück.
 pub fn draw_system_panel(
     ui: &mut egui::Ui,
-    state: &GameState,
+    engine: &GameEngine,
     selected: Option<SystemId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
+    let state = engine.state();
 
     ui.heading("System-Details");
     ui.separator();
@@ -74,7 +77,7 @@ pub fn draw_system_panel(
                 if let Some(colony) = state.colony_on_planet(planet.id) {
                     ui.add_space(4.0);
                     ui.separator();
-                    if let Some(cmd) = draw_colony_section(ui, state, colony) {
+                    if let Some(cmd) = draw_colony_section(ui, engine, colony) {
                         pending_cmd = Some(cmd);
                     }
                 }
@@ -88,7 +91,7 @@ pub fn draw_system_panel(
 
 fn draw_colony_section(
     ui: &mut egui::Ui,
-    state: &GameState,
+    engine: &GameEngine,
     colony: &Colony,
 ) -> Option<GameCommand> {
     let mut cmd = None;
@@ -126,7 +129,7 @@ fn draw_colony_section(
         );
     }
 
-    if let Some(yields) = state.colony_yields(colony.id) {
+    if let Some(yields) = engine.colony_yields(colony.id) {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             let food_color = if yields.food_net > 0 {
@@ -142,14 +145,29 @@ fn draw_colony_section(
             ui.separator();
             ui.label(format!("Forsch: +{}", yields.research));
             ui.separator();
-            ui.label(format!("Cr: +{}", yields.credits));
+            ui.label(format!("Cr: {:+}", yields.credits));
         });
     }
 
     ui.add_space(4.0);
     ui.label(RichText::new("Fokus-Zuweisung:").small().strong());
 
-    // Bauern-Zeile.
+    if let Some(focus_cmd) = draw_focus_controls(ui, colony) {
+        cmd = Some(focus_cmd);
+    }
+
+    ui.add_space(6.0);
+    ui.separator();
+    if let Some(build_cmd) = draw_build_queue_section(ui, engine, colony) {
+        cmd = Some(build_cmd);
+    }
+
+    cmd
+}
+
+fn draw_focus_controls(ui: &mut egui::Ui, colony: &Colony) -> Option<GameCommand> {
+    let mut cmd = None;
+
     if let Some((f, w, s)) = focus_row(
         ui,
         "Bauern",
@@ -180,7 +198,6 @@ fn draw_colony_section(
         });
     }
 
-    // Arbeiter-Zeile.
     if let Some((f, w, s)) = focus_row(
         ui,
         "Arbeiter",
@@ -211,7 +228,6 @@ fn draw_colony_section(
         });
     }
 
-    // Wissenschaftler-Zeile.
     if let Some((f, w, s)) = focus_row(
         ui,
         "Wissenschaftler",
@@ -243,6 +259,127 @@ fn draw_colony_section(
     }
 
     cmd
+}
+
+fn draw_build_queue_section(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    colony: &Colony,
+) -> Option<GameCommand> {
+    let mut cmd = None;
+
+    ui.label(RichText::new("Bauqueue").small().strong());
+    if colony.build_queue.is_empty() {
+        ui.label(
+            RichText::new("Leer (Überschuss-Produktion → Credits)")
+                .small()
+                .italics(),
+        );
+    } else {
+        for (idx, item) in colony.build_queue.iter().enumerate() {
+            let Some(def) = engine.db().building(&item.building_id) else {
+                continue;
+            };
+            let remaining = (def.cost - item.progress).max(0);
+            let turns_text = match engine.estimated_turns_to_build(colony.id, remaining) {
+                Some(turns) => format!("{turns} R."),
+                None => "∞".to_string(),
+            };
+
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{}. {}", idx + 1, def.name)).small());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("×").on_hover_text("Abbrechen").clicked() {
+                        cmd = Some(GameCommand::CancelBuildItem {
+                            colony_id: colony.id,
+                            queue_index: idx,
+                        });
+                    }
+                    ui.label(RichText::new(turns_text).small());
+                });
+            });
+
+            if idx == 0 {
+                let ratio = (item.progress as f32 / def.cost.max(1) as f32).clamp(0.0, 1.0);
+                ui.add(
+                    ProgressBar::new(ratio)
+                        .desired_height(11.0)
+                        .text(format!("{}/{}", item.progress, def.cost)),
+                );
+            }
+        }
+    }
+
+    ui.add_space(6.0);
+    ui.label(RichText::new("Verfügbare Gebäude").small().strong());
+    let available = engine.available_buildings_for_colony(colony.id);
+    if available.is_empty() {
+        ui.label(RichText::new("Alle freigeschalteten Gebäude gebaut/geplant.").small().italics());
+    } else {
+        for def in available {
+            let turns_text = match engine.estimated_turns_to_build(colony.id, def.cost) {
+                Some(turns) => format!("{turns} R."),
+                None => "∞".to_string(),
+            };
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&def.name).small())
+                    .on_hover_text(format!("{}\n{}", def.description, building_bonus_summary(def)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("Bauen").clicked() {
+                        cmd = Some(GameCommand::QueueBuilding {
+                            colony_id: colony.id,
+                            building_id: def.id.clone(),
+                        });
+                    }
+                    ui.label(RichText::new(format!("{} P ({turns_text})", def.cost)).small());
+                });
+            });
+            ui.label(
+                RichText::new(building_bonus_summary(def))
+                    .small()
+                    .color(Color32::from_rgb(165, 180, 200)),
+            );
+        }
+    }
+
+    if !colony.buildings.is_empty() {
+        ui.add_space(6.0);
+        ui.label(RichText::new("Gebaute Strukturen").small().strong());
+        for building_id in &colony.buildings {
+            if let Some(def) = engine.db().building(building_id) {
+                ui.label(
+                    RichText::new(format!("• {} ({})", def.name, building_bonus_summary(def)))
+                        .small(),
+                );
+            }
+        }
+    }
+
+    cmd
+}
+
+fn building_bonus_summary(def: &BuildingDef) -> String {
+    let mut parts = Vec::new();
+    if def.food_bonus != 0 {
+        parts.push(format!("{:+} Nahrung", def.food_bonus));
+    }
+    if def.production_bonus != 0 {
+        parts.push(format!("{:+} Prod", def.production_bonus));
+    }
+    if def.research_bonus != 0 {
+        parts.push(format!("{:+} Forsch", def.research_bonus));
+    }
+    if def.credits_bonus != 0 {
+        parts.push(format!("{:+} Cr", def.credits_bonus));
+    }
+    if def.maintenance != 0 {
+        parts.push(format!("-{} Unterhalt", def.maintenance));
+    }
+    if parts.is_empty() {
+        "Kein direkter Bonus".to_string()
+    } else {
+        parts.join(", ")
+    }
 }
 
 fn focus_row(

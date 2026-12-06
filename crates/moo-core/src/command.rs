@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::colony::ColonyId;
+use crate::{colony::ColonyId, data::BuildingId};
 
 /// Alle Zustandsänderungen in `moo-core` laufen ausschließlich über `GameCommand`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,7 +17,17 @@ pub enum GameCommand {
         workers: u32,
         scientists: u32,
     },
-    /// Beendet die aktuelle Runde und berechnet Wachstum sowie Ressourcen-Erträge.
+    /// Fügt ein Gebäude der Bauqueue einer Kolonie hinzu.
+    QueueBuilding {
+        colony_id: ColonyId,
+        building_id: BuildingId,
+    },
+    /// Entfernt einen Eintrag aus der Bauqueue einer Kolonie.
+    CancelBuildItem {
+        colony_id: ColonyId,
+        queue_index: usize,
+    },
+    /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt sowie Ressourcen-Erträge.
     EndTurn,
 }
 
@@ -30,6 +40,21 @@ pub enum GameEvent {
     GalaxyGenerated { seed: u64, system_count: usize },
     /// Die Arbeiter-Zuweisung einer Kolonie wurde angepasst.
     ColonyFocusUpdated { colony_id: ColonyId },
+    /// Ein Gebäude wurde in die Bauqueue aufgenommen.
+    BuildingQueued {
+        colony_id: ColonyId,
+        building_id: BuildingId,
+    },
+    /// Ein Bauauftrag wurde abgebrochen.
+    BuildItemCancelled {
+        colony_id: ColonyId,
+        building_id: BuildingId,
+    },
+    /// Ein Gebäude wurde fertiggestellt.
+    BuildingCompleted {
+        colony_id: ColonyId,
+        building_id: BuildingId,
+    },
     /// Die Bevölkerung einer Kolonie ist gewachsen oder geschrumpft.
     ColonyPopulationChanged {
         colony_id: ColonyId,

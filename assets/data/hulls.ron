@@ -1,0 +1,26 @@
+[
+    (
+        id: "scout_hull",
+        name: "Aufklärer",
+        space: 20,
+        hit_points: 10,
+        cost: 30,
+        required_tech: None,
+    ),
+    (
+        id: "colony_hull",
+        name: "Kolonieschiff",
+        space: 40,
+        hit_points: 15,
+        cost: 80,
+        required_tech: None,
+    ),
+    (
+        id: "frigate_hull",
+        name: "Fregatte",
+        space: 50,
+        hit_points: 30,
+        cost: 65,
+        required_tech: Some("orbital_construction"),
+    ),
+]

@@ -1,0 +1,30 @@
+[
+    (
+        id: "orbital_construction",
+        name: "Orbitalbau",
+        category: "Konstruktion",
+        cost: 60,
+        prerequisites: [],
+    ),
+    (
+        id: "nuclear_drive",
+        name: "Nuklearantrieb",
+        category: "Antrieb",
+        cost: 50,
+        prerequisites: [],
+    ),
+    (
+        id: "laser_optics",
+        name: "Laseroptik",
+        category: "Waffen",
+        cost: 55,
+        prerequisites: [],
+    ),
+    (
+        id: "fusion_power",
+        name: "Fusionsenergie",
+        category: "Energie",
+        cost: 120,
+        prerequisites: ["orbital_construction"],
+    ),
+]

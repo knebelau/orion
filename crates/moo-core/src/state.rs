@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     colony::{Colony, ColonyId, ColonyYields, Empire, EmpireIncome},
+    data::GameDatabase,
     galaxy::{Biome, Galaxy, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
 };
 
@@ -73,15 +74,15 @@ impl GameState {
 
     /// Berechnet die aktuellen Pro-Runde-Erträge einer Kolonie.
     #[must_use]
-    pub fn colony_yields(&self, colony_id: ColonyId) -> Option<ColonyYields> {
+    pub fn colony_yields(&self, colony_id: ColonyId, db: &GameDatabase) -> Option<ColonyYields> {
         let colony = self.colonies.iter().find(|c| c.id == colony_id)?;
         let planet = self.galaxy.planet(colony.planet_id)?;
-        Some(colony.yields(planet))
+        Some(colony.yields(planet, db))
     }
 
     /// Berechnet das gesamte Pro-Runde-Einkommen des Spieler-Imperiums.
     #[must_use]
-    pub fn empire_income(&self) -> EmpireIncome {
+    pub fn empire_income(&self, db: &GameDatabase) -> EmpireIncome {
         let mut income = EmpireIncome::default();
         for colony in &self.colonies {
             if colony.owner != self.empire.id {
@@ -89,7 +90,7 @@ impl GameState {
             }
             income.total_population += colony.population;
             if let Some(planet) = self.galaxy.planet(colony.planet_id) {
-                let y = colony.yields(planet);
+                let y = colony.yields(planet, db);
                 income.credits_per_turn += y.credits;
                 income.research_per_turn += y.research;
             }

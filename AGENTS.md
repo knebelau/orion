@@ -38,6 +38,7 @@ Nutze die im Workspace bewährten Versionen aus `Cargo.toml`:
 - `egui = "0.31"`
 - `rand = "0.8"` (`default-features = false`, Features: `["std", "std_rng"]`)
 - `serde = "1"` (Features: `["derive"]`)
+- `ron = "0.8"`
 - `thiserror = "2"`
 - `wasm-bindgen = "0.2"`, `wasm-bindgen-futures = "0.4"`, `web-sys = "0.3"` (nur in `moo-ui` unter `wasm32`)
 - `getrandom = "0.2"` (Feature: `["js"]`, nur in `moo-ui` unter `wasm32`)

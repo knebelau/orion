@@ -1,0 +1,18 @@
+[
+    (
+        id: "laser_cannon",
+        name: "Laserkanone",
+        damage: 4,
+        space: 5,
+        cost: 10,
+        required_tech: None,
+    ),
+    (
+        id: "heavy_laser",
+        name: "Schwerer Laser",
+        damage: 8,
+        space: 10,
+        cost: 22,
+        required_tech: Some("laser_optics"),
+    ),
+]

@@ -15,7 +15,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Orion 4X",
         native_options,
-        Box::new(|cc| Ok(Box::new(OrionApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(OrionApp::new(cc)?))),
     )
 }
 
@@ -54,7 +54,7 @@ fn main() {
             .start(
                 canvas,
                 web_options,
-                Box::new(|cc| Ok(Box::new(OrionApp::new(cc)))),
+                Box::new(|cc| Ok(Box::new(OrionApp::new(cc)?))),
             )
             .await
         {

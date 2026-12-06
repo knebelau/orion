@@ -1,6 +1,7 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    GameCommand, GameEngine, SystemId, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT,
+    DataError, GameCommand, GameEngine, SystemId, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT,
+    MIN_SYSTEM_COUNT,
 };
 
 use crate::views::{
@@ -22,18 +23,17 @@ pub struct OrionApp {
 
 impl OrionApp {
     /// Initialisiert die UI-Anwendung mit einer frischen `GameEngine`.
-    #[must_use]
-    pub fn new(_cc: &eframe::CreationContext<'_>) -> Self {
-        let engine = GameEngine::new(DEFAULT_SEED);
+    pub fn new(_cc: &eframe::CreationContext<'_>) -> Result<Self, DataError> {
+        let engine = GameEngine::new(DEFAULT_SEED)?;
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
-        Self {
+        Ok(Self {
             engine,
             camera: StarmapCamera::default(),
             selected_system,
             seed_input: DEFAULT_SEED.to_string(),
             system_count_input: DEFAULT_SYSTEM_COUNT,
             status_error: None,
-        }
+        })
     }
 
     fn execute_command(&mut self, cmd: GameCommand) {
@@ -78,7 +78,7 @@ impl eframe::App for OrionApp {
         let turn = self.engine.state().turn;
         let credits = self.engine.state().empire.credits;
         let research = self.engine.state().empire.research_points;
-        let income = self.engine.state().empire_income();
+        let income = self.engine.empire_income();
 
         egui::TopBottomPanel::top("orion_top_bar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -147,10 +147,10 @@ impl eframe::App for OrionApp {
         let mut panel_cmd = None;
         egui::SidePanel::right("system_detail_panel")
             .resizable(true)
-            .default_width(300.0)
-            .min_width(250.0)
+            .default_width(320.0)
+            .min_width(260.0)
             .show(ctx, |ui| {
-                panel_cmd = draw_system_panel(ui, self.engine.state(), self.selected_system);
+                panel_cmd = draw_system_panel(ui, &self.engine, self.selected_system);
             });
 
         if let Some(cmd) = panel_cmd {

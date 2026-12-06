@@ -58,7 +58,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M4: Data-Driven Engine (`assets/data/`) & Kolonie-Bauqueue
+## [x] M4: Data-Driven Engine (`assets/data/`) & Kolonie-Bauqueue
+**Status:** Erledigt
 **Ziel:** Spielinhalte aus externen `.ron`-Dateien laden und Gebäude auf Kolonien errichten.
 
 - **Core (`moo-core`):**

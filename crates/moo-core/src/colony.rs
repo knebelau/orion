@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, SystemId};
+use crate::{
+    data::{BuildingId, GameDatabase},
+    galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, SystemId},
+};
 
 /// Schwellwert für Bevölkerungswachstum (+1 Bevölkerung bei Erreichen).
 pub const GROWTH_THRESHOLD: i32 = 20;
@@ -40,6 +43,13 @@ impl Empire {
     }
 }
 
+/// Ein laufender oder wartender Bauauftrag in einer Kolonie-Bauqueue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildQueueItem {
+    pub building_id: BuildingId,
+    pub progress: i32,
+}
+
 /// Berechnete Pro-Runde-Erträge einer einzelnen Kolonie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ColonyYields {
@@ -48,6 +58,7 @@ pub struct ColonyYields {
     pub food_net: i32,
     pub production: i32,
     pub research: i32,
+    pub maintenance: i32,
     pub credits: i32,
 }
 
@@ -72,6 +83,8 @@ pub struct Colony {
     pub farmers: u32,
     pub workers: u32,
     pub scientists: u32,
+    pub buildings: Vec<BuildingId>,
+    pub build_queue: Vec<BuildQueueItem>,
 }
 
 impl Colony {
@@ -86,8 +99,7 @@ impl Colony {
         let max_population = max_population_for_size(planet.size).max(HOME_START_POPULATION);
         let population = HOME_START_POPULATION.min(max_population);
 
-        // Ausgewogene Startverteilung (z. B. bei 6 Pop: 3 Bauern -> genau 0 Überschuss oder 4/1/1).
-        // Bei Terran (2 Nahrung/Bauer) liefern 4 Bauern 8 Nahrung -> +2 Überschuss für direktes Wachstum!
+        // Bei Terran (2 Nahrung/Bauer) liefern 4 Bauern 8 Nahrung -> +2 Überschuss für direktes Wachstum.
         let farmers = (population * 2 / 3).max(1);
         let remaining = population.saturating_sub(farmers);
         let workers = remaining.div_ceil(2);
@@ -104,22 +116,46 @@ impl Colony {
             farmers,
             workers,
             scientists,
+            buildings: Vec::new(),
+            build_queue: Vec::new(),
         }
     }
 
-    /// Berechnet die Pro-Runde-Erträge dieser Kolonie anhand der Planeteneigenschaften.
+    /// Berechnet die Pro-Runde-Erträge dieser Kolonie anhand von Planet und gebauten Strukturen.
     #[must_use]
-    pub fn yields(&self, planet: &Planet) -> ColonyYields {
+    pub fn yields(&self, planet: &Planet, db: &GameDatabase) -> ColonyYields {
         let food_per_farmer = food_per_farmer_for_biome(planet.biome);
         let prod_per_worker = production_per_worker_for_minerals(planet.minerals);
 
-        let food_produced = (self.farmers as i32) * food_per_farmer;
+        let mut food_bonus = 0;
+        let mut production_bonus = 0;
+        let mut research_bonus = 0;
+        let mut credits_bonus = 0;
+        let mut maintenance = 0;
+
+        for building_id in &self.buildings {
+            if let Some(def) = db.building(building_id) {
+                food_bonus += def.food_bonus;
+                production_bonus += def.production_bonus;
+                research_bonus += def.research_bonus;
+                credits_bonus += def.credits_bonus;
+                maintenance += def.maintenance;
+            }
+        }
+
+        let food_produced = (self.farmers as i32) * food_per_farmer + food_bonus;
         let food_consumed = self.population as i32;
         let food_net = food_produced - food_consumed;
-        let production = (self.workers as i32) * prod_per_worker;
-        let research = (self.scientists as i32) * 3;
-        // Grundsteuern pro Bevölkerungseinheit + Handelsgüter-Anteil aus überschüssiger Produktion.
-        let credits = (self.population as i32) * 2 + production / 2;
+        let production = (self.workers as i32) * prod_per_worker + production_bonus;
+        let research = (self.scientists as i32) * 3 + research_bonus;
+
+        // Ist die Bauqueue leer, fließt die Hälfte der Produktion als Handelsgüter in Credits.
+        let trade_goods = if self.build_queue.is_empty() {
+            production / 2
+        } else {
+            0
+        };
+        let credits = (self.population as i32) * 2 + trade_goods + credits_bonus - maintenance;
 
         ColonyYields {
             food_produced,
@@ -127,8 +163,42 @@ impl Colony {
             food_net,
             production,
             research,
+            maintenance,
             credits,
         }
+    }
+
+    /// Verarbeitet die Bauqueue mit der verfügbaren Produktion einer Runde und liefert
+    /// alle in dieser Runde fertiggestellten Gebäude zurück.
+    pub fn advance_build_queue(&mut self, production: i32, db: &GameDatabase) -> Vec<BuildingId> {
+        let mut completed = Vec::new();
+        if production <= 0 || self.build_queue.is_empty() {
+            return completed;
+        }
+
+        let mut remaining_production = production;
+        while remaining_production > 0 {
+            let Some(front) = self.build_queue.first_mut() else {
+                break;
+            };
+            let Some(def) = db.building(&front.building_id) else {
+                self.build_queue.remove(0);
+                continue;
+            };
+
+            let needed = (def.cost - front.progress).max(0);
+            if remaining_production >= needed {
+                remaining_production -= needed;
+                let done = self.build_queue.remove(0);
+                self.buildings.push(done.building_id.clone());
+                completed.push(done.building_id);
+            } else {
+                front.progress += remaining_production;
+                remaining_production = 0;
+            }
+        }
+
+        completed
     }
 
     /// Wendet das Bevölkerungswachstum für eine Runde an und gibt `Some(new_pop)` zurück,
@@ -143,7 +213,6 @@ impl Colony {
             if self.growth_progress >= GROWTH_THRESHOLD {
                 self.growth_progress -= GROWTH_THRESHOLD;
                 self.population += 1;
-                // Neuer Bürger wird als Arbeiter eingesetzt.
                 self.workers += 1;
                 if self.population >= self.max_population {
                     self.growth_progress = 0;
@@ -155,7 +224,6 @@ impl Colony {
             if self.growth_progress <= STARVATION_THRESHOLD && self.population > 1 {
                 self.growth_progress = 0;
                 self.population -= 1;
-                // Bei Schwund zuerst Wissenschaftler, dann Arbeiter, zuletzt Bauern abziehen.
                 if self.scientists > 0 {
                     self.scientists -= 1;
                 } else if self.workers > 0 {
