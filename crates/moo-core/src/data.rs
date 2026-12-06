@@ -3,13 +3,18 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::events::{EventCondition, EventDef, EventEffect, EventId};
+use crate::{
+    events::{EventCondition, EventDef, EventEffect, EventId},
+    race::{validate_trait_selection, RaceDef, RaceId, TraitDef, TraitId},
+};
 
 const EMBEDDED_BUILDINGS_RON: &str = include_str!("../../../assets/data/buildings.ron");
 const EMBEDDED_TECHS_RON: &str = include_str!("../../../assets/data/techs.ron");
 const EMBEDDED_HULLS_RON: &str = include_str!("../../../assets/data/hulls.ron");
 const EMBEDDED_WEAPONS_RON: &str = include_str!("../../../assets/data/weapons.ron");
 const EMBEDDED_EVENTS_RON: &str = include_str!("../../../assets/data/events.ron");
+const EMBEDDED_TRAITS_RON: &str = include_str!("../../../assets/data/traits.ron");
+const EMBEDDED_RACES_RON: &str = include_str!("../../../assets/data/races.ron");
 
 /// Typisierte Gebäude-ID aus `assets/data/buildings.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -156,6 +161,8 @@ pub enum DataError {
         source_id: String,
         missing_event: String,
     },
+    #[error("Ungültige Völker-Konfiguration für '{race_id}': {message}")]
+    InvalidRaceConfig { race_id: String, message: String },
 }
 
 /// Read-only Datenbank aller statischen Spielinhalte (geladen aus `assets/data/*.ron`).
@@ -166,17 +173,21 @@ pub struct GameDatabase {
     pub hulls: Vec<HullDef>,
     pub weapons: Vec<WeaponDef>,
     pub events: Vec<EventDef>,
+    pub traits: Vec<TraitDef>,
+    pub races: Vec<RaceDef>,
 }
 
 impl GameDatabase {
     /// Lädt und validiert die per `include_str!` eingebetteten Spieldaten.
     pub fn load_embedded() -> Result<Self, DataError> {
-        Self::from_ron_sources_with_events(
+        Self::from_all_ron_sources(
             EMBEDDED_BUILDINGS_RON,
             EMBEDDED_TECHS_RON,
             EMBEDDED_HULLS_RON,
             EMBEDDED_WEAPONS_RON,
             EMBEDDED_EVENTS_RON,
+            EMBEDDED_TRAITS_RON,
+            EMBEDDED_RACES_RON,
         )
     }
 
@@ -187,7 +198,15 @@ impl GameDatabase {
         hulls_ron: &str,
         weapons_ron: &str,
     ) -> Result<Self, DataError> {
-        Self::from_ron_sources_with_events(buildings_ron, techs_ron, hulls_ron, weapons_ron, "[]")
+        Self::from_all_ron_sources(
+            buildings_ron,
+            techs_ron,
+            hulls_ron,
+            weapons_ron,
+            "[]",
+            "[]",
+            "[]",
+        )
     }
 
     /// Parst und validiert alle Spieldaten inkl. `events.ron` aus RON-Strings.
@@ -197,6 +216,27 @@ impl GameDatabase {
         hulls_ron: &str,
         weapons_ron: &str,
         events_ron: &str,
+    ) -> Result<Self, DataError> {
+        Self::from_all_ron_sources(
+            buildings_ron,
+            techs_ron,
+            hulls_ron,
+            weapons_ron,
+            events_ron,
+            "[]",
+            "[]",
+        )
+    }
+
+    /// Parst und validiert alle Spieldaten inkl. Events, Traits und Völker.
+    pub fn from_all_ron_sources(
+        buildings_ron: &str,
+        techs_ron: &str,
+        hulls_ron: &str,
+        weapons_ron: &str,
+        events_ron: &str,
+        traits_ron: &str,
+        races_ron: &str,
     ) -> Result<Self, DataError> {
         let buildings: Vec<BuildingDef> =
             ron::from_str(buildings_ron).map_err(|e| DataError::ParseError {
@@ -221,6 +261,15 @@ impl GameDatabase {
                 file: "events.ron",
                 message: e.to_string(),
             })?;
+        let traits: Vec<TraitDef> =
+            ron::from_str(traits_ron).map_err(|e| DataError::ParseError {
+                file: "traits.ron",
+                message: e.to_string(),
+            })?;
+        let races: Vec<RaceDef> = ron::from_str(races_ron).map_err(|e| DataError::ParseError {
+            file: "races.ron",
+            message: e.to_string(),
+        })?;
 
         let db = Self {
             buildings,
@@ -228,9 +277,23 @@ impl GameDatabase {
             hulls,
             weapons,
             events,
+            traits,
+            races,
         };
         db.validate()?;
         Ok(db)
+    }
+
+    /// Sucht eine Trait-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn trait_def(&self, id: &TraitId) -> Option<&TraitDef> {
+        self.traits.iter().find(|t| &t.id == id)
+    }
+
+    /// Sucht eine Völker-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn race(&self, id: &RaceId) -> Option<&RaceDef> {
+        self.races.iter().find(|r| &r.id == id)
     }
 
     /// Sucht eine Gebäude-Definition anhand ihrer ID.
@@ -458,6 +521,33 @@ impl GameDatabase {
                         }
                     }
                 }
+            }
+        }
+
+        // Traits & Völker validieren
+        let mut trait_ids = HashSet::new();
+        for trait_def in &self.traits {
+            if !trait_ids.insert(&trait_def.id) {
+                return Err(DataError::DuplicateId {
+                    table: "traits.ron",
+                    id: trait_def.id.0.clone(),
+                });
+            }
+        }
+
+        let mut race_ids = HashSet::new();
+        for race in &self.races {
+            if !race_ids.insert(&race.id) {
+                return Err(DataError::DuplicateId {
+                    table: "races.ron",
+                    id: race.id.0.clone(),
+                });
+            }
+            if let Err(message) = validate_trait_selection(&race.traits, &self.traits) {
+                return Err(DataError::InvalidRaceConfig {
+                    race_id: race.id.0.clone(),
+                    message,
+                });
             }
         }
 

@@ -8,6 +8,7 @@ pub mod diplomacy;
 pub mod events;
 pub mod fleet;
 pub mod galaxy;
+pub mod race;
 pub mod state;
 pub mod tech;
 
@@ -44,6 +45,10 @@ pub use galaxy::{
     Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
     DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
 };
+pub use race::{
+    validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
+    CUSTOM_RACE_POINT_BUDGET,
+};
 pub use state::{GameResult, GameState, VictoryKind, AI_EMPIRE_ID};
 pub use tech::{ResearchState, TechStatus};
 
@@ -64,10 +69,8 @@ impl GameEngine {
     /// Erstellt eine neue `GameEngine` anhand einer `GameConfig`.
     pub fn from_config(config: &GameConfig) -> Result<Self, DataError> {
         let db = GameDatabase::load_embedded()?;
-        Ok(Self {
-            state: GameState::from_config(config),
-            db,
-        })
+        let state = GameState::from_config_with_db(config, &db);
+        Ok(Self { state, db })
     }
 
     /// Erstellt eine `GameEngine` mit einer bereits geladenen `GameDatabase` (z. B. für Tests).
@@ -304,10 +307,12 @@ impl GameEngine {
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
             GameCommand::NewGameWithConfig { config } => {
-                config.validate().map_err(GameError::InvalidCommand)?;
+                config
+                    .validate_with_db(&self.db)
+                    .map_err(GameError::InvalidCommand)?;
                 let seed = config.resolved_seed();
                 let system_count = config.effective_system_count();
-                self.state = GameState::from_config(&config);
+                self.state = GameState::from_config_with_db(&config, &self.db);
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
             GameCommand::LoadGame { serialized_state } => self.load_from_ron(&serialized_state),
@@ -748,7 +753,12 @@ impl GameEngine {
         let colony_id = ColonyId(self.state.next_colony_id);
         self.state.next_colony_id += 1;
 
-        let new_colony = Colony::new_outpost(colony_id, system_id, &planet, empire_id);
+        let max_pop_bonus = self
+            .state
+            .empire_by_id(empire_id)
+            .map_or(0, |e| e.modifiers.max_pop_bonus);
+        let mut new_colony = Colony::new_outpost(colony_id, system_id, &planet, empire_id);
+        new_colony.apply_max_pop_bonus(max_pop_bonus);
         self.state.colonies.push(new_colony);
         if empire_id == self.state.empire.id {
             self.state.explored_systems.insert(system_id);
@@ -831,7 +841,17 @@ impl GameEngine {
             let Some(planet) = self.state.galaxy.planet(colony.planet_id) else {
                 continue;
             };
-            let yields = colony.yields(planet, &self.db);
+            let owner_modifiers = if colony.owner == self.state.empire.id {
+                self.state.empire.modifiers
+            } else {
+                self.state
+                    .ai_empires
+                    .iter()
+                    .find(|e| e.id == colony.owner)
+                    .map(|e| e.modifiers)
+                    .unwrap_or_default()
+            };
+            let yields = colony.yields_with_modifiers(planet, &self.db, &owner_modifiers);
 
             if colony.owner == self.state.empire.id {
                 credits_delta += yields.credits;
@@ -860,7 +880,9 @@ impl GameEngine {
                 }
             }
 
-            if let Some(new_population) = colony.advance_population(yields.food_net) {
+            if let Some(new_population) =
+                colony.advance_population_with_modifiers(yields.food_net, &owner_modifiers)
+            {
                 events.push(GameEvent::ColonyPopulationChanged {
                     colony_id: colony.id,
                     new_population,

@@ -149,7 +149,9 @@ fn resolve_single_combat(
         // Angreifer schießen auf zufällige lebende Verteidiger.
         let mut pending_def_damage = vec![0_u32; def_targets.len()];
         for &(fi, si) in &att_targets {
-            let atk = state.fleets[fi].ships[si].attack;
+            let base_atk = state.fleets[fi].ships[si].attack;
+            let owner = state.fleets[fi].owner;
+            let atk = scale_attack_for_empire(state, owner, base_atk);
             if atk > 0 {
                 let target_idx = rng.gen_range(0..def_targets.len());
                 pending_def_damage[target_idx] = pending_def_damage[target_idx].saturating_add(atk);
@@ -160,7 +162,9 @@ fn resolve_single_combat(
         // Verteidiger schießen auf zufällige lebende Angreifer.
         let mut pending_att_damage = vec![0_u32; att_targets.len()];
         for &(fi, si) in &def_targets {
-            let atk = state.fleets[fi].ships[si].attack;
+            let base_atk = state.fleets[fi].ships[si].attack;
+            let owner = state.fleets[fi].owner;
+            let atk = scale_attack_for_empire(state, owner, base_atk);
             if atk > 0 {
                 let target_idx = rng.gen_range(0..att_targets.len());
                 pending_att_damage[target_idx] = pending_att_damage[target_idx].saturating_add(atk);
@@ -241,6 +245,17 @@ fn resolve_single_combat(
         attacker_survivors,
         defender_survivors,
     }
+}
+
+fn scale_attack_for_empire(state: &GameState, owner: EmpireId, base_atk: u32) -> u32 {
+    if base_atk == 0 {
+        return 0;
+    }
+    let bonus_pct = state
+        .empire_by_id(owner)
+        .map_or(0, |e| e.modifiers.combat_attack_bonus_pct);
+    let factor = (100 + bonus_pct).max(25) as u32;
+    ((base_atk * factor) / 100).max(1)
 }
 
 fn collect_alive_ships(state: &GameState, fleet_indices: &[usize]) -> Vec<(usize, usize)> {

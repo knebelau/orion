@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-use crate::galaxy::{DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT};
+use crate::{
+    data::GameDatabase,
+    galaxy::{DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT},
+    race::{validate_trait_selection, RaceSelection},
+};
 
 /// Minimale Anzahl an KI-Gegnern (0 = Solo-Sandbox, 1 = 2 Spieler insgesamt).
 pub const MIN_AI_COUNT: usize = 0;
@@ -102,6 +106,9 @@ pub struct GameConfig {
     pub seed: Option<u64>,
     /// Optionale explizite Systemanzahl (überschreibt `galaxy_size.system_count()`).
     pub custom_system_count: Option<usize>,
+    /// Gewähltes Spieler-Volk (vorgefertigt oder Custom Race).
+    #[serde(default)]
+    pub player_race: RaceSelection,
 }
 
 impl Default for GameConfig {
@@ -112,6 +119,7 @@ impl Default for GameConfig {
             difficulty: Difficulty::Normal,
             seed: Some(DEFAULT_GAME_SEED),
             custom_system_count: None,
+            player_race: RaceSelection::default(),
         }
     }
 }
@@ -158,6 +166,25 @@ impl GameConfig {
         }
         Ok(())
     }
+
+    /// Validiert zusätzlich die Völker- und Trait-Auswahl gegen die `GameDatabase`.
+    pub fn validate_with_db(&self, db: &GameDatabase) -> Result<(), String> {
+        self.validate()?;
+        match &self.player_race {
+            RaceSelection::Preset(race_id) => {
+                if !db.races.is_empty() && db.race(race_id).is_none() {
+                    return Err(format!("Unbekanntes Volk '{}'.", race_id.as_str()));
+                }
+            }
+            RaceSelection::Custom { name, traits } => {
+                if name.trim().is_empty() {
+                    return Err("Name des eigenen Volkes darf nicht leer sein.".to_string());
+                }
+                validate_trait_selection(traits, &db.traits)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -177,6 +204,7 @@ mod tests {
                 difficulty: Difficulty::Normal,
                 seed: Some(123),
                 custom_system_count: None,
+                ..GameConfig::default()
             };
             let state = GameState::from_config(&cfg);
             assert_eq!(state.galaxy.systems.len(), size.system_count());
@@ -191,6 +219,7 @@ mod tests {
             difficulty: Difficulty::Hard,
             seed: Some(777),
             custom_system_count: None,
+            ..GameConfig::default()
         };
         let state = GameState::from_config(&cfg);
 
@@ -221,6 +250,7 @@ mod tests {
             difficulty: Difficulty::Easy,
             seed: None,
             custom_system_count: None,
+            ..GameConfig::default()
         };
         let state_a = GameState::from_config(&cfg);
         let state_b = GameState::from_config(&cfg);
@@ -259,6 +289,7 @@ mod tests {
             difficulty: Difficulty::Impossible,
             seed: Some(9001),
             custom_system_count: None,
+            ..GameConfig::default()
         };
         let events = engine
             .execute(GameCommand::NewGameWithConfig { config: valid })

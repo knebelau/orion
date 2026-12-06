@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use moo_core::{
     Biome, BuildingDef, CombatOutcome, Difficulty, DiplomaticStance, GalaxySize, MineralRichness,
-    PlanetSize, StarType, VictoryKind,
+    PlanetSize, RaceDef, StarType, TraitDef, VictoryKind,
 };
 
 const DE_JSON: &str = include_str!("../../../assets/i18n/de.json");
@@ -213,6 +213,32 @@ impl I18n {
     #[must_use]
     pub fn building_desc<'a>(&'a self, def: &'a BuildingDef) -> &'a str {
         let key = format!("building.{}.desc", def.id.as_str());
+        self.lookup_optional(&key)
+            .unwrap_or(def.description.as_str())
+    }
+
+    #[must_use]
+    pub fn race_name<'a>(&'a self, def: &'a RaceDef) -> &'a str {
+        let key = format!("race.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn race_desc<'a>(&'a self, def: &'a RaceDef) -> &'a str {
+        let key = format!("race.{}.desc", def.id.as_str());
+        self.lookup_optional(&key)
+            .unwrap_or(def.description.as_str())
+    }
+
+    #[must_use]
+    pub fn trait_name<'a>(&'a self, def: &'a TraitDef) -> &'a str {
+        let key = format!("trait.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn trait_desc<'a>(&'a self, def: &'a TraitDef) -> &'a str {
+        let key = format!("trait.{}.desc", def.id.as_str());
         self.lookup_optional(&key)
             .unwrap_or(def.description.as_str())
     }

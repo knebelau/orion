@@ -220,8 +220,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M15: Völker, Spezies-Traits & Custom Race Designer
-**Status:** Offen
+## [x] M15: Völker, Spezies-Traits & Custom Race Designer
+**Status:** Erledigt
 **Ziel:** Spielbare Völker mit eigenen Boni sowie ein MoO2-inspirierter Custom Race Designer im Spielstart-Menü.
 
 - **Data (`assets/data/`):**

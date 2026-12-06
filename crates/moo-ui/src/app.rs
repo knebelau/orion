@@ -223,9 +223,12 @@ impl eframe::App for OrionApp {
                 return;
             }
             AppScreen::NewGameSetup => {
-                if let Some(action) =
-                    draw_new_game_setup(ctx, &self.i18n, &mut self.new_game_setup)
-                {
+                if let Some(action) = draw_new_game_setup(
+                    ctx,
+                    self.engine.db(),
+                    &self.i18n,
+                    &mut self.new_game_setup,
+                ) {
                     self.handle_menu_action(action);
                 }
                 return;

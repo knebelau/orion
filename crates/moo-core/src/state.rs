@@ -13,6 +13,7 @@ use crate::{
         starter_ship_designs, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId, ShipId,
     },
     galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
+    race::{RaceModifiers, RaceSelection},
 };
 
 /// Imperiums-ID der ersten KI-Fraktion.
@@ -94,14 +95,49 @@ impl GameState {
     }
 
     /// Erzeugt einen neuen Spielzustand entsprechend einer `GameConfig`
-    /// (Galaxie-Größe, KI-Anzahl, Schwierigkeitsgrad und deterministischer Seed).
+    /// (ohne Völker-Traits aus der Datenbank – für Basis-Tests).
     #[must_use]
     pub fn from_config(config: &GameConfig) -> Self {
+        Self::build_from_config(config, None)
+    }
+
+    /// Erzeugt einen neuen Spielzustand entsprechend einer `GameConfig` inkl. Völker- & Trait-Boni.
+    #[must_use]
+    pub fn from_config_with_db(config: &GameConfig, db: &GameDatabase) -> Self {
+        Self::build_from_config(config, Some(db))
+    }
+
+    fn build_from_config(config: &GameConfig, db: Option<&GameDatabase>) -> Self {
         let seed = config.resolved_seed();
         let system_count = config.effective_system_count();
         let galaxy = Galaxy::generate(seed, system_count);
         let mut empire = Empire::new_player();
         empire.credits = config.difficulty.player_starting_credits();
+
+        // Spieler-Volk & Traits anwenden, wenn eine GameDatabase übergeben wurde.
+        if let Some(database) = db {
+            match &config.player_race {
+                RaceSelection::Preset(race_id) => {
+                    if let Some(race) = database.race(race_id) {
+                        empire.name = race.name.clone();
+                        empire.race_id = Some(race.id.clone());
+                        empire.traits = race.traits.clone();
+                        empire.modifiers =
+                            RaceModifiers::from_traits(&race.traits, &database.traits);
+                    }
+                }
+                RaceSelection::Custom { name, traits } => {
+                    let trimmed = name.trim();
+                    if !trimmed.is_empty() {
+                        empire.name = trimmed.to_string();
+                    }
+                    empire.race_id = None;
+                    empire.traits = traits.clone();
+                    empire.modifiers = RaceModifiers::from_traits(traits, &database.traits);
+                }
+            }
+        }
+
         let mut colonies = Vec::new();
         let mut fleets = Vec::new();
         let mut explored_systems = BTreeSet::new();
@@ -124,12 +160,14 @@ impl GameState {
                 .or_else(|| home_system.planets.first());
 
             if let Some(planet) = home_planet {
-                colonies.push(Colony::new_home(
+                let mut home_colony = Colony::new_home(
                     ColonyId(next_colony_id),
                     home_system.id,
                     planet,
                     empire.id,
-                ));
+                );
+                home_colony.apply_max_pop_bonus(empire.modifiers.max_pop_bonus);
+                colonies.push(home_colony);
                 next_colony_id += 1;
             }
 
@@ -178,11 +216,33 @@ impl GameState {
                 };
 
                 let ai_id = EmpireId((ai_idx as u32) + 1);
-                let ai_name = AI_FACTION_NAMES
-                    .get(ai_idx)
-                    .copied()
-                    .unwrap_or("Sektor-Koalition");
-                let mut ai_empire = Empire::new_ai(ai_id, ai_name);
+                let mut ai_empire = if let Some(database) = db {
+                    let available_ai_races: Vec<_> = database
+                        .races
+                        .iter()
+                        .filter(|r| empire.race_id.as_ref() != Some(&r.id))
+                        .collect();
+                    if let Some(ai_race) = available_ai_races.get(ai_idx) {
+                        let mut e = Empire::new_ai(ai_id, &ai_race.name);
+                        e.race_id = Some(ai_race.id.clone());
+                        e.traits = ai_race.traits.clone();
+                        e.modifiers = RaceModifiers::from_traits(&ai_race.traits, &database.traits);
+                        e
+                    } else {
+                        let fallback = AI_FACTION_NAMES
+                            .get(ai_idx)
+                            .copied()
+                            .unwrap_or("Sektor-Koalition");
+                        Empire::new_ai(ai_id, fallback)
+                    }
+                } else {
+                    let fallback = AI_FACTION_NAMES
+                        .get(ai_idx)
+                        .copied()
+                        .unwrap_or("Sektor-Koalition");
+                    Empire::new_ai(ai_id, fallback)
+                };
+                let ai_name = ai_empire.name.clone();
                 ai_empire.credits = config.difficulty.ai_starting_credits();
                 occupied_home_systems.push((ai_sys.id, ai_sys.x, ai_sys.y));
 
@@ -191,16 +251,18 @@ impl GameState {
                 ai_explored_systems.insert(ai_empire.id, ai_seen);
 
                 if let Some(ai_planet) = ai_sys.planets.first() {
-                    colonies.push(Colony::new_home(
+                    let mut ai_colony = Colony::new_home(
                         ColonyId(next_colony_id),
                         ai_sys.id,
                         ai_planet,
                         ai_empire.id,
-                    ));
+                    );
+                    ai_colony.apply_max_pop_bonus(ai_empire.modifiers.max_pop_bonus);
+                    colonies.push(ai_colony);
                     next_colony_id += 1;
                 }
 
-                let prefix = ai_name.split('-').next().unwrap_or(ai_name);
+                let prefix = ai_name.split('-').next().unwrap_or(&ai_name);
                 fleets.push(Fleet {
                     id: FleetId(next_fleet_id),
                     owner: ai_empire.id,
@@ -259,7 +321,13 @@ impl GameState {
         let next_design_id = (ship_designs.len() as u32) + 1;
         let relations = ai_empires
             .iter()
-            .map(|ai| DiplomaticRelation::new(ai.id))
+            .map(|ai| {
+                let mut rel = DiplomaticRelation::new(ai.id);
+                if empire.modifiers.repulsive || ai.modifiers.repulsive {
+                    rel.trust -= 20;
+                }
+                rel
+            })
             .collect();
 
         Self {
@@ -375,12 +443,16 @@ impl GameState {
             .any(|c| c.system_id == system_id && c.owner == self.empire.id)
     }
 
-    /// Berechnet die aktuellen Pro-Runde-Erträge einer Kolonie.
+    /// Berechnet die aktuellen Pro-Runde-Erträge einer Kolonie inkl. Spezies-Modifikatoren.
     #[must_use]
     pub fn colony_yields(&self, colony_id: ColonyId, db: &GameDatabase) -> Option<ColonyYields> {
         let colony = self.colonies.iter().find(|c| c.id == colony_id)?;
         let planet = self.galaxy.planet(colony.planet_id)?;
-        Some(colony.yields(planet, db))
+        let modifiers = self
+            .empire_by_id(colony.owner)
+            .map(|e| e.modifiers)
+            .unwrap_or_default();
+        Some(colony.yields_with_modifiers(planet, db, &modifiers))
     }
 
     /// Liefert die diplomatische Beziehung zu einer KI-Fraktion.

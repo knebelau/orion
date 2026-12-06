@@ -1,0 +1,44 @@
+[
+    (
+        id: "terrans",
+        name: "Terranische Föderation",
+        description: "Anpassungsfähige Händler und Entdecker mit stabiler Wirtschaft.",
+        traits: ["thrifty"],
+    ),
+    (
+        id: "psilons",
+        name: "Psilon-Konklave",
+        description: "Hochintelligente Denker mit überragender Forschung, aber geringer Kampfkraft.",
+        traits: ["creative", "scholarly", "pacifist"],
+    ),
+    (
+        id: "bulrathi",
+        name: "Bulrathi-Klan",
+        description: "Starke Krieger und Baumeister mit hoher Industrie- und Feuerkraft.",
+        traits: ["warlike", "industrious", "uninspired"],
+    ),
+    (
+        id: "sakkra",
+        name: "Sakkra-Brut",
+        description: "Schnell wachsende reptilische Zivilisation mit unterirdischen Megastädten.",
+        traits: ["fertile", "subterranean", "wasteful"],
+    ),
+    (
+        id: "klackons",
+        name: "Klackon-Schwarm",
+        description: "Hocheffizienter Insektoiden-Schwarm, von anderen Völkern jedoch gefürchtet.",
+        traits: ["industrious", "fertile", "repulsive"],
+    ),
+    (
+        id: "darloks",
+        name: "Darlok-Syndikat",
+        description: "Meister der Schatten, Spionage und des interstellaren Handels.",
+        traits: ["stealthy", "thrifty", "slow_breeders"],
+    ),
+    (
+        id: "mrrshan",
+        name: "Mrrshan-Stolz",
+        description: "Furchtlose Jäger mit tödlichen Flotten und scharfen Sinnen.",
+        traits: ["warlike", "stealthy", "wasteful"],
+    ),
+]

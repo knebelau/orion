@@ -4,6 +4,7 @@ use crate::{
     data::{BuildingId, GameDatabase},
     fleet::{ShipDesign, ShipDesignId},
     galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, SystemId},
+    race::{RaceId, RaceModifiers, TraitId},
     tech::ResearchState,
 };
 
@@ -24,11 +25,17 @@ pub struct EmpireId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ColonyId(pub u32);
 
-/// Spieler- oder KI-Imperium mit globalen Ressourcen & Forschungsstand.
+/// Spieler- oder KI-Imperium mit globalen Ressourcen, Spezies-Traits & Forschungsstand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Empire {
     pub id: EmpireId,
     pub name: String,
+    #[serde(default)]
+    pub race_id: Option<RaceId>,
+    #[serde(default)]
+    pub traits: Vec<TraitId>,
+    #[serde(default)]
+    pub modifiers: RaceModifiers,
     pub credits: i32,
     pub research_points: i32,
     pub research: ResearchState,
@@ -40,6 +47,9 @@ impl Empire {
         Self {
             id: EmpireId(0),
             name: "Terranische Föderation".to_string(),
+            race_id: None,
+            traits: Vec::new(),
+            modifiers: RaceModifiers::default(),
             credits: STARTING_CREDITS,
             research_points: 0,
             research: ResearchState::default(),
@@ -51,6 +61,9 @@ impl Empire {
         Self {
             id,
             name: name.into(),
+            race_id: None,
+            traits: Vec::new(),
+            modifiers: RaceModifiers::default(),
             credits: STARTING_CREDITS,
             research_points: 0,
             research: ResearchState::default(),
@@ -187,11 +200,32 @@ impl Colony {
         }
     }
 
+    /// Wendet einen Spezies-Bonus auf die maximale Bevölkerung an (mindestens 1).
+    pub fn apply_max_pop_bonus(&mut self, bonus: i32) {
+        let adjusted = (self.max_population as i32 + bonus).max(1) as u32;
+        self.max_population = adjusted;
+    }
+
     /// Berechnet die Pro-Runde-Erträge dieser Kolonie anhand von Planet und gebauten Strukturen.
     #[must_use]
     pub fn yields(&self, planet: &Planet, db: &GameDatabase) -> ColonyYields {
+        self.yields_with_modifiers(planet, db, &RaceModifiers::default())
+    }
+
+    /// Berechnet die Pro-Runde-Erträge dieser Kolonie inkl. Spezies-Modifikatoren.
+    #[must_use]
+    pub fn yields_with_modifiers(
+        &self,
+        planet: &Planet,
+        db: &GameDatabase,
+        modifiers: &RaceModifiers,
+    ) -> ColonyYields {
         let food_per_farmer = food_per_farmer_for_biome(planet.biome);
-        let prod_per_worker = production_per_worker_for_minerals(planet.minerals);
+        let prod_per_worker =
+            (production_per_worker_for_minerals(planet.minerals) + modifiers.production_per_worker_bonus)
+                .max(1);
+        let research_per_scientist = (3 + modifiers.research_per_scientist_bonus).max(1);
+        let credits_per_pop = (2 + modifiers.credits_per_pop_bonus).max(1);
 
         let mut food_bonus = 0;
         let mut production_bonus = 0;
@@ -213,7 +247,10 @@ impl Colony {
         let food_consumed = self.population as i32;
         let food_net = food_produced - food_consumed;
         let production = (self.workers as i32) * prod_per_worker + production_bonus;
-        let research = (self.scientists as i32) * 3 + research_bonus;
+        let mut research = (self.scientists as i32) * research_per_scientist + research_bonus;
+        if modifiers.creative && research > 0 {
+            research += (research * 15 + 99) / 100;
+        }
 
         // Ist die Bauqueue leer, fließt die Hälfte der Produktion als Handelsgüter in Credits.
         let trade_goods = if self.build_queue.is_empty() {
@@ -221,7 +258,8 @@ impl Colony {
         } else {
             0
         };
-        let credits = (self.population as i32) * 2 + trade_goods + credits_bonus - maintenance;
+        let credits =
+            (self.population as i32) * credits_per_pop + trade_goods + credits_bonus - maintenance;
 
         ColonyYields {
             food_produced,
@@ -281,12 +319,24 @@ impl Colony {
     /// Wendet das Bevölkerungswachstum für eine Runde an und gibt `Some(new_pop)` zurück,
     /// falls sich die Bevölkerung verändert hat.
     pub fn advance_population(&mut self, food_net: i32) -> Option<u32> {
+        self.advance_population_with_modifiers(food_net, &RaceModifiers::default())
+    }
+
+    /// Wendet das Bevölkerungswachstum inkl. Spezies-Wachstumsbonus an.
+    pub fn advance_population_with_modifiers(
+        &mut self,
+        food_net: i32,
+        modifiers: &RaceModifiers,
+    ) -> Option<u32> {
         if food_net > 0 {
             if self.population >= self.max_population {
                 self.growth_progress = 0;
                 return None;
             }
-            self.growth_progress += food_net * 5;
+            let base_growth = food_net * 5;
+            let scaled_growth = ((base_growth * (100 + modifiers.growth_bonus_pct).max(20)) / 100)
+                .max(1);
+            self.growth_progress += scaled_growth;
             if self.growth_progress >= GROWTH_THRESHOLD {
                 self.growth_progress -= GROWTH_THRESHOLD;
                 self.population += 1;

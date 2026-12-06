@@ -1,7 +1,7 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    Difficulty, GalaxySize, GameConfig, DEFAULT_AI_COUNT, DEFAULT_GAME_SEED, MAX_AI_COUNT,
-    MIN_AI_COUNT,
+    Difficulty, GalaxySize, GameConfig, GameDatabase, RaceId, RaceSelection, TraitId,
+    CUSTOM_RACE_POINT_BUDGET, DEFAULT_AI_COUNT, DEFAULT_GAME_SEED, MAX_AI_COUNT, MIN_AI_COUNT,
 };
 
 use crate::{
@@ -26,6 +26,10 @@ pub struct NewGameSetupState {
     pub random_seed: bool,
     pub seed_input: String,
     pub seed_error: Option<String>,
+    pub custom_race_mode: bool,
+    pub selected_race: RaceId,
+    pub custom_race_name: String,
+    pub custom_traits: Vec<TraitId>,
     seed_nonce: u64,
 }
 
@@ -38,12 +42,45 @@ impl Default for NewGameSetupState {
             random_seed: true,
             seed_input: DEFAULT_GAME_SEED.to_string(),
             seed_error: None,
+            custom_race_mode: false,
+            selected_race: RaceId("terrans".to_string()),
+            custom_race_name: "Nova-Republik".to_string(),
+            custom_traits: vec![TraitId("thrifty".to_string())],
             seed_nonce: 1,
         }
     }
 }
 
 impl NewGameSetupState {
+    fn remaining_custom_points(&self, db: &GameDatabase) -> i32 {
+        let spent: i32 = self
+            .custom_traits
+            .iter()
+            .filter_map(|id| db.trait_def(id))
+            .map(|t| t.cost)
+            .sum();
+        CUSTOM_RACE_POINT_BUDGET - spent
+    }
+
+    fn toggle_custom_trait(&mut self, trait_id: &TraitId, db: &GameDatabase) {
+        if let Some(pos) = self.custom_traits.iter().position(|id| id == trait_id) {
+            self.custom_traits.remove(pos);
+            return;
+        }
+        // Bei Exklusiv-Gruppen ggf. den bisherigen Trait derselben Gruppe ersetzen.
+        if let Some(group) = db
+            .trait_def(trait_id)
+            .and_then(|t| t.exclusive_group.as_deref())
+        {
+            self.custom_traits.retain(|existing| {
+                db.trait_def(existing)
+                    .and_then(|t| t.exclusive_group.as_deref())
+                    != Some(group)
+            });
+        }
+        self.custom_traits.push(trait_id.clone());
+    }
+
     fn generate_seed(&mut self, ui_time: f64) -> u64 {
         self.seed_nonce = self.seed_nonce.wrapping_add(1);
         let time_bits = (ui_time * 1_000_000.0) as u64;
@@ -55,7 +92,7 @@ impl NewGameSetupState {
         (mixed % 9_999_999).max(1)
     }
 
-    fn build_config(&mut self, ui_time: f64, i18n: &I18n) -> Option<GameConfig> {
+    fn build_config(&mut self, ui_time: f64, db: &GameDatabase, i18n: &I18n) -> Option<GameConfig> {
         let seed = if self.random_seed {
             let generated = self.generate_seed(ui_time);
             self.seed_input = generated.to_string();
@@ -74,12 +111,30 @@ impl NewGameSetupState {
             }
         };
 
+        let player_race = if self.custom_race_mode {
+            if self.custom_race_name.trim().is_empty() {
+                self.seed_error = Some(i18n.t("setup.race.error_empty_name").to_string());
+                return None;
+            }
+            if self.remaining_custom_points(db) < 0 {
+                self.seed_error = Some(i18n.t("setup.race.error_budget").to_string());
+                return None;
+            }
+            RaceSelection::Custom {
+                name: self.custom_race_name.trim().to_string(),
+                traits: self.custom_traits.clone(),
+            }
+        } else {
+            RaceSelection::Preset(self.selected_race.clone())
+        };
+
         Some(GameConfig {
             galaxy_size: self.galaxy_size,
             ai_count: self.ai_count.clamp(MIN_AI_COUNT, MAX_AI_COUNT),
             difficulty: self.difficulty,
             seed: Some(seed),
             custom_system_count: None,
+            player_race,
         })
     }
 }
@@ -187,13 +242,14 @@ pub fn draw_main_menu(
 /// Zeichnet die „Neues Spiel“-Konfigurationsmaske (`AppScreen::NewGameSetup`).
 pub fn draw_new_game_setup(
     ctx: &egui::Context,
+    db: &GameDatabase,
     i18n: &I18n,
     setup: &mut NewGameSetupState,
 ) -> Option<MenuAction> {
     let mut action = None;
     let ui_time = ctx.input(|i| i.time);
     let layout = UiLayout::from_ctx(ctx);
-    let card_w = layout.card_width(480.0);
+    let card_w = layout.card_width(580.0);
     let action_btn_h = if layout.is_mobile {
         TOUCH_MIN_BUTTON_HEIGHT
     } else {
@@ -329,7 +385,7 @@ pub fn draw_new_game_setup(
                             // Seed-Auswahl
                             ui.label(RichText::new(i18n.t("setup.seed")).strong());
                             ui.add_space(4.0);
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.checkbox(&mut setup.random_seed, i18n.t("setup.seed_random"));
                                 if !setup.random_seed {
                                     ui.add(
@@ -343,6 +399,116 @@ pub fn draw_new_game_setup(
                                     }
                                 }
                             });
+
+                            ui.add_space(12.0);
+                            ui.separator();
+                            ui.add_space(8.0);
+
+                            // Volk & Custom Race Designer
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(i18n.t("setup.race")).strong());
+                                ui.separator();
+                                if ui
+                                    .selectable_label(
+                                        !setup.custom_race_mode,
+                                        i18n.t("setup.race.preset"),
+                                    )
+                                    .clicked()
+                                {
+                                    setup.custom_race_mode = false;
+                                }
+                                if ui
+                                    .selectable_label(
+                                        setup.custom_race_mode,
+                                        i18n.t("setup.race.custom"),
+                                    )
+                                    .clicked()
+                                {
+                                    setup.custom_race_mode = true;
+                                }
+                            });
+                            ui.add_space(6.0);
+
+                            if !setup.custom_race_mode {
+                                ui.horizontal_wrapped(|ui| {
+                                    for race in &db.races {
+                                        if ui
+                                            .selectable_label(
+                                                setup.selected_race == race.id,
+                                                i18n.race_name(race),
+                                            )
+                                            .clicked()
+                                        {
+                                            setup.selected_race = race.id.clone();
+                                        }
+                                    }
+                                });
+                                if let Some(race) = db.race(&setup.selected_race) {
+                                    ui.add_space(4.0);
+                                    ui.weak(i18n.race_desc(race));
+                                    let trait_labels: Vec<String> = race
+                                        .traits
+                                        .iter()
+                                        .filter_map(|id| db.trait_def(id))
+                                        .map(|t| {
+                                            format!(
+                                                "{} ({})",
+                                                i18n.trait_name(t),
+                                                i18n.trait_desc(t)
+                                            )
+                                        })
+                                        .collect();
+                                    if !trait_labels.is_empty() {
+                                        ui.small(i18n.tf(
+                                            "setup.race.active_traits",
+                                            &[("list", &trait_labels.join(" · "))],
+                                        ));
+                                    }
+                                }
+                            } else {
+                                ui.horizontal(|ui| {
+                                    ui.label(i18n.t("setup.race.custom_name"));
+                                    ui.text_edit_singleline(&mut setup.custom_race_name);
+                                });
+                                ui.add_space(4.0);
+                                let rem = setup.remaining_custom_points(db);
+                                let pts_color = if rem >= 0 {
+                                    Color32::from_rgb(120, 230, 145)
+                                } else {
+                                    Color32::from_rgb(255, 110, 110)
+                                };
+                                ui.colored_label(
+                                    pts_color,
+                                    RichText::new(i18n.tf(
+                                        "setup.race.points_remaining",
+                                        &[
+                                            ("rem", &rem.to_string()),
+                                            ("max", &CUSTOM_RACE_POINT_BUDGET.to_string()),
+                                        ],
+                                    ))
+                                    .strong(),
+                                );
+                                ui.add_space(4.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    for trait_def in &db.traits {
+                                        let is_selected =
+                                            setup.custom_traits.contains(&trait_def.id);
+                                        let cost_str = if trait_def.cost > 0 {
+                                            format!("-{}", trait_def.cost)
+                                        } else {
+                                            format!("+{}", -trait_def.cost)
+                                        };
+                                        let label =
+                                            format!("{} ({cost_str})", i18n.trait_name(trait_def));
+                                        let resp = ui
+                                            .selectable_label(is_selected, label)
+                                            .on_hover_text(i18n.trait_desc(trait_def));
+                                        if resp.clicked() {
+                                            setup.toggle_custom_trait(&trait_def.id, db);
+                                        }
+                                    }
+                                });
+                            }
 
                             if let Some(err) = &setup.seed_error {
                                 ui.add_space(4.0);
@@ -378,7 +544,8 @@ pub fn draw_new_game_setup(
                                             )
                                             .clicked()
                                         {
-                                            if let Some(config) = setup.build_config(ui_time, i18n)
+                                            if let Some(config) =
+                                                setup.build_config(ui_time, db, i18n)
                                             {
                                                 action = Some(MenuAction::StartNewGame(config));
                                             }
