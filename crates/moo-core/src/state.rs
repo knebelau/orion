@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     colony::{Colony, ColonyId, ColonyYields, Empire, EmpireIncome},
     data::GameDatabase,
+    events::{ActiveEvent, EventId},
     fleet::{Fleet, FleetId, FleetStatus, Ship, ShipId},
     galaxy::{Biome, Galaxy, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
 };
@@ -14,12 +15,17 @@ use crate::{
 pub struct GameState {
     pub turn: u32,
     pub seed: u64,
+    pub rng_counter: u64,
     pub galaxy: Galaxy,
     pub empire: Empire,
     pub colonies: Vec<Colony>,
     pub fleets: Vec<Fleet>,
     pub explored_systems: BTreeSet<SystemId>,
+    pub pending_events: Vec<ActiveEvent>,
+    pub event_flags: BTreeSet<String>,
+    pub triggered_events: BTreeSet<EventId>,
     pub next_colony_id: u32,
+    pub next_active_event_id: u32,
 }
 
 impl GameState {
@@ -80,13 +86,24 @@ impl GameState {
         Self {
             turn: 1,
             seed,
+            rng_counter: 0,
             galaxy,
             empire,
             colonies,
             fleets,
             explored_systems,
+            pending_events: Vec::new(),
+            event_flags: BTreeSet::new(),
+            triggered_events: BTreeSet::new(),
             next_colony_id,
+            next_active_event_id: 1,
         }
+    }
+
+    /// Prüft, ob mindestens ein offenes Pflicht-Event vorliegt, das `EndTurn` blockiert.
+    #[must_use]
+    pub fn has_blocking_events(&self) -> bool {
+        self.pending_events.iter().any(|e| e.mandatory)
     }
 
     /// Prüft, ob ein Sternensystem bereits vom Spieler erkundet wurde.

@@ -5,6 +5,7 @@ use moo_core::{
 };
 
 use crate::views::{
+    events::{draw_event_modal, EventLog},
     starmap::{draw_starmap, StarmapCamera},
     system_panel::draw_system_panel,
     tech::draw_tech_window,
@@ -21,6 +22,8 @@ pub struct OrionApp {
     seed_input: String,
     system_count_input: usize,
     show_tech_window: bool,
+    show_event_log: bool,
+    event_log: EventLog,
     status_notice: Option<String>,
     status_error: Option<String>,
 }
@@ -30,6 +33,11 @@ impl OrionApp {
     pub fn new(_cc: &eframe::CreationContext<'_>) -> Result<Self, DataError> {
         let engine = GameEngine::new(DEFAULT_SEED)?;
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
+        let mut event_log = EventLog::default();
+        event_log.push(format!(
+            "[R1] Spiel gestartet (Seed {DEFAULT_SEED}, {} Systeme).",
+            engine.state().galaxy.systems.len()
+        ));
         Ok(Self {
             engine,
             camera: StarmapCamera::default(),
@@ -38,6 +46,8 @@ impl OrionApp {
             seed_input: DEFAULT_SEED.to_string(),
             system_count_input: DEFAULT_SYSTEM_COUNT,
             show_tech_window: false,
+            show_event_log: true,
+            event_log,
             status_notice: None,
             status_error: None,
         })
@@ -55,7 +65,9 @@ impl OrionApp {
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
                     self.selected_fleet = None;
                     self.show_tech_window = false;
+                    self.event_log.clear();
                 }
+                self.event_log.record_events(&events, &self.engine);
                 for event in events {
                     if let GameEvent::TechResearched { tech_id } = event {
                         let tech_name = self
@@ -146,11 +158,24 @@ impl eframe::App for OrionApp {
                 }
                 ui.separator();
 
+                let has_blocking = self.engine.has_blocking_events();
+                let end_turn_resp = ui.add_enabled(
+                    !has_blocking,
+                    egui::Button::new(RichText::new("Runde beenden").strong()),
+                );
+                if has_blocking {
+                    end_turn_resp
+                        .on_disabled_hover_text("Offenes Pflicht-Event muss zuerst entschieden werden.");
+                } else if end_turn_resp.clicked() {
+                    end_turn_clicked = true;
+                }
+
+                ui.separator();
                 if ui
-                    .button(RichText::new("Runde beenden").strong())
+                    .selectable_label(self.show_event_log, "Log")
                     .clicked()
                 {
-                    end_turn_clicked = true;
+                    self.show_event_log = !self.show_event_log;
                 }
 
                 ui.separator();
@@ -213,6 +238,10 @@ impl eframe::App for OrionApp {
             self.execute_command(cmd);
         }
 
+        if self.show_event_log {
+            self.event_log.draw_panel(ctx);
+        }
+
         let mut map_cmd = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -233,6 +262,10 @@ impl eframe::App for OrionApp {
         let tech_cmd = draw_tech_window(ctx, &self.engine, &mut self.show_tech_window);
         if let Some(cmd) = tech_cmd {
             self.execute_command(cmd);
+        }
+
+        if let Some(event_cmd) = draw_event_modal(ctx, &self.engine) {
+            self.execute_command(event_cmd);
         }
     }
 }

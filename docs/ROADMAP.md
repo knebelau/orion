@@ -107,7 +107,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M7: Erweiterbares `EventSystem` (Erkundungs- & Zufalls-Events)
+## [x] M7: Erweiterbares `EventSystem` (Erkundungs- & Zufalls-Events)
+**Status:** Erledigt
 **Ziel:** Datengetriebenes Event-System (`Trigger → Condition → Choice → Effect`) mit ersten spielbaren Events.
 
 - **Core (`moo-core`):**

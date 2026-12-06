@@ -4,6 +4,7 @@ use thiserror::Error;
 use crate::{
     colony::ColonyId,
     data::{BuildingId, TechId},
+    events::{ActiveEventId, EventId},
     fleet::FleetId,
     galaxy::{PlanetId, SystemId},
 };
@@ -44,6 +45,11 @@ pub enum GameCommand {
     },
     /// Wählt eine Technologie als aktives Forschungsprojekt aus.
     SelectResearch { tech_id: TechId },
+    /// Löst ein offenes Event durch Auswahl einer Option auf.
+    ResolveEvent {
+        active_id: ActiveEventId,
+        choice_index: usize,
+    },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
     EndTurn,
 }
@@ -101,6 +107,17 @@ pub enum GameEvent {
     ResearchSelected { tech_id: TechId },
     /// Eine Technologie wurde vollständig erforscht und freigeschaltet.
     TechResearched { tech_id: TechId },
+    /// Ein Event wurde ausgelöst und wartet auf Spielerentscheidung.
+    EventTriggered {
+        active_id: ActiveEventId,
+        event_id: EventId,
+    },
+    /// Ein offenes Event wurde vom Spieler aufgelöst.
+    EventResolved {
+        active_id: ActiveEventId,
+        event_id: EventId,
+        choice_index: usize,
+    },
     /// Eine Runde wurde erfolgreich abgeschlossen.
     TurnEnded {
         new_turn: u32,

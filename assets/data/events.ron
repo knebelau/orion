@@ -1,0 +1,214 @@
+[
+    (
+        id: "derelict_probe",
+        title: "Verlassene Aufklärungssonde",
+        description: "Unsere Sensoren orten eine uralte, treibende Sonde im Orbit dieses Systems. Ihr Datenspeicher sendet noch ein schwaches Signal.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.65),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Datenbank auslesen",
+                hint: "+20 FP, speichert Signal-Koordinaten",
+                conditions: [],
+                effects: [
+                    AddResearch(20),
+                    SetFlag("found_precursor_signal"),
+                ],
+            ),
+            (
+                label: "Sonde ausschlachten",
+                hint: "+35 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(35),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "ancient_ruins",
+        title: "Antike Ruinen",
+        description: "Auf einem der Planeten dieses Systems wurden geometrische Ruinen einer längst verschwundenen Zivilisation entdeckt.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.55),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Expedition finanzieren",
+                hint: "-20 Credits, startet Folge-Ereignis",
+                conditions: [
+                    MinCredits(20),
+                ],
+                effects: [
+                    AddCredits(-20),
+                    SetFlag("ruins_expedition"),
+                    TriggerFollowUp("ruins_vault"),
+                ],
+            ),
+            (
+                label: "Aus dem Orbit scannen",
+                hint: "+15 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(15),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "ruins_vault",
+        title: "Die versiegelte Kammer",
+        description: "Die Expedition hat eine unversehrte unterirdische Kammer geöffnet. Darin befinden sich kristalline Datenspeicher und seltene Legierungen.",
+        trigger: FollowUpOnly,
+        conditions: [],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Kristall-Archiv sichern",
+                hint: "+45 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(45),
+                    SetFlag("precursor_archive"),
+                ],
+            ),
+            (
+                label: "Legierungen bergen",
+                hint: "+80 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(80),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "mineral_vein",
+        title: "Unberührte Mineralienader",
+        description: "Bei den ersten Grabungen der neuen Kolonie stoßen unsere Pioniere auf eine außergewöhnlich ergiebige Erzader.",
+        trigger: OnColonyFounded,
+        conditions: [
+            Chance(0.85),
+        ],
+        repeatable: true,
+        mandatory: true,
+        choices: [
+            (
+                label: "Abbaulager errichten",
+                hint: "Verbessert Mineralienreichtum, +25 Credits",
+                conditions: [],
+                effects: [
+                    ImproveMinerals,
+                    AddCredits(25),
+                ],
+            ),
+            (
+                label: "Geologische Proben auswerten",
+                hint: "+25 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(25),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "orbital_breakthrough",
+        title: "Durchbruch im Orbitalbau",
+        description: "Unsere Ingenieure haben standardisierte Modulbauweisen entwickelt, die den Ausbau unserer Werften deutlich effizienter machen.",
+        trigger: OnTechResearched,
+        conditions: [
+            HasTech("orbital_construction"),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Lizenzen veräußern",
+                hint: "+50 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(50),
+                ],
+            ),
+            (
+                label: "Ingenieure auf Heimatwelt ansiedeln",
+                hint: "+1 Bevölkerung auf Heimatkolonie",
+                conditions: [],
+                effects: [
+                    AddColonyPopulation(1),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "galactic_trade_boom",
+        title: "Interstellarer Handelsboom",
+        description: "Freie Händler berichten von stark steigender Nachfrage nach unseren Exportgütern in den umliegenden Sektoren.",
+        trigger: OnTurnStart,
+        conditions: [
+            MinTurn(3),
+            Chance(0.35),
+        ],
+        repeatable: false,
+        mandatory: false,
+        choices: [
+            (
+                label: "Handelszölle erheben",
+                hint: "+45 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(45),
+                ],
+            ),
+            (
+                label: "Forschungsstipendien finanzieren",
+                hint: "+30 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(30),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "precursor_beacon",
+        title: "Entschlüsseltes Vorläufer-Signal",
+        description: "Das Signal der verlassenen Sonde konnte entschlüsselt werden! Es enthält alte Sternenkarten und wissenschaftliche Aufzeichnungen.",
+        trigger: OnTurnStart,
+        conditions: [
+            MinTurn(4),
+            FlagSet("found_precursor_signal"),
+            Chance(0.6),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Forschungsdaten integrieren",
+                hint: "+40 FP, +25 Credits",
+                conditions: [],
+                effects: [
+                    AddResearch(40),
+                    AddCredits(25),
+                ],
+            ),
+            (
+                label: "Karten an Handelsgilden verkaufen",
+                hint: "+65 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(65),
+                ],
+            ),
+        ],
+    ),
+]

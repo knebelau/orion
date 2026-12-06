@@ -1,6 +1,7 @@
 pub mod colony;
 pub mod command;
 pub mod data;
+pub mod events;
 pub mod fleet;
 pub mod galaxy;
 pub mod state;
@@ -14,6 +15,10 @@ pub use command::{GameCommand, GameError, GameEvent};
 pub use data::{
     BuildingDef, BuildingId, DataError, GameDatabase, HullDef, HullId, TechDef, TechId, WeaponDef,
     WeaponId,
+};
+pub use events::{
+    ActiveEvent, ActiveEventId, EventChoice, EventCondition, EventContext, EventDef, EventEffect,
+    EventId, EventTrigger,
 };
 pub use fleet::{
     calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipId, COLONY_SHIP_SPEED,
@@ -37,10 +42,16 @@ impl GameEngine {
     /// Erstellt eine neue `GameEngine` mit einem deterministischen Seed und eingebetteten Spieldaten.
     pub fn new(seed: u64) -> Result<Self, DataError> {
         let db = GameDatabase::load_embedded()?;
-        Ok(Self {
+        Ok(Self::with_database(seed, db))
+    }
+
+    /// Erstellt eine `GameEngine` mit einer bereits geladenen `GameDatabase` (z. B. für Tests).
+    #[must_use]
+    pub fn with_database(seed: u64, db: GameDatabase) -> Self {
+        Self {
             state: GameState::new(seed),
             db,
-        })
+        }
     }
 
     /// Liefert eine unveränderliche Referenz auf den aktuellen Spielzustand.
@@ -116,6 +127,32 @@ impl GameEngine {
         Some(remaining.div_ceil(research_per_turn as u32))
     }
 
+    /// Prüft, ob offene Pflicht-Events `EndTurn` blockieren.
+    #[must_use]
+    pub fn has_blocking_events(&self) -> bool {
+        self.state.has_blocking_events()
+    }
+
+    /// Prüft für das UI, ob eine Auswahloption eines offenen Events aktuell wählbar ist.
+    #[must_use]
+    pub fn is_event_choice_available(&self, active_id: ActiveEventId, choice_index: usize) -> bool {
+        let Some(active) = self
+            .state
+            .pending_events
+            .iter()
+            .find(|e| e.id == active_id)
+        else {
+            return false;
+        };
+        let Some(def) = self.db.event(&active.event_id) else {
+            return false;
+        };
+        let Some(choice) = def.choices.get(choice_index) else {
+            return false;
+        };
+        events::check_deterministic_conditions(&choice.conditions, &self.state, &active.context())
+    }
+
     /// Schätzt die verbleibenden Runden für einen Bauauftrag auf einer Kolonie.
     /// Gibt `None` zurück, wenn die Kolonie aktuell keine Produktion erzeugt.
     #[must_use]
@@ -181,7 +218,11 @@ impl GameEngine {
                 planet_id,
             } => self.colonize_planet(fleet_id, planet_id),
             GameCommand::SelectResearch { tech_id } => self.select_research(tech_id),
-            GameCommand::EndTurn => Ok(self.end_turn()),
+            GameCommand::ResolveEvent {
+                active_id,
+                choice_index,
+            } => events::resolve_event(active_id, choice_index, &mut self.state, &self.db),
+            GameCommand::EndTurn => self.end_turn(),
         }
     }
 
@@ -431,11 +472,23 @@ impl GameEngine {
         self.state.colonies.push(new_colony);
         self.state.explored_systems.insert(system_id);
 
-        Ok(vec![GameEvent::PlanetColonized {
+        let mut emitted = vec![GameEvent::PlanetColonized {
             colony_id,
             system_id,
             planet_id,
-        }])
+        }];
+        emitted.extend(events::trigger_events(
+            EventTrigger::OnColonyFounded,
+            EventContext {
+                system_id: Some(system_id),
+                planet_id: Some(planet_id),
+                colony_id: Some(colony_id),
+            },
+            &mut self.state,
+            &self.db,
+        ));
+
+        Ok(emitted)
     }
 
     fn select_research(&mut self, tech_id: TechId) -> Result<Vec<GameEvent>, GameError> {
@@ -446,10 +499,17 @@ impl GameEngine {
         Ok(vec![GameEvent::ResearchSelected { tech_id }])
     }
 
-    fn end_turn(&mut self) -> Vec<GameEvent> {
+    fn end_turn(&mut self) -> Result<Vec<GameEvent>, GameError> {
+        if self.state.has_blocking_events() {
+            return Err(GameError::InvalidCommand(
+                "Offenes Pflicht-Event muss zuerst entschieden werden.".to_string(),
+            ));
+        }
+
         let mut events = Vec::new();
         let mut credits_delta: i32 = 0;
         let mut research_delta: i32 = 0;
+        let mut newly_explored_systems = Vec::new();
 
         // 1. Kolonien verarbeiten (Erträge, Bauqueue, Wachstum).
         for colony in &mut self.state.colonies {
@@ -498,6 +558,7 @@ impl GameEngine {
                     if fleet.owner == self.state.empire.id
                         && self.state.explored_systems.insert(destination)
                     {
+                        newly_explored_systems.push(destination);
                         events.push(GameEvent::SystemExplored {
                             system_id: destination,
                         });
@@ -517,16 +578,47 @@ impl GameEngine {
         self.state.empire.research_points += research_delta;
 
         // 3. Forschungspunkte in die aktive Technologie investieren.
+        let mut tech_completed = false;
         if let Some(tech_id) = self
             .state
             .empire
             .research
             .advance(research_delta, &self.db)
         {
+            tech_completed = true;
             events.push(GameEvent::TechResearched { tech_id });
         }
 
         self.state.turn += 1;
+
+        // 4. Events für Erkundungen, Tech-Abschluss und Rundenstart auswerten.
+        for system_id in newly_explored_systems {
+            events.extend(events::trigger_events(
+                EventTrigger::OnSystemExplored,
+                EventContext {
+                    system_id: Some(system_id),
+                    ..EventContext::default()
+                },
+                &mut self.state,
+                &self.db,
+            ));
+        }
+
+        if tech_completed {
+            events.extend(events::trigger_events(
+                EventTrigger::OnTechResearched,
+                EventContext::default(),
+                &mut self.state,
+                &self.db,
+            ));
+        }
+
+        events.extend(events::trigger_events(
+            EventTrigger::OnTurnStart,
+            EventContext::default(),
+            &mut self.state,
+            &self.db,
+        ));
 
         events.push(GameEvent::TurnEnded {
             new_turn: self.state.turn,
@@ -534,7 +626,7 @@ impl GameEngine {
             research_delta,
         });
 
-        events
+        Ok(events)
     }
 }
 

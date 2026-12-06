@@ -3,10 +3,13 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::events::{EventCondition, EventDef, EventEffect, EventId};
+
 const EMBEDDED_BUILDINGS_RON: &str = include_str!("../../../assets/data/buildings.ron");
 const EMBEDDED_TECHS_RON: &str = include_str!("../../../assets/data/techs.ron");
 const EMBEDDED_HULLS_RON: &str = include_str!("../../../assets/data/hulls.ron");
 const EMBEDDED_WEAPONS_RON: &str = include_str!("../../../assets/data/weapons.ron");
+const EMBEDDED_EVENTS_RON: &str = include_str!("../../../assets/data/events.ron");
 
 /// Typisierte Gebäude-ID aus `assets/data/buildings.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -112,34 +115,54 @@ pub enum DataError {
     },
     #[error("Zyklische Tech-Abhängigkeit entdeckt bei '{tech_id}'")]
     CyclicTechDependency { tech_id: String },
+    #[error("Event '{event_id}' in events.ron hat keine Auswahloptionen")]
+    EmptyEventChoices { event_id: String },
+    #[error("Ungültige Referenz in events.ron ('{source_id}'): unbekanntes Event '{missing_event}'")]
+    UnknownEventReference {
+        source_id: String,
+        missing_event: String,
+    },
 }
 
 /// Read-only Datenbank aller statischen Spielinhalte (geladen aus `assets/data/*.ron`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GameDatabase {
     pub buildings: Vec<BuildingDef>,
     pub techs: Vec<TechDef>,
     pub hulls: Vec<HullDef>,
     pub weapons: Vec<WeaponDef>,
+    pub events: Vec<EventDef>,
 }
 
 impl GameDatabase {
     /// Lädt und validiert die per `include_str!` eingebetteten Spieldaten.
     pub fn load_embedded() -> Result<Self, DataError> {
-        Self::from_ron_sources(
+        Self::from_ron_sources_with_events(
             EMBEDDED_BUILDINGS_RON,
             EMBEDDED_TECHS_RON,
             EMBEDDED_HULLS_RON,
             EMBEDDED_WEAPONS_RON,
+            EMBEDDED_EVENTS_RON,
         )
     }
 
-    /// Parst und validiert Spieldaten aus RON-Strings (auch für Tests mit fehlerhaften Daten).
+    /// Parst und validiert Spieldaten aus RON-Strings (ohne Events, kompatibel mit Basis-Tests).
     pub fn from_ron_sources(
         buildings_ron: &str,
         techs_ron: &str,
         hulls_ron: &str,
         weapons_ron: &str,
+    ) -> Result<Self, DataError> {
+        Self::from_ron_sources_with_events(buildings_ron, techs_ron, hulls_ron, weapons_ron, "[]")
+    }
+
+    /// Parst und validiert alle Spieldaten inkl. `events.ron` aus RON-Strings.
+    pub fn from_ron_sources_with_events(
+        buildings_ron: &str,
+        techs_ron: &str,
+        hulls_ron: &str,
+        weapons_ron: &str,
+        events_ron: &str,
     ) -> Result<Self, DataError> {
         let buildings: Vec<BuildingDef> =
             ron::from_str(buildings_ron).map_err(|e| DataError::ParseError {
@@ -159,12 +182,18 @@ impl GameDatabase {
                 file: "weapons.ron",
                 message: e.to_string(),
             })?;
+        let events: Vec<EventDef> =
+            ron::from_str(events_ron).map_err(|e| DataError::ParseError {
+                file: "events.ron",
+                message: e.to_string(),
+            })?;
 
         let db = Self {
             buildings,
             techs,
             hulls,
             weapons,
+            events,
         };
         db.validate()?;
         Ok(db)
@@ -180,6 +209,12 @@ impl GameDatabase {
     #[must_use]
     pub fn tech(&self, id: &TechId) -> Option<&TechDef> {
         self.techs.iter().find(|t| &t.id == id)
+    }
+
+    /// Sucht eine Event-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn event(&self, id: &EventId) -> Option<&EventDef> {
+        self.events.iter().find(|e| &e.id == id)
     }
 
     /// Liefert alle Gebäude, die durch diese Technologie freigeschaltet werden.
@@ -324,6 +359,58 @@ impl GameDatabase {
                         source_id: weapon.id.0.clone(),
                         missing_tech: req.0.clone(),
                     });
+                }
+            }
+        }
+
+        let mut event_ids = HashSet::new();
+        for event in &self.events {
+            if !event_ids.insert(&event.id) {
+                return Err(DataError::DuplicateId {
+                    table: "events.ron",
+                    id: event.id.0.clone(),
+                });
+            }
+            if event.choices.is_empty() {
+                return Err(DataError::EmptyEventChoices {
+                    event_id: event.id.0.clone(),
+                });
+            }
+        }
+
+        for event in &self.events {
+            for cond in &event.conditions {
+                if let EventCondition::HasTech(req) = cond {
+                    if !tech_ids.contains(req) {
+                        return Err(DataError::UnknownTechReference {
+                            source_table: "events.ron",
+                            source_id: event.id.0.clone(),
+                            missing_tech: req.0.clone(),
+                        });
+                    }
+                }
+            }
+            for choice in &event.choices {
+                for cond in &choice.conditions {
+                    if let EventCondition::HasTech(req) = cond {
+                        if !tech_ids.contains(req) {
+                            return Err(DataError::UnknownTechReference {
+                                source_table: "events.ron",
+                                source_id: event.id.0.clone(),
+                                missing_tech: req.0.clone(),
+                            });
+                        }
+                    }
+                }
+                for effect in &choice.effects {
+                    if let EventEffect::TriggerFollowUp(target_id) = effect {
+                        if !event_ids.contains(target_id) {
+                            return Err(DataError::UnknownEventReference {
+                                source_id: event.id.0.clone(),
+                                missing_event: target_id.0.clone(),
+                            });
+                        }
+                    }
                 }
             }
         }
