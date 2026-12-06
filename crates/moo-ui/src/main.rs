@@ -1,4 +1,5 @@
 mod app;
+mod sprites;
 mod views;
 
 use app::OrionApp;

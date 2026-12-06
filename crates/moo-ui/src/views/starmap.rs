@@ -1,6 +1,8 @@
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use moo_core::{FleetId, FleetStatus, Galaxy, GameCommand, GameEngine, StarType, SystemId};
 
+use crate::sprites::SpriteAtlas;
+
 const MIN_ZOOM: f32 = 0.25;
 const MAX_ZOOM: f32 = 3.5;
 const CLICK_RADIUS_PX: f32 = 20.0;
@@ -60,6 +62,7 @@ impl StarmapCamera {
 pub fn draw_starmap(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     camera: &mut StarmapCamera,
     selected: &mut Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
@@ -238,18 +241,39 @@ pub fn draw_starmap(
             painter.circle_stroke(pos, core_radius + 5.5, Stroke::new(1.4_f32, hover_color));
         }
 
-        // Orbitierende Flotten als Dreieck-Marker neben dem Stern.
-        let orbiting_count = state.fleets_orbiting(system.id).len();
-        if orbiting_count > 0 {
-            let marker_pos = pos + Vec2::new(core_radius + 10.0, -core_radius - 4.0);
-            draw_ship_triangle(&painter, marker_pos, Vec2::new(0.0, -1.0), 5.5);
+        // Orbitierende Flotten als Pixelart-Schiff-Sprite neben dem Stern.
+        let orbiting = state.fleets_orbiting(system.id);
+        let orbiting_count = orbiting.len();
+        if let Some(lead_fleet) = orbiting.first() {
+            let is_hostile = lead_fleet.owner != state.empire.id;
+            let marker_pos = pos + Vec2::new(core_radius + 11.0, -core_radius - 5.0);
+            if let Some(tex) = lead_fleet
+                .ships
+                .first()
+                .and_then(|s| sprites.ship(&s.hull_id, is_hostile))
+            {
+                let sprite_rect = Rect::from_center_size(marker_pos, Vec2::splat(18.0));
+                painter.image(
+                    tex.id(),
+                    sprite_rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            } else {
+                draw_ship_triangle(&painter, marker_pos, Vec2::new(0.0, -1.0), 5.5);
+            }
             if orbiting_count > 1 {
+                let badge_color = if is_hostile {
+                    Color32::from_rgb(255, 130, 130)
+                } else {
+                    Color32::from_rgb(130, 235, 255)
+                };
                 painter.text(
-                    marker_pos + Vec2::new(7.0, 0.0),
+                    marker_pos + Vec2::new(10.0, 0.0),
                     Align2::LEFT_CENTER,
                     format!("{orbiting_count}"),
                     FontId::proportional(10.0),
-                    Color32::from_rgb(130, 235, 255),
+                    badge_color,
                 );
             }
         }

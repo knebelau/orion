@@ -5,12 +5,14 @@ use moo_core::{
 };
 
 use super::starmap::star_color;
+use crate::sprites::SpriteAtlas;
 
 /// Zeichnet das rechte Detailpanel für das aktuell ausgewählte Sternensystem
 /// und gibt bei Spieler-Interaktion ggf. ein `GameCommand` zurück.
 pub fn draw_system_panel(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     selected: Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
 ) -> Option<GameCommand> {
@@ -56,7 +58,7 @@ pub fn draw_system_panel(
     }
 
     // Flotten-Sektion (im Orbit oder im Anflug auf dieses System).
-    draw_fleets_section(ui, engine, system_id, selected_fleet);
+    draw_fleets_section(ui, engine, sprites, system_id, selected_fleet);
 
     ui.add_space(6.0);
     ui.separator();
@@ -82,29 +84,35 @@ pub fn draw_system_panel(
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    let (icon_rect, _) =
-                        ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
-                    ui.painter().circle_filled(
-                        icon_rect.center(),
-                        7.0,
-                        biome_color(planet.biome),
-                    );
-                    ui.label(
-                        RichText::new(format!("Orbit {} – {}", planet.orbit_index, planet.name))
-                            .strong(),
-                    );
+                    if let Some(tex) = sprites.planet(planet.biome) {
+                        ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
+                    } else {
+                        let (icon_rect, _) =
+                            ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+                        ui.painter().circle_filled(
+                            icon_rect.center(),
+                            7.0,
+                            biome_color(planet.biome),
+                        );
+                    }
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(format!("Orbit {} – {}", planet.orbit_index, planet.name))
+                                .strong(),
+                        );
+                        ui.label(format!(
+                            "{}  |  {}  |  {}",
+                            planet.biome.label(),
+                            planet.size.label(),
+                            planet.minerals.label()
+                        ));
+                    });
                 });
-                ui.label(format!(
-                    "{}  |  {}  |  {}",
-                    planet.biome.label(),
-                    planet.size.label(),
-                    planet.minerals.label()
-                ));
 
                 if let Some(colony) = state.colony_on_planet(planet.id) {
                     ui.add_space(4.0);
                     ui.separator();
-                    if let Some(cmd) = draw_colony_section(ui, engine, colony) {
+                    if let Some(cmd) = draw_colony_section(ui, engine, sprites, colony) {
                         pending_cmd = Some(cmd);
                     }
                 } else if let Some(fleet_id) = colonizer_fleet {
@@ -134,6 +142,7 @@ pub fn draw_system_panel(
 fn draw_fleets_section(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     system_id: SystemId,
     selected_fleet: &mut Option<FleetId>,
 ) {
@@ -169,6 +178,11 @@ fn draw_fleets_section(
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
+                if let Some(first_ship) = fleet.ships.first() {
+                    if let Some(tex) = sprites.ship(&first_ship.hull_id, !is_player) {
+                        ui.add(egui::Image::new((tex.id(), Vec2::splat(22.0))));
+                    }
+                }
                 ui.colored_label(fleet_color, RichText::new(&fleet.name).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if is_player {
@@ -223,6 +237,7 @@ fn draw_fleets_section(
 fn draw_colony_section(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     colony: &Colony,
 ) -> Option<GameCommand> {
     let mut cmd = None;
@@ -288,7 +303,7 @@ fn draw_colony_section(
 
     ui.add_space(6.0);
     ui.separator();
-    if let Some(build_cmd) = draw_build_queue_section(ui, engine, colony) {
+    if let Some(build_cmd) = draw_build_queue_section(ui, engine, sprites, colony) {
         cmd = Some(build_cmd);
     }
 
@@ -394,6 +409,7 @@ fn draw_focus_controls(ui: &mut egui::Ui, colony: &Colony) -> Option<GameCommand
 fn draw_build_queue_section(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     colony: &Colony,
 ) -> Option<GameCommand> {
     let mut cmd = None;
@@ -494,6 +510,9 @@ fn draw_build_queue_section(
             None => "∞".to_string(),
         };
         ui.horizontal(|ui| {
+            if let Some(tex) = sprites.ship(&design.hull_id, false) {
+                ui.add(egui::Image::new((tex.id(), Vec2::splat(20.0))));
+            }
             ui.label(RichText::new(&design.name).small())
                 .on_hover_text(format!(
                     "HP: {} · Angriff: {} · Geschw.: {:.0}",

@@ -1,5 +1,7 @@
-use egui::{Color32, ProgressBar, RichText, ScrollArea};
+use egui::{Color32, ProgressBar, RichText, ScrollArea, Vec2};
 use moo_core::{GameCommand, GameEngine, HullId, WeaponId};
+
+use crate::sprites::SpriteAtlas;
 
 /// UI-lokaler Entwurfszustand für das Schiffsdesigner-Fenster.
 #[derive(Debug, Clone)]
@@ -24,6 +26,7 @@ impl Default for ShipDesignerState {
 pub fn draw_ship_designer_window(
     ctx: &egui::Context,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     designer: &mut ShipDesignerState,
     open: &mut bool,
 ) -> Option<GameCommand> {
@@ -43,10 +46,17 @@ pub fn draw_ship_designer_window(
             let unlocked_hulls = engine.unlocked_hulls();
             let unlocked_weapons = engine.unlocked_weapons();
 
-            // Name des Designs
+            // Name des Designs + Pixelart-Vorschau
             ui.horizontal(|ui| {
-                ui.label("Design-Name:");
-                ui.text_edit_singleline(&mut designer.name);
+                if let Some(tex) = sprites.ship(&designer.selected_hull, false) {
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.add(egui::Image::new((tex.id(), Vec2::splat(64.0))));
+                    });
+                }
+                ui.vertical(|ui| {
+                    ui.label("Design-Name:");
+                    ui.text_edit_singleline(&mut designer.name);
+                });
             });
 
             ui.add_space(6.0);

@@ -158,7 +158,7 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ## M10+: Erweiterungen (Post-MVP)
 Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
-- **Pixelart-Sprites & visuelles Polish:** Eingebettete PNG-Sprites (`assets/sprites/` via `include_bytes!`) für Planeten, Schiffe und Events.
+- [x] **Pixelart-Sprites & visuelles Polish:** Eingebettete PNG-Sprites (`assets/sprites/` via `include_bytes!`) für Planeten, Schiffe und Events.
 - **Diplomatie & Handel:** Verträge, Nichtangriffspakte, Tech-Tausch.
 - **Erweiterte Galaxie-Topologie:** Größere Galaxien, Hyperlanes/Wurmlöcher, Nebel.
 - **Tiefere Event-Ketten:** Mehrstufige *Stellaris*-artige Story-Arcs und Anomalie-Forschung.

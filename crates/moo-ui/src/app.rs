@@ -4,15 +4,18 @@ use moo_core::{
     DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT,
 };
 
-use crate::views::{
-    combat_report::draw_combat_report_modal,
-    events::{draw_event_modal, EventLog},
-    factions::{draw_factions_window, draw_game_over_modal},
-    save_load::{draw_save_load_window, SaveLoadState},
-    ship_designer::{draw_ship_designer_window, ShipDesignerState},
-    starmap::{draw_starmap, StarmapCamera},
-    system_panel::draw_system_panel,
-    tech::draw_tech_window,
+use crate::{
+    sprites::SpriteAtlas,
+    views::{
+        combat_report::draw_combat_report_modal,
+        events::{draw_event_modal, EventLog},
+        factions::{draw_factions_window, draw_game_over_modal},
+        save_load::{draw_save_load_window, SaveLoadState},
+        ship_designer::{draw_ship_designer_window, ShipDesignerState},
+        starmap::{draw_starmap, StarmapCamera},
+        system_panel::draw_system_panel,
+        tech::draw_tech_window,
+    },
 };
 
 const DEFAULT_SEED: u64 = 42;
@@ -20,6 +23,7 @@ const DEFAULT_SEED: u64 = 42;
 /// Haupt-UI-Anwendung (`eframe`/`egui`). Enthält keine Spiellogik.
 pub struct OrionApp {
     engine: GameEngine,
+    sprites: SpriteAtlas,
     camera: StarmapCamera,
     selected_system: Option<SystemId>,
     selected_fleet: Option<FleetId>,
@@ -40,8 +44,9 @@ pub struct OrionApp {
 
 impl OrionApp {
     /// Initialisiert die UI-Anwendung mit einer frischen `GameEngine`.
-    pub fn new(_cc: &eframe::CreationContext<'_>) -> Result<Self, DataError> {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, DataError> {
         let engine = GameEngine::new(DEFAULT_SEED)?;
+        let sprites = SpriteAtlas::load(&cc.egui_ctx);
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
         let mut event_log = EventLog::default();
         event_log.push(format!(
@@ -50,6 +55,7 @@ impl OrionApp {
         ));
         Ok(Self {
             engine,
+            sprites,
             camera: StarmapCamera::default(),
             selected_system,
             selected_fleet: None,
@@ -290,6 +296,7 @@ impl eframe::App for OrionApp {
                 panel_cmd = draw_system_panel(
                     ui,
                     &self.engine,
+                    &self.sprites,
                     self.selected_system,
                     &mut self.selected_fleet,
                 );
@@ -310,6 +317,7 @@ impl eframe::App for OrionApp {
                 map_cmd = draw_starmap(
                     ui,
                     &self.engine,
+                    &self.sprites,
                     &mut self.camera,
                     &mut self.selected_system,
                     &mut self.selected_fleet,
@@ -328,6 +336,7 @@ impl eframe::App for OrionApp {
         let design_cmd = draw_ship_designer_window(
             ctx,
             &self.engine,
+            &self.sprites,
             &mut self.ship_designer,
             &mut self.show_ship_designer,
         );
@@ -348,7 +357,7 @@ impl eframe::App for OrionApp {
 
         draw_combat_report_modal(ctx, &self.engine, &mut self.active_combat_report);
 
-        if let Some(event_cmd) = draw_event_modal(ctx, &self.engine) {
+        if let Some(event_cmd) = draw_event_modal(ctx, &self.engine, &self.sprites) {
             self.execute_command(event_cmd);
         }
 

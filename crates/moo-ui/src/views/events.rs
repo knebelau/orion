@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 
-use egui::{Align2, Color32, RichText, ScrollArea};
+use egui::{Align2, Color32, RichText, ScrollArea, Vec2};
 use moo_core::{CombatOutcome, GameCommand, GameEngine, GameEvent};
+
+use crate::sprites::SpriteAtlas;
 
 const MAX_LOG_ENTRIES: usize = 40;
 
@@ -160,7 +162,11 @@ impl EventLog {
 
 /// Zeichnet das Popup-Modal für das erste offene Event (Pflicht-Events zuerst).
 /// Enthält keine Spiellogik – sendet bei Klick `GameCommand::ResolveEvent`.
-pub fn draw_event_modal(ctx: &egui::Context, engine: &GameEngine) -> Option<GameCommand> {
+pub fn draw_event_modal(
+    ctx: &egui::Context,
+    engine: &GameEngine,
+    sprites: &SpriteAtlas,
+) -> Option<GameCommand> {
     let active = engine
         .state()
         .pending_events
@@ -178,6 +184,13 @@ pub fn draw_event_modal(ctx: &egui::Context, engine: &GameEngine) -> Option<Game
         .resizable(false)
         .default_width(460.0)
         .show(ctx, |ui| {
+            if let Some(tex) = sprites.event(&active.event_id) {
+                ui.vertical_centered(|ui| {
+                    ui.add(egui::Image::new((tex.id(), Vec2::new(192.0, 128.0))));
+                });
+                ui.add_space(6.0);
+            }
+
             ui.horizontal(|ui| {
                 if active.mandatory {
                     ui.colored_label(
