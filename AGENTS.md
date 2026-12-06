@@ -32,3 +32,13 @@ Melde eine Aufgabe erst als erledigt, wenn ALLE folgenden Befehle ohne Fehler du
 2. `cargo check --target wasm32-unknown-unknown`
 3. `cargo clippy --workspace --all-targets -- -D warnings`
 
+## 6. Festgenagelte Crate-Versionen (nicht ungefragt upgraden)
+Nutze die im Workspace bewährten Versionen aus `Cargo.toml`:
+- `eframe = "0.31"` (`default-features = false`, Features: `["default_fonts", "glow", "x11", "wayland"]` – `x11`/`wayland` für Linux-CI)
+- `egui = "0.31"`
+- `rand = "0.8"` (`default-features = false`, Features: `["std", "std_rng"]`)
+- `serde = "1"` (Features: `["derive"]`)
+- `thiserror = "2"`
+- `wasm-bindgen = "0.2"`, `wasm-bindgen-futures = "0.4"`, `web-sys = "0.3"` (nur in `moo-ui` unter `wasm32`)
+- `getrandom = "0.2"` (Feature: `["js"]`, nur in `moo-ui` unter `wasm32`)
+

@@ -23,7 +23,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M2: Deterministischer Galaxie-Generator & Interaktive Sternenkarte
+## [x] M2: Deterministischer Galaxie-Generator & Interaktive Sternenkarte
+**Status:** Erledigt
 **Ziel:** Generierbare, erkundbare 2D-Sternenkarte im Browser.
 
 - **Core (`moo-core`):**
