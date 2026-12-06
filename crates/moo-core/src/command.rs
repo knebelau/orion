@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    colony::{ColonyId, EmpireId},
+    colony::{ColonyId, EmpireId, EndlessProject},
     combat::{CombatOutcome, CombatReportId},
     config::GameConfig,
     data::{BuildingId, HullId, TechId, WeaponId},
@@ -43,6 +43,22 @@ pub enum GameCommand {
     CancelBuildItem {
         colony_id: ColonyId,
         queue_index: usize,
+    },
+    /// Schließt das vorderste Bauprojekt einer Kolonie sofort gegen Credits ab (Buyout).
+    BuyoutBuildItem { colony_id: ColonyId },
+    /// Reiht eine Frachter-Flottille (+5 Frachter) in die Bauqueue ein.
+    QueueFreighter { colony_id: ColonyId },
+    /// Setzt ein Endlos-Bauprojekt (Housing / Trade Goods) an die Spitze der Bauqueue.
+    QueueEndlessProject {
+        colony_id: ColonyId,
+        project: EndlessProject,
+    },
+    /// Ändert den globalen Steuersatz des Spieler-Imperiums (0–50 %).
+    SetTaxRate { rate: u8 },
+    /// Transferiert 1 Kolonisten über das Frachter-Netzwerk zwischen zwei eigenen Kolonien.
+    TransferColonist {
+        from_colony: ColonyId,
+        to_colony: ColonyId,
     },
     /// Speichert ein validiertes Schiffsdesign im Imperium.
     SaveShipDesign {
@@ -117,6 +133,24 @@ pub enum GameEvent {
     ShipBuildCancelled {
         colony_id: ColonyId,
         design_id: ShipDesignId,
+    },
+    /// Ein Frachter- oder Endlos-Bauauftrag wurde abgebrochen.
+    OtherBuildCancelled { colony_id: ColonyId },
+    /// Ein Bauauftrag wurde per Credits-Buyout sofort abgeschlossen.
+    BuildItemBoughtOut { colony_id: ColonyId, cost: i32 },
+    /// Neue Frachter wurden fertiggestellt und dem Frachter-Pool hinzugefügt.
+    FreightersBuilt { colony_id: ColonyId, count: u32 },
+    /// Ein Endlos-Bauprojekt (Housing / Trade Goods) wurde aktiviert.
+    EndlessProjectQueued {
+        colony_id: ColonyId,
+        project: EndlessProject,
+    },
+    /// Der globale Steuersatz wurde aktualisiert.
+    TaxRateUpdated { rate: u8 },
+    /// Ein Kolonist wurde per Frachter zu einer anderen Kolonie transferiert.
+    ColonistTransferred {
+        from_colony: ColonyId,
+        to_colony: ColonyId,
     },
     /// Ein neues Schiff wurde fertiggestellt und im Orbit stationiert.
     ShipBuilt {

@@ -1,7 +1,7 @@
 use egui::{Color32, ProgressBar, RichText, Vec2};
 use moo_core::{
-    Biome, BuildTarget, BuildingDef, Colony, ColonyId, FleetId, FleetStatus, GameCommand,
-    GameEngine, SystemId, GROWTH_THRESHOLD,
+    Biome, BuildTarget, BuildingDef, Colony, ColonyId, EndlessProject, FleetId, FleetStatus,
+    GameCommand, GameEngine, SystemId, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
 };
 
 use super::starmap::star_color;
@@ -486,11 +486,25 @@ fn draw_build_queue_section(
                     ),
                     None => continue,
                 },
+                BuildTarget::Freighter => (
+                    i18n.t("planet_screen.freighter_build").to_string(),
+                    FREIGHTER_BUILD_COST,
+                ),
+                BuildTarget::Endless(EndlessProject::Housing) => {
+                    (i18n.t("planet_screen.endless.housing").to_string(), 0)
+                }
+                BuildTarget::Endless(EndlessProject::TradeGoods) => {
+                    (i18n.t("planet_screen.endless.trade_goods").to_string(), 0)
+                }
             };
             let remaining = (cost - item.progress).max(0);
-            let turns_text = match engine.estimated_turns_to_build(colony.id, remaining) {
-                Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
-                None => "∞".to_string(),
+            let turns_text = if cost == 0 {
+                "∞".to_string()
+            } else {
+                match engine.estimated_turns_to_build(colony.id, remaining) {
+                    Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
+                    None => "∞".to_string(),
+                }
             };
 
             ui.horizontal(|ui| {

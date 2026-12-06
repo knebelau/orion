@@ -1,6 +1,7 @@
 use egui::{Color32, RichText};
 use moo_core::{
     ColonyId, CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId,
+    MAX_TAX_RATE,
 };
 
 use crate::{
@@ -238,10 +239,12 @@ impl eframe::App for OrionApp {
 
         let mut open_new_game_setup = false;
         let mut end_turn_clicked = false;
+        let mut new_tax_rate: Option<u8> = None;
         let mut new_language: Option<Language> = None;
 
         let turn = self.engine.state().turn;
         let credits = self.engine.state().empire.credits;
+        let tax_rate = self.engine.state().empire.tax_rate;
         let research = &self.engine.state().empire.research;
         let income = self.engine.empire_income();
         let active_tech_label = research
@@ -317,6 +320,29 @@ impl eframe::App for OrionApp {
                     {
                         self.show_tech_window = !self.show_tech_window;
                     }
+
+                    ui.separator();
+                    ui.label(self.i18n.tf("app.tax", &[("rate", &tax_rate.to_string())]));
+                    if ui
+                        .add_enabled(tax_rate >= 10, egui::Button::new("−").small())
+                        .clicked()
+                    {
+                        new_tax_rate = Some(tax_rate.saturating_sub(10));
+                    }
+                    if ui
+                        .add_enabled(tax_rate + 10 <= MAX_TAX_RATE, egui::Button::new("+").small())
+                        .clicked()
+                    {
+                        new_tax_rate = Some((tax_rate + 10).min(MAX_TAX_RATE));
+                    }
+                    ui.separator();
+                    ui.label(self.i18n.tf(
+                        "app.freighters",
+                        &[
+                            ("used", &income.freighters_used.to_string()),
+                            ("total", &income.freighters_total.to_string()),
+                        ],
+                    ));
 
                     ui.separator();
                     if ui
@@ -449,6 +475,9 @@ impl eframe::App for OrionApp {
             save_language_to_browser_storage(lang);
         }
 
+        if let Some(rate) = new_tax_rate {
+            self.execute_command(GameCommand::SetTaxRate { rate });
+        }
         if end_turn_clicked {
             self.execute_command(GameCommand::EndTurn);
         }

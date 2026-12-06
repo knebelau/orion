@@ -295,12 +295,27 @@ impl EventLog {
                         ("research", format!("{research_delta:+}")),
                     ],
                 }),
+                GameEvent::BuildItemBoughtOut { cost, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.bought_out",
+                    args: vec![("turn", turn.to_string()), ("cost", cost.to_string())],
+                }),
+                GameEvent::FreightersBuilt { count, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.freighters_built",
+                    args: vec![("turn", turn.to_string()), ("count", count.to_string())],
+                }),
+                GameEvent::ColonistTransferred { .. } => Some(LogEntry::Keyed {
+                    key: "events.log.colonist_transferred",
+                    args: vec![("turn", turn.to_string())],
+                }),
                 GameEvent::NoOpExecuted
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
                 | GameEvent::BuildItemCancelled { .. }
                 | GameEvent::ShipQueued { .. }
                 | GameEvent::ShipBuildCancelled { .. }
+                | GameEvent::OtherBuildCancelled { .. }
+                | GameEvent::EndlessProjectQueued { .. }
+                | GameEvent::TaxRateUpdated { .. }
                 | GameEvent::FleetDeparted { .. }
                 | GameEvent::ResearchSelected { .. } => None,
             };

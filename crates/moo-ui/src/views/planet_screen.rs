@@ -1,6 +1,7 @@
 use egui::{Align2, Color32, ProgressBar, RichText, ScrollArea, Vec2};
 use moo_core::{
-    BuildTarget, BuildingDef, Colony, ColonyId, GameCommand, GameEngine, GROWTH_THRESHOLD,
+    BuildTarget, BuildingDef, Colony, ColonyId, EndlessProject, GameCommand, GameEngine,
+    FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
@@ -124,6 +125,31 @@ pub fn draw_planet_screen(
                             &[("val", &yields.maintenance.to_string())],
                         ));
                     }
+                    ui.separator();
+                    let morale_color = if yields.morale_pct >= 90 {
+                        Color32::from_rgb(120, 230, 145)
+                    } else if yields.morale_pct >= 70 {
+                        Color32::from_rgb(245, 210, 100)
+                    } else {
+                        Color32::from_rgb(255, 115, 115)
+                    };
+                    ui.colored_label(
+                        morale_color,
+                        i18n.tf(
+                            "planet_screen.morale",
+                            &[("val", &yields.morale_pct.to_string())],
+                        ),
+                    );
+                    if yields.pollution > 0 {
+                        ui.separator();
+                        ui.colored_label(
+                            Color32::from_rgb(235, 140, 85),
+                            i18n.tf(
+                                "planet_screen.pollution",
+                                &[("val", &yields.pollution.to_string())],
+                            ),
+                        );
+                    }
                 });
             });
 
@@ -159,7 +185,7 @@ pub fn draw_planet_screen(
             ScrollArea::vertical()
                 .id_salt("planet_screen_mobile_scroll")
                 .show(ui, |ui| {
-                    if let Some(cmd) = draw_population_and_focus_card(ui, i18n, colony) {
+                    if let Some(cmd) = draw_population_and_focus_card(ui, engine, i18n, colony) {
                         command = Some(cmd);
                     }
                     ui.add_space(10.0);
@@ -184,7 +210,7 @@ pub fn draw_planet_screen(
                 ScrollArea::vertical()
                     .id_salt("planet_screen_left")
                     .show(&mut columns[0], |ui| {
-                        if let Some(cmd) = draw_population_and_focus_card(ui, i18n, colony) {
+                        if let Some(cmd) = draw_population_and_focus_card(ui, engine, i18n, colony) {
                             command = Some(cmd);
                         }
                         ui.add_space(10.0);
@@ -224,6 +250,7 @@ pub fn draw_planet_screen(
 
 fn draw_population_and_focus_card(
     ui: &mut egui::Ui,
+    engine: &GameEngine,
     i18n: &I18n,
     colony: &Colony,
 ) -> Option<GameCommand> {
@@ -368,6 +395,38 @@ fn draw_population_and_focus_card(
                 scientists: s,
             });
         }
+
+        // Kolonisten-Transfer per Frachter zu anderen eigenen Kolonien mit freiem Platz
+        if colony.population > 1 && engine.state().empire.freighters > 0 {
+            let targets: Vec<_> = engine
+                .state()
+                .colonies
+                .iter()
+                .filter(|c| {
+                    c.owner == colony.owner && c.id != colony.id && c.population < c.max_population
+                })
+                .collect();
+            if !targets.is_empty() {
+                ui.add_space(8.0);
+                ui.separator();
+                ui.label(RichText::new(i18n.t("planet_screen.transfer_colonist")).small().strong());
+                ui.horizontal_wrapped(|ui| {
+                    for dst in targets {
+                        let name = engine
+                            .state()
+                            .galaxy
+                            .planet(dst.planet_id)
+                            .map_or_else(|| format!("#{}", dst.id.0), |p| p.name.clone());
+                        if ui.small_button(format!("→ {name}")).clicked() {
+                            cmd = Some(GameCommand::TransferColonist {
+                                from_colony: colony.id,
+                                to_colony: dst.id,
+                            });
+                        }
+                    }
+                });
+            }
+        }
     });
 
     cmd
@@ -439,11 +498,25 @@ fn draw_queue_card(
                         ),
                         None => continue,
                     },
+                    BuildTarget::Freighter => (
+                        i18n.t("planet_screen.freighter_build").to_string(),
+                        FREIGHTER_BUILD_COST,
+                    ),
+                    BuildTarget::Endless(EndlessProject::Housing) => {
+                        (i18n.t("planet_screen.endless.housing").to_string(), 0)
+                    }
+                    BuildTarget::Endless(EndlessProject::TradeGoods) => {
+                        (i18n.t("planet_screen.endless.trade_goods").to_string(), 0)
+                    }
                 };
                 let remaining = (cost - item.progress).max(0);
-                let turns_text = match engine.estimated_turns_to_build(colony.id, remaining) {
-                    Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
-                    None => "∞".to_string(),
+                let turns_text = if cost == 0 {
+                    "∞".to_string()
+                } else {
+                    match engine.estimated_turns_to_build(colony.id, remaining) {
+                        Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
+                        None => "∞".to_string(),
+                    }
                 };
 
                 ui.horizontal(|ui| {
@@ -463,17 +536,68 @@ fn draw_queue_card(
                     });
                 });
 
-                if idx == 0 {
+                if idx == 0 && cost > 0 {
                     let ratio = (item.progress as f32 / cost.max(1) as f32).clamp(0.0, 1.0);
                     ui.add(
                         ProgressBar::new(ratio)
                             .desired_height(14.0)
                             .text(format!("{}/{}", item.progress, cost)),
                     );
+                    if let Some(buyout_cost) = engine.buyout_cost_for_colony(colony.id) {
+                        let can_afford = engine.state().empire.credits >= buyout_cost;
+                        if ui
+                            .add_enabled(
+                                can_afford,
+                                egui::Button::new(i18n.tf(
+                                    "planet_screen.buyout",
+                                    &[("cost", &buyout_cost.to_string())],
+                                )),
+                            )
+                            .clicked()
+                        {
+                            cmd = Some(GameCommand::BuyoutBuildItem {
+                                colony_id: colony.id,
+                            });
+                        }
+                    }
                 }
                 ui.add_space(3.0);
             }
         }
+
+        ui.add_space(6.0);
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button(i18n.t("planet_screen.endless.housing"))
+                .clicked()
+            {
+                cmd = Some(GameCommand::QueueEndlessProject {
+                    colony_id: colony.id,
+                    project: EndlessProject::Housing,
+                });
+            }
+            if ui
+                .button(i18n.t("planet_screen.endless.trade_goods"))
+                .clicked()
+            {
+                cmd = Some(GameCommand::QueueEndlessProject {
+                    colony_id: colony.id,
+                    project: EndlessProject::TradeGoods,
+                });
+            }
+            if ui
+                .button(format!(
+                    "{} ({FREIGHTER_BUILD_COST} P)",
+                    i18n.t("planet_screen.freighter_build")
+                ))
+                .clicked()
+            {
+                cmd = Some(GameCommand::QueueFreighter {
+                    colony_id: colony.id,
+                });
+            }
+        });
     });
 
     cmd

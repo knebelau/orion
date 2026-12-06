@@ -16,6 +16,22 @@ pub const STARVATION_THRESHOLD: i32 = -20;
 pub const HOME_START_POPULATION: u32 = 6;
 /// Start-Credits eines Imperiums.
 pub const STARTING_CREDITS: i32 = 100;
+/// Maximaler globaler Steuersatz in Prozent.
+pub const MAX_TAX_RATE: u8 = 50;
+/// Produktions-Schwelle, ab der Umweltverschmutzung entsteht.
+pub const POLLUTION_TOLERANCE: i32 = 12;
+/// Credits-Kosten pro verbleibendem Produktionspunkt beim Sofortkauf (Buyout).
+pub const BUYOUT_COST_PER_PROD: i32 = 3;
+/// Produktionskosten für den Bau einer Frachter-Flottille (+5 Frachter).
+pub const FREIGHTER_BUILD_COST: i32 = 30;
+/// Anzahl der Frachter, die ein Frachter-Bauauftrag liefert.
+pub const FREIGHTERS_PER_BUILD: u32 = 5;
+/// Start-Frachter jedes Imperiums.
+pub const STARTING_FREIGHTERS: u32 = 5;
+
+const fn default_starting_freighters() -> u32 {
+    STARTING_FREIGHTERS
+}
 
 /// Eindeutige ID eines Imperiums.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -38,6 +54,10 @@ pub struct Empire {
     pub modifiers: RaceModifiers,
     pub credits: i32,
     pub research_points: i32,
+    #[serde(default)]
+    pub tax_rate: u8,
+    #[serde(default = "default_starting_freighters")]
+    pub freighters: u32,
     pub research: ResearchState,
 }
 
@@ -52,6 +72,8 @@ impl Empire {
             modifiers: RaceModifiers::default(),
             credits: STARTING_CREDITS,
             research_points: 0,
+            tax_rate: 0,
+            freighters: STARTING_FREIGHTERS,
             research: ResearchState::default(),
         }
     }
@@ -66,16 +88,29 @@ impl Empire {
             modifiers: RaceModifiers::default(),
             credits: STARTING_CREDITS,
             research_points: 0,
+            tax_rate: 0,
+            freighters: STARTING_FREIGHTERS,
             research: ResearchState::default(),
         }
     }
 }
 
-/// Ziel eines Eintrags in der Kolonie-Bauqueue (Gebäude oder Schiff).
+/// Endlos-Bauprojekt für Kolonien (MoO2: Housing / Trade Goods).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EndlessProject {
+    /// Wandelt Produktion in zusätzliches Bevölkerungswachstum um.
+    Housing,
+    /// Wandelt 100 % der Produktion in Credits um.
+    TradeGoods,
+}
+
+/// Ziel eines Eintrags in der Kolonie-Bauqueue (Gebäude, Schiff, Frachter oder Endlos-Projekt).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuildTarget {
     Building(BuildingId),
     Ship(ShipDesignId),
+    Freighter,
+    Endless(EndlessProject),
 }
 
 /// Ein laufender oder wartender Bauauftrag in einer Kolonie-Bauqueue.
@@ -92,9 +127,12 @@ pub struct ColonyYields {
     pub food_consumed: i32,
     pub food_net: i32,
     pub production: i32,
+    pub pollution: i32,
     pub research: i32,
     pub maintenance: i32,
     pub credits: i32,
+    pub morale_pct: i32,
+    pub housing_growth_bonus: i32,
 }
 
 /// Aggregierte Pro-Runde-Erträge eines gesamten Imperiums.
@@ -103,6 +141,8 @@ pub struct EmpireIncome {
     pub credits_per_turn: i32,
     pub research_per_turn: i32,
     pub total_population: u32,
+    pub freighters_total: u32,
+    pub freighters_used: u32,
 }
 
 /// Vollständige Lese-Ansicht einer Kolonie inkl. Planeten- und Systemdaten (für den Planeten-Screen).
@@ -220,6 +260,18 @@ impl Colony {
         db: &GameDatabase,
         modifiers: &RaceModifiers,
     ) -> ColonyYields {
+        self.yields_with_economy(planet, db, modifiers, 0)
+    }
+
+    /// Berechnet die Pro-Runde-Erträge inkl. Spezies-Modifikatoren, Steuersatz, Moral und Verschmutzung.
+    #[must_use]
+    pub fn yields_with_economy(
+        &self,
+        planet: &Planet,
+        db: &GameDatabase,
+        modifiers: &RaceModifiers,
+        tax_rate: u8,
+    ) -> ColonyYields {
         let food_per_farmer = food_per_farmer_for_biome(planet.biome);
         let prod_per_worker =
             (production_per_worker_for_minerals(planet.minerals) + modifiers.production_per_worker_bonus)
@@ -243,32 +295,62 @@ impl Colony {
             }
         }
 
+        let clamped_tax = i32::from(tax_rate.min(MAX_TAX_RATE));
+        let morale_pct = (100 - clamped_tax).clamp(50, 120);
+
         let food_produced = (self.farmers as i32) * food_per_farmer + food_bonus;
         let food_consumed = self.population as i32;
         let food_net = food_produced - food_consumed;
-        let production = (self.workers as i32) * prod_per_worker + production_bonus;
-        let mut research = (self.scientists as i32) * research_per_scientist + research_bonus;
+
+        let raw_production =
+            (((self.workers as i32) * prod_per_worker + production_bonus) * morale_pct) / 100;
+        let pollution = if raw_production > POLLUTION_TOLERANCE {
+            (raw_production - POLLUTION_TOLERANCE) / 2
+        } else {
+            0
+        };
+        let production = (raw_production - pollution).max(0);
+
+        let mut research =
+            (((self.scientists as i32) * research_per_scientist + research_bonus) * morale_pct) / 100;
         if modifiers.creative && research > 0 {
             research += (research * 15 + 99) / 100;
         }
 
-        // Ist die Bauqueue leer, fließt die Hälfte der Produktion als Handelsgüter in Credits.
-        let trade_goods = if self.build_queue.is_empty() {
-            production / 2
+        let front_endless = self.build_queue.first().and_then(|item| match item.target {
+            BuildTarget::Endless(project) => Some(project),
+            _ => None,
+        });
+
+        let trade_goods = match front_endless {
+            Some(EndlessProject::TradeGoods) => production,
+            Some(EndlessProject::Housing) => 0,
+            None if self.build_queue.is_empty() => production / 2,
+            None => 0,
+        };
+        let housing_growth_bonus = if front_endless == Some(EndlessProject::Housing) {
+            (production / 2).max(0)
         } else {
             0
         };
-        let credits =
-            (self.population as i32) * credits_per_pop + trade_goods + credits_bonus - maintenance;
+        let tax_credits = ((self.population as i32) * clamped_tax) / 10;
+        let credits = (self.population as i32) * credits_per_pop
+            + tax_credits
+            + trade_goods
+            + credits_bonus
+            - maintenance;
 
         ColonyYields {
             food_produced,
             food_consumed,
             food_net,
             production,
+            pollution,
             research,
             maintenance,
             credits,
+            morale_pct,
+            housing_growth_bonus,
         }
     }
 
@@ -293,6 +375,8 @@ impl Colony {
             let cost = match &front.target {
                 BuildTarget::Building(id) => db.building(id).map(|b| b.cost),
                 BuildTarget::Ship(id) => ship_designs.iter().find(|d| d.id == *id).map(|d| d.cost),
+                BuildTarget::Freighter => Some(FREIGHTER_BUILD_COST),
+                BuildTarget::Endless(_) => break,
             };
             let Some(item_cost) = cost else {
                 self.build_queue.remove(0);
@@ -458,5 +542,114 @@ mod tests {
             overview_after.yields.production >= overview_before.yields.production + 3,
             "Produktionsbonus der Fabrik muss in ColonyOverview enthalten sein"
         );
+    }
+
+    #[test]
+    fn tax_rate_increases_credits_and_lowers_morale() {
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let home_id = engine.player_colony_ids()[0];
+        let base_yields = engine.colony_yields(home_id).expect("Yields");
+        assert_eq!(base_yields.morale_pct, 100);
+
+        assert!(engine.execute(GameCommand::SetTaxRate { rate: 60 }).is_err());
+        engine
+            .execute(GameCommand::SetTaxRate { rate: 30 })
+            .expect("30% Steuer gültig");
+
+        let taxed_yields = engine.colony_yields(home_id).expect("Yields");
+        assert_eq!(taxed_yields.morale_pct, 70);
+        assert!(taxed_yields.credits > base_yields.credits);
+        assert!(taxed_yields.research < base_yields.research);
+    }
+
+    #[test]
+    fn high_industrial_output_creates_pollution_and_buyout_completes_building() {
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let home_id = engine.player_colony_ids()[0];
+
+        // Alle 6 Bürger auf Arbeiter -> hohe Rohproduktion -> Umweltverschmutzung.
+        engine
+            .execute(GameCommand::SetColonyFocus {
+                colony_id: home_id,
+                farmers: 0,
+                workers: 6,
+                scientists: 0,
+            })
+            .expect("Fokus");
+        let yields = engine.colony_yields(home_id).expect("Yields");
+        assert!(
+            yields.pollution > 0,
+            "Hohe Industrieproduktion muss Umweltverschmutzung erzeugen"
+        );
+
+        // Hydroponik-Farm (25 P -> 75 Cr Buyout) sofort kaufen (Start-Credits = 100).
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id: home_id,
+                building_id: BuildingId("hydroponic_farm".to_string()),
+            })
+            .expect("Queue");
+        let cost = engine
+            .buyout_cost_for_colony(home_id)
+            .expect("Buyout-Kosten");
+        assert_eq!(cost, 75);
+
+        engine
+            .execute(GameCommand::BuyoutBuildItem { colony_id: home_id })
+            .expect("Buyout erfolgreich");
+        assert_eq!(engine.state().empire.credits, 25);
+        let home = engine
+            .state()
+            .colonies
+            .iter()
+            .find(|c| c.id == home_id)
+            .expect("Heimatkolonie");
+        assert!(home
+            .buildings
+            .contains(&BuildingId("hydroponic_farm".to_string())));
+    }
+
+    #[test]
+    fn endless_projects_and_freighter_transfer_work() {
+        use crate::EndlessProject;
+
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let home_id = engine.player_colony_ids()[0];
+
+        let idle_yields = engine.colony_yields(home_id).expect("Idle");
+        engine
+            .execute(GameCommand::QueueEndlessProject {
+                colony_id: home_id,
+                project: EndlessProject::TradeGoods,
+            })
+            .expect("Trade Goods");
+        let trade_yields = engine.colony_yields(home_id).expect("Trade");
+        assert!(trade_yields.credits > idle_yields.credits);
+        assert!(engine.buyout_cost_for_colony(home_id).is_none());
+
+        engine
+            .execute(GameCommand::QueueEndlessProject {
+                colony_id: home_id,
+                project: EndlessProject::Housing,
+            })
+            .expect("Housing");
+        let housing_yields = engine.colony_yields(home_id).expect("Housing");
+        assert!(housing_yields.housing_growth_bonus > 0);
+
+        // Frachter-Bau + Buyout erhöht Frachter-Pool um +5.
+        engine
+            .execute(GameCommand::CancelBuildItem {
+                colony_id: home_id,
+                queue_index: 0,
+            })
+            .expect("Cancel Housing");
+        let before_freighters = engine.state().empire.freighters;
+        engine
+            .execute(GameCommand::QueueFreighter { colony_id: home_id })
+            .expect("Queue Freighter");
+        engine
+            .execute(GameCommand::BuyoutBuildItem { colony_id: home_id })
+            .expect("Buyout Freighter");
+        assert_eq!(engine.state().empire.freighters, before_freighters + 5);
     }
 }

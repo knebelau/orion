@@ -15,7 +15,9 @@ pub mod tech;
 pub use ai::generate_ai_commands;
 pub use colony::{
     BuildQueueItem, BuildTarget, Colony, ColonyId, ColonyOverview, ColonyYields, Empire, EmpireId,
-    EmpireIncome, GROWTH_THRESHOLD, HOME_START_POPULATION, STARVATION_THRESHOLD, STARTING_CREDITS,
+    EmpireIncome, EndlessProject, BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD, FREIGHTER_BUILD_COST,
+    GROWTH_THRESHOLD, HOME_START_POPULATION, MAX_TAX_RATE, POLLUTION_TOLERANCE,
+    STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
 };
 pub use combat::{
     CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, MAX_COMBAT_ROUNDS,
@@ -256,6 +258,22 @@ impl GameEngine {
         events::check_deterministic_conditions(&choice.conditions, &self.state, &active.context())
     }
 
+    /// Berechnet die Credits-Kosten für einen sofortigen Buyout des vordersten Bauauftrags.
+    /// Gibt `None` zurück, wenn die Bauqueue leer ist oder ein Endlos-Projekt aktiv ist.
+    #[must_use]
+    pub fn buyout_cost_for_colony(&self, colony_id: ColonyId) -> Option<i32> {
+        let colony = self.state.colonies.iter().find(|c| c.id == colony_id)?;
+        let front = colony.build_queue.first()?;
+        let total_cost = match &front.target {
+            BuildTarget::Building(id) => self.db.building(id)?.cost,
+            BuildTarget::Ship(id) => self.state.ship_design(*id)?.cost,
+            BuildTarget::Freighter => FREIGHTER_BUILD_COST,
+            BuildTarget::Endless(_) => return None,
+        };
+        let remaining = (total_cost - front.progress).max(1);
+        Some(remaining * BUYOUT_COST_PER_PROD)
+    }
+
     /// Schätzt die verbleibenden Runden für einen Bauauftrag auf einer Kolonie.
     /// Gibt `None` zurück, wenn die Kolonie aktuell keine Produktion erzeugt.
     #[must_use]
@@ -334,6 +352,16 @@ impl GameEngine {
                 colony_id,
                 queue_index,
             } => self.cancel_build_item(colony_id, queue_index),
+            GameCommand::BuyoutBuildItem { colony_id } => self.buyout_build_item(colony_id),
+            GameCommand::QueueFreighter { colony_id } => self.queue_freighter(colony_id),
+            GameCommand::QueueEndlessProject { colony_id, project } => {
+                self.queue_endless_project(colony_id, project)
+            }
+            GameCommand::SetTaxRate { rate } => self.set_tax_rate(rate),
+            GameCommand::TransferColonist {
+                from_colony,
+                to_colony,
+            } => self.transfer_colonist(from_colony, to_colony),
             GameCommand::SaveShipDesign {
                 name,
                 hull_id,
@@ -620,7 +648,220 @@ impl GameEngine {
                 colony_id,
                 design_id,
             }]),
+            BuildTarget::Freighter | BuildTarget::Endless(_) => {
+                Ok(vec![GameEvent::OtherBuildCancelled { colony_id }])
+            }
         }
+    }
+
+    fn set_tax_rate(&mut self, rate: u8) -> Result<Vec<GameEvent>, GameError> {
+        if rate > MAX_TAX_RATE {
+            return Err(GameError::InvalidCommand(format!(
+                "Steuersatz muss zwischen 0 und {MAX_TAX_RATE}% liegen (erhalten: {rate}%)."
+            )));
+        }
+        self.state.empire.tax_rate = rate;
+        Ok(vec![GameEvent::TaxRateUpdated { rate }])
+    }
+
+    fn queue_freighter(&mut self, colony_id: ColonyId) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(colony) = self
+            .state
+            .colonies
+            .iter_mut()
+            .find(|c| c.id == colony_id && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+        colony.build_queue.push(BuildQueueItem {
+            target: BuildTarget::Freighter,
+            progress: 0,
+        });
+        Ok(vec![GameEvent::NoOpExecuted])
+    }
+
+    fn queue_endless_project(
+        &mut self,
+        colony_id: ColonyId,
+        project: EndlessProject,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(colony) = self
+            .state
+            .colonies
+            .iter_mut()
+            .find(|c| c.id == colony_id && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+        // Bestehende Endlos-Projekte aus der Queue entfernen und neues Projekt an die Spitze setzen.
+        colony
+            .build_queue
+            .retain(|item| !matches!(item.target, BuildTarget::Endless(_)));
+        colony.build_queue.insert(
+            0,
+            BuildQueueItem {
+                target: BuildTarget::Endless(project),
+                progress: 0,
+            },
+        );
+        Ok(vec![GameEvent::EndlessProjectQueued { colony_id, project }])
+    }
+
+    fn buyout_build_item(&mut self, colony_id: ColonyId) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(cost) = self.buyout_cost_for_colony(colony_id) else {
+            return Err(GameError::InvalidCommand(
+                "Kein kaufbares Bauprojekt in der Bauqueue.".to_string(),
+            ));
+        };
+        if self.state.empire.credits < cost {
+            return Err(GameError::InvalidCommand(format!(
+                "Nicht genügend Credits für Buyout (benötigt: {cost} Cr)."
+            )));
+        }
+
+        let Some(colony_idx) = self
+            .state
+            .colonies
+            .iter()
+            .position(|c| c.id == colony_id && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+
+        self.state.empire.credits -= cost;
+        let system_id = self.state.colonies[colony_idx].system_id;
+        let done = self.state.colonies[colony_idx].build_queue.remove(0);
+
+        let mut events = vec![GameEvent::BuildItemBoughtOut { colony_id, cost }];
+        match done.target {
+            BuildTarget::Building(building_id) => {
+                self.state.colonies[colony_idx]
+                    .buildings
+                    .push(building_id.clone());
+                events.push(GameEvent::BuildingCompleted {
+                    colony_id,
+                    building_id,
+                });
+            }
+            BuildTarget::Ship(design_id) => {
+                if let Some(design) = self.state.ship_design(design_id).cloned() {
+                    let ship_id = ShipId(self.state.next_ship_id);
+                    self.state.next_ship_id += 1;
+                    let fleet_id = FleetId(self.state.next_fleet_id);
+                    self.state.next_fleet_id += 1;
+                    let ship = Ship::from_design(ship_id, &design);
+                    self.state.fleets.push(Fleet {
+                        id: fleet_id,
+                        owner: player_id,
+                        name: format!("{} {}", design.name, fleet_id.0),
+                        ships: vec![ship],
+                        status: FleetStatus::Orbiting(system_id),
+                    });
+                    events.push(GameEvent::ShipBuilt {
+                        colony_id,
+                        fleet_id,
+                        ship_id,
+                        design_id,
+                    });
+                }
+            }
+            BuildTarget::Freighter => {
+                self.state.empire.freighters += FREIGHTERS_PER_BUILD;
+                events.push(GameEvent::FreightersBuilt {
+                    colony_id,
+                    count: FREIGHTERS_PER_BUILD,
+                });
+            }
+            BuildTarget::Endless(_) => {}
+        }
+
+        Ok(events)
+    }
+
+    fn transfer_colonist(
+        &mut self,
+        from_colony: ColonyId,
+        to_colony: ColonyId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        if from_colony == to_colony {
+            return Err(GameError::InvalidCommand(
+                "Quell- und Zielkolonie müssen unterschiedlich sein.".to_string(),
+            ));
+        }
+        if self.state.empire.freighters == 0 {
+            return Err(GameError::InvalidCommand(
+                "Mindestens 1 Frachter für Kolonisten-Transfer benötigt.".to_string(),
+            ));
+        }
+
+        let Some(from_idx) = self
+            .state
+            .colonies
+            .iter()
+            .position(|c| c.id == from_colony && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Quellkolonie {:?} nicht gefunden.",
+                from_colony
+            )));
+        };
+        let Some(to_idx) = self
+            .state
+            .colonies
+            .iter()
+            .position(|c| c.id == to_colony && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Zielkolonie {:?} nicht gefunden.",
+                to_colony
+            )));
+        };
+
+        if self.state.colonies[from_idx].population <= 1 {
+            return Err(GameError::InvalidCommand(
+                "Quellkolonie benötigt mindestens 2 Bevölkerungseinheiten für Transfer.".to_string(),
+            ));
+        }
+        if self.state.colonies[to_idx].population >= self.state.colonies[to_idx].max_population {
+            return Err(GameError::InvalidCommand(
+                "Zielkolonie hat bereits die maximale Bevölkerung erreicht.".to_string(),
+            ));
+        }
+
+        {
+            let src = &mut self.state.colonies[from_idx];
+            src.population -= 1;
+            if src.workers > 0 {
+                src.workers -= 1;
+            } else if src.scientists > 0 {
+                src.scientists -= 1;
+            } else if src.farmers > 0 {
+                src.farmers -= 1;
+            }
+        }
+        {
+            let dst = &mut self.state.colonies[to_idx];
+            dst.population += 1;
+            dst.workers += 1;
+        }
+
+        Ok(vec![GameEvent::ColonistTransferred {
+            from_colony,
+            to_colony,
+        }])
     }
 
     fn move_fleet_for(
@@ -835,23 +1076,66 @@ impl GameEngine {
         let mut ai_deltas: Vec<(EmpireId, i32, i32)> = Vec::new();
         let mut newly_explored_systems = Vec::new();
         let mut built_ships: Vec<(ColonyId, SystemId, EmpireId, ShipDesignId)> = Vec::new();
+        let mut built_freighters: Vec<(ColonyId, EmpireId)> = Vec::new();
 
-        // 1. Kolonien verarbeiten (Erträge, Bauqueue, Wachstum).
-        for colony in &mut self.state.colonies {
+        // 1a. Kolonie-Erträge vorab berechnen & Frachter-Nahrungsausgleich pro Imperium durchführen.
+        let colony_count = self.state.colonies.len();
+        let mut computed_yields: Vec<Option<(ColonyYields, RaceModifiers)>> =
+            vec![None; colony_count];
+        for (idx, colony) in self.state.colonies.iter().enumerate() {
             let Some(planet) = self.state.galaxy.planet(colony.planet_id) else {
                 continue;
             };
-            let owner_modifiers = if colony.owner == self.state.empire.id {
-                self.state.empire.modifiers
-            } else {
-                self.state
-                    .ai_empires
-                    .iter()
-                    .find(|e| e.id == colony.owner)
-                    .map(|e| e.modifiers)
-                    .unwrap_or_default()
+            let (owner_modifiers, owner_tax) = self
+                .state
+                .empire_by_id(colony.owner)
+                .map(|e| (e.modifiers, e.tax_rate))
+                .unwrap_or_default();
+            let yields =
+                colony.yields_with_economy(planet, &self.db, &owner_modifiers, owner_tax);
+            computed_yields[idx] = Some((yields, owner_modifiers));
+        }
+
+        // Frachter-Nahrungsausgleich: Überschuss-Kolonien speisen Mangel-Kolonien desselben Imperiums.
+        let mut adjusted_food_net: Vec<i32> = computed_yields
+            .iter()
+            .map(|opt| opt.map_or(0, |(y, _)| y.food_net))
+            .collect();
+        let mut empire_ids: Vec<EmpireId> = vec![self.state.empire.id];
+        empire_ids.extend(self.state.ai_empires.iter().map(|e| e.id));
+        for eid in empire_ids {
+            let freighter_capacity = self
+                .state
+                .empire_by_id(eid)
+                .map_or(0, |e| (e.freighters * 2) as i32);
+            if freighter_capacity <= 0 {
+                continue;
+            }
+            let mut surplus_pool = 0_i32;
+            for (idx, colony) in self.state.colonies.iter().enumerate() {
+                if colony.owner == eid && adjusted_food_net[idx] > 0 {
+                    surplus_pool += adjusted_food_net[idx];
+                }
+            }
+            let mut remaining_ship = surplus_pool.min(freighter_capacity);
+            if remaining_ship <= 0 {
+                continue;
+            }
+            for (idx, colony) in self.state.colonies.iter().enumerate() {
+                if colony.owner == eid && adjusted_food_net[idx] < 0 && remaining_ship > 0 {
+                    let needed = -adjusted_food_net[idx];
+                    let delivered = needed.min(remaining_ship);
+                    adjusted_food_net[idx] += delivered;
+                    remaining_ship -= delivered;
+                }
+            }
+        }
+
+        // 1b. Kolonien verarbeiten (Erträge, Bauqueue, Housing & Wachstum).
+        for (idx, colony) in self.state.colonies.iter_mut().enumerate() {
+            let Some((yields, owner_modifiers)) = computed_yields[idx] else {
+                continue;
             };
-            let yields = colony.yields_with_modifiers(planet, &self.db, &owner_modifiers);
 
             if colony.owner == self.state.empire.id {
                 credits_delta += yields.credits;
@@ -877,17 +1161,35 @@ impl GameEngine {
                     BuildTarget::Ship(design_id) => {
                         built_ships.push((colony.id, colony.system_id, colony.owner, design_id));
                     }
+                    BuildTarget::Freighter => {
+                        built_freighters.push((colony.id, colony.owner));
+                    }
+                    BuildTarget::Endless(_) => {}
                 }
             }
 
-            if let Some(new_population) =
-                colony.advance_population_with_modifiers(yields.food_net, &owner_modifiers)
+            if yields.housing_growth_bonus > 0 && colony.population < colony.max_population {
+                colony.growth_progress += yields.housing_growth_bonus;
+            }
+
+            if let Some(new_population) = colony
+                .advance_population_with_modifiers(adjusted_food_net[idx], &owner_modifiers)
             {
                 events.push(GameEvent::ColonyPopulationChanged {
                     colony_id: colony.id,
                     new_population,
                 });
             }
+        }
+
+        for (colony_id, owner) in built_freighters {
+            if let Some(emp) = self.state.empire_by_id_mut(owner) {
+                emp.freighters += FREIGHTERS_PER_BUILD;
+            }
+            events.push(GameEvent::FreightersBuilt {
+                colony_id,
+                count: FREIGHTERS_PER_BUILD,
+            });
         }
 
         // Fertiggestellte Schiffe als neue Flotten im Orbit der jeweiligen Kolonie spawnen.

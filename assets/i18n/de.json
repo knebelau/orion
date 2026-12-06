@@ -2,6 +2,8 @@
   "app.title": "Orion 4X",
   "app.turn": "Runde: {turn}",
   "app.credits": "Credits: {credits} ({delta})",
+  "app.tax": "Steuer: {rate}%",
+  "app.freighters": "Frachter: {used}/{total}",
   "app.research_active": "Forschung: {active} ({delta})",
   "app.research_none": "Forschung: Keine ({delta})",
   "app.end_turn": "Runde beenden",
@@ -208,6 +210,13 @@
   "planet_screen.close": "Zurück zur Galaxie",
   "planet_screen.orbit_badge": "Orbit {index}",
   "planet_screen.maintenance_total": "Unterhalt: -{val} Cr",
+  "planet_screen.morale": "Moral: {val}%",
+  "planet_screen.pollution": "Verschmutzung: -{val} P",
+  "planet_screen.buyout": "Sofortkauf ({cost} Cr)",
+  "planet_screen.endless.housing": "Wohnungsbau (Endlos)",
+  "planet_screen.endless.trade_goods": "Handelsgüter (Endlos)",
+  "planet_screen.freighter_build": "Frachter-Flottille (+5)",
+  "planet_screen.transfer_colonist": "Kolonist per Frachter senden:",
   "planet_screen.section.population": "Bevölkerung & Wachstum",
   "planet_screen.no_buildings": "Noch keine Gebäude errichtet.",
 
@@ -361,5 +370,8 @@
   "events.log.tech_traded": "[R{turn}] Tech-Tausch mit {faction}: {offered} ↔ {received}.",
   "events.log.game_loaded": "[R{turn}] Spielstand geladen (Seed {seed}).",
   "events.log.game_ended": "[R{turn}] Spiel beendet – Gewinner: {winner} ({kind})!",
-  "events.log.turn_ended": "[R{turn}] Runde gestartet (Credits {credits}, FP {research})."
+  "events.log.turn_ended": "[R{turn}] Runde gestartet (Credits {credits}, FP {research}).",
+  "events.log.bought_out": "[R{turn}] Bauprojekt sofort gekauft (-{cost} Cr).",
+  "events.log.freighters_built": "[R{turn}] +{count} neue Frachter fertiggestellt.",
+  "events.log.colonist_transferred": "[R{turn}] Kolonist per Frachter zu anderer Kolonie transferiert."
 }

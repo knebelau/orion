@@ -443,16 +443,16 @@ impl GameState {
             .any(|c| c.system_id == system_id && c.owner == self.empire.id)
     }
 
-    /// Berechnet die aktuellen Pro-Runde-Erträge einer Kolonie inkl. Spezies-Modifikatoren.
+    /// Berechnet die aktuellen Pro-Runde-Erträge einer Kolonie inkl. Spezies-Modifikatoren & Steuersatz.
     #[must_use]
     pub fn colony_yields(&self, colony_id: ColonyId, db: &GameDatabase) -> Option<ColonyYields> {
         let colony = self.colonies.iter().find(|c| c.id == colony_id)?;
         let planet = self.galaxy.planet(colony.planet_id)?;
-        let modifiers = self
+        let (modifiers, tax_rate) = self
             .empire_by_id(colony.owner)
-            .map(|e| e.modifiers)
+            .map(|e| (e.modifiers, e.tax_rate))
             .unwrap_or_default();
-        Some(colony.yields_with_modifiers(planet, db, &modifiers))
+        Some(colony.yields_with_economy(planet, db, &modifiers, tax_rate))
     }
 
     /// Liefert die diplomatische Beziehung zu einer KI-Fraktion.
@@ -473,21 +473,42 @@ impl GameState {
             .is_some_and(|r| r.stance.prevents_combat())
     }
 
-    /// Berechnet das gesamte Pro-Runde-Einkommen des Spieler-Imperiums.
+    /// Berechnet das gesamte Pro-Runde-Einkommen und den Frachter-Bedarf des Spieler-Imperiums.
     #[must_use]
     pub fn empire_income(&self, db: &GameDatabase) -> EmpireIncome {
-        let mut income = EmpireIncome::default();
+        let mut income = EmpireIncome {
+            freighters_total: self.empire.freighters,
+            ..EmpireIncome::default()
+        };
+        let mut food_surplus = 0_i32;
+        let mut food_deficit = 0_i32;
+
         for colony in &self.colonies {
             if colony.owner != self.empire.id {
                 continue;
             }
             income.total_population += colony.population;
             if let Some(planet) = self.galaxy.planet(colony.planet_id) {
-                let y = colony.yields(planet, db);
+                let y = colony.yields_with_economy(
+                    planet,
+                    db,
+                    &self.empire.modifiers,
+                    self.empire.tax_rate,
+                );
                 income.credits_per_turn += y.credits;
                 income.research_per_turn += y.research;
+                if y.food_net > 0 {
+                    food_surplus += y.food_net;
+                } else if y.food_net < 0 {
+                    food_deficit += -y.food_net;
+                }
             }
         }
+
+        let shipped_food = food_surplus.min(food_deficit).max(0) as u32;
+        let needed_freighters = shipped_food.div_ceil(2);
+        income.freighters_used = needed_freighters.min(self.empire.freighters);
+
         for rel in &self.relations {
             if rel.stance == DiplomaticStance::TradeAgreement {
                 income.credits_per_turn += TRADE_AGREEMENT_CREDITS_BONUS;

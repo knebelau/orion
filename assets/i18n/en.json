@@ -2,6 +2,8 @@
   "app.title": "Orion 4X",
   "app.turn": "Turn: {turn}",
   "app.credits": "Credits: {credits} ({delta})",
+  "app.tax": "Tax: {rate}%",
+  "app.freighters": "Freighters: {used}/{total}",
   "app.research_active": "Research: {active} ({delta})",
   "app.research_none": "Research: None ({delta})",
   "app.end_turn": "End Turn",
@@ -208,6 +210,13 @@
   "planet_screen.close": "Back to Galaxy",
   "planet_screen.orbit_badge": "Orbit {index}",
   "planet_screen.maintenance_total": "Upkeep: -{val} Cr",
+  "planet_screen.morale": "Morale: {val}%",
+  "planet_screen.pollution": "Pollution: -{val} P",
+  "planet_screen.buyout": "Buyout ({cost} Cr)",
+  "planet_screen.endless.housing": "Housing (Endless)",
+  "planet_screen.endless.trade_goods": "Trade Goods (Endless)",
+  "planet_screen.freighter_build": "Freighter Fleet (+5)",
+  "planet_screen.transfer_colonist": "Send colonist via freighter:",
   "planet_screen.section.population": "Population & Growth",
   "planet_screen.no_buildings": "No buildings constructed yet.",
 
@@ -361,5 +370,8 @@
   "events.log.tech_traded": "[T{turn}] Tech trade with {faction}: {offered} ↔ {received}.",
   "events.log.game_loaded": "[T{turn}] Savegame loaded (Seed {seed}).",
   "events.log.game_ended": "[T{turn}] Game ended – Winner: {winner} ({kind})!",
-  "events.log.turn_ended": "[T{turn}] Turn started (Credits {credits}, RP {research})."
+  "events.log.turn_ended": "[T{turn}] Turn started (Credits {credits}, RP {research}).",
+  "events.log.bought_out": "[T{turn}] Build project bought out (-{cost} Cr).",
+  "events.log.freighters_built": "[T{turn}] +{count} new freighters completed.",
+  "events.log.colonist_transferred": "[T{turn}] Colonist transferred to another colony via freighter."
 }

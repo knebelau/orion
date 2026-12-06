@@ -235,8 +235,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M16: Tiefe Kolonie-Ökonomie (Steuern, Moral, Verschmutzung, Frachter & Buyout)
-**Status:** Offen
+## [x] M16: Tiefe Kolonie-Ökonomie (Steuern, Moral, Verschmutzung, Frachter & Buyout)
+**Status:** Erledigt
 **Ziel:** Strategische Wirtschaftssteuerung im Stil von MoO2 über einzelne Kolonien hinaus.
 
 - **Core (`moo-core`):**
