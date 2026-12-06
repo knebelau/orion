@@ -1,6 +1,7 @@
 use egui::{Color32, ProgressBar, RichText, Vec2};
 use moo_core::{
-    Biome, BuildingDef, Colony, GameCommand, GameEngine, SystemId, GROWTH_THRESHOLD,
+    Biome, BuildingDef, Colony, FleetId, FleetStatus, GameCommand, GameEngine, SystemId,
+    GROWTH_THRESHOLD,
 };
 
 use super::starmap::star_color;
@@ -11,6 +12,7 @@ pub fn draw_system_panel(
     ui: &mut egui::Ui,
     engine: &GameEngine,
     selected: Option<SystemId>,
+    selected_fleet: &mut Option<FleetId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
@@ -19,7 +21,7 @@ pub fn draw_system_panel(
     ui.separator();
 
     let Some(system_id) = selected else {
-        ui.label("Klicke ein Sternensystem auf der Karte an, um Planeten und Details zu sehen.");
+        ui.label("Klicke ein Sternensystem auf der Karte an, um Planeten und Flotten zu sehen.");
         return None;
     };
 
@@ -28,27 +30,52 @@ pub fn draw_system_panel(
         return None;
     };
 
+    let explored = state.is_explored(system_id);
+
     ui.horizontal(|ui| {
-        let color = star_color(system.star_type);
+        let color = if explored {
+            star_color(system.star_type)
+        } else {
+            Color32::from_rgb(115, 125, 145)
+        };
         let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), egui::Sense::hover());
-        ui.painter()
-            .circle_filled(dot_rect.center(), 6.0, color);
+        ui.painter().circle_filled(dot_rect.center(), 6.0, color);
         ui.label(RichText::new(&system.name).strong().size(18.0));
     });
 
-    ui.label(format!("Sternentyp: {}", system.star_type.label()));
-    ui.label(format!("Koordinaten: ({:.0}, {:.0})", system.x, system.y));
-    ui.label(format!("Planeten: {}", system.planets.len()));
+    if explored {
+        ui.label(format!("Sternentyp: {}", system.star_type.label()));
+        ui.label(format!("Koordinaten: ({:.0}, {:.0})", system.x, system.y));
+        ui.label(format!("Planeten: {}", system.planets.len()));
+    } else {
+        ui.colored_label(
+            Color32::from_rgb(175, 185, 205),
+            "Status: Unerkundet",
+        );
+        ui.label(format!("Koordinaten: ({:.0}, {:.0})", system.x, system.y));
+    }
 
-    ui.add_space(8.0);
+    // Flotten-Sektion (im Orbit oder im Anflug auf dieses System).
+    draw_fleets_section(ui, engine, system_id, selected_fleet);
+
+    ui.add_space(6.0);
     ui.separator();
     ui.label(RichText::new("Orbits").strong());
     ui.add_space(4.0);
+
+    if !explored {
+        ui.label(
+            RichText::new("Sende eine Flotte in dieses System, um Planeten aufzudecken.").italics(),
+        );
+        return None;
+    }
 
     if system.planets.is_empty() {
         ui.label(RichText::new("Keine Planeten in diesem System.").italics());
         return None;
     }
+
+    let colonizer_fleet = state.colonizer_fleet_in_system(system_id);
 
     egui::ScrollArea::vertical().show(ui, |ui| {
         for planet in &system.planets {
@@ -80,6 +107,21 @@ pub fn draw_system_panel(
                     if let Some(cmd) = draw_colony_section(ui, engine, colony) {
                         pending_cmd = Some(cmd);
                     }
+                } else if let Some(fleet_id) = colonizer_fleet {
+                    ui.add_space(4.0);
+                    if ui
+                        .button(
+                            RichText::new("Kolonisieren")
+                                .strong()
+                                .color(Color32::from_rgb(100, 235, 155)),
+                        )
+                        .clicked()
+                    {
+                        pending_cmd = Some(GameCommand::ColonizePlanet {
+                            fleet_id,
+                            planet_id: planet.id,
+                        });
+                    }
                 }
             });
             ui.add_space(4.0);
@@ -87,6 +129,77 @@ pub fn draw_system_panel(
     });
 
     pending_cmd
+}
+
+fn draw_fleets_section(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    system_id: SystemId,
+    selected_fleet: &mut Option<FleetId>,
+) {
+    let state = engine.state();
+    let orbiting = state.fleets_orbiting(system_id);
+    let incoming: Vec<_> = state
+        .fleets
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.status,
+                FleetStatus::InTransit { destination, .. } if destination == system_id
+            )
+        })
+        .collect();
+
+    if orbiting.is_empty() && incoming.is_empty() {
+        return;
+    }
+
+    ui.add_space(6.0);
+    ui.separator();
+    ui.label(RichText::new("Flotten").strong());
+
+    for fleet in orbiting {
+        let is_selected = *selected_fleet == Some(fleet.id);
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    Color32::from_rgb(100, 225, 255),
+                    RichText::new(&fleet.name).strong(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if is_selected {
+                        if ui.small_button("Abbrechen").clicked() {
+                            *selected_fleet = None;
+                        }
+                    } else if ui.small_button("Bewegen").clicked() {
+                        *selected_fleet = Some(fleet.id);
+                    }
+                });
+            });
+            let ship_names: Vec<&str> = fleet.ships.iter().map(|s| s.name.as_str()).collect();
+            ui.label(RichText::new(ship_names.join(", ")).small());
+            if is_selected {
+                ui.colored_label(
+                    Color32::from_rgb(255, 225, 110),
+                    RichText::new("→ Klicke ein Zielsystem auf der Sternenkarte").small(),
+                );
+            }
+        });
+    }
+
+    for fleet in incoming {
+        if let FleetStatus::InTransit {
+            turns_remaining, ..
+        } = fleet.status
+        {
+            ui.label(
+                RichText::new(format!("Im Anflug: {} ({turns_remaining} R.)", fleet.name))
+                    .small()
+                    .color(Color32::from_rgb(130, 220, 255)),
+            );
+        }
+    }
 }
 
 fn draw_colony_section(
@@ -109,7 +222,6 @@ fn draw_colony_section(
         });
     });
 
-    // Wachstums-Fortschrittsbalken.
     if colony.population >= colony.max_population {
         ui.label(RichText::new("Maximale Bevölkerung erreicht").small().italics());
     } else if colony.growth_progress < 0 {
@@ -314,7 +426,11 @@ fn draw_build_queue_section(
     ui.label(RichText::new("Verfügbare Gebäude").small().strong());
     let available = engine.available_buildings_for_colony(colony.id);
     if available.is_empty() {
-        ui.label(RichText::new("Alle freigeschalteten Gebäude gebaut/geplant.").small().italics());
+        ui.label(
+            RichText::new("Alle freigeschalteten Gebäude gebaut/geplant.")
+                .small()
+                .italics(),
+        );
     } else {
         for def in available {
             let turns_text = match engine.estimated_turns_to_build(colony.id, def.cost) {
@@ -322,8 +438,11 @@ fn draw_build_queue_section(
                 None => "∞".to_string(),
             };
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&def.name).small())
-                    .on_hover_text(format!("{}\n{}", def.description, building_bonus_summary(def)));
+                ui.label(RichText::new(&def.name).small()).on_hover_text(format!(
+                    "{}\n{}",
+                    def.description,
+                    building_bonus_summary(def)
+                ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("Bauen").clicked() {
                         cmd = Some(GameCommand::QueueBuilding {

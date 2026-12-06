@@ -121,6 +121,35 @@ impl Colony {
         }
     }
 
+    /// Erzeugt eine neu gegründete Kolonie (Außenposten mit Startbevölkerung 2).
+    #[must_use]
+    pub fn new_outpost(
+        id: ColonyId,
+        system_id: SystemId,
+        planet: &Planet,
+        owner: EmpireId,
+    ) -> Self {
+        let max_population = max_population_for_size(planet.size).max(2);
+        let population = 2_u32.min(max_population);
+        let farmers = 1_u32.min(population);
+        let workers = population.saturating_sub(farmers);
+
+        Self {
+            id,
+            system_id,
+            planet_id: planet.id,
+            owner,
+            population,
+            max_population,
+            growth_progress: 0,
+            farmers,
+            workers,
+            scientists: 0,
+            buildings: Vec::new(),
+            build_queue: Vec::new(),
+        }
+    }
+
     /// Berechnet die Pro-Runde-Erträge dieser Kolonie anhand von Planet und gebauten Strukturen.
     #[must_use]
     pub fn yields(&self, planet: &Planet, db: &GameDatabase) -> ColonyYields {

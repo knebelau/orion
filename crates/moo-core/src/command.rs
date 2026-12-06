@@ -1,14 +1,19 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{colony::ColonyId, data::BuildingId};
+use crate::{
+    colony::ColonyId,
+    data::BuildingId,
+    fleet::FleetId,
+    galaxy::{PlanetId, SystemId},
+};
 
 /// Alle Zustandsänderungen in `moo-core` laufen ausschließlich über `GameCommand`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameCommand {
     /// Platzhalter-Kommando ohne Zustandsänderung (für Skelett & Tests).
     NoOp,
-    /// Startet ein neues Spiel mit deterministisch generierter Galaxie und Heimatkolonie.
+    /// Startet ein neues Spiel mit deterministisch generierter Galaxie, Heimatkolonie & Startflotten.
     NewGame { seed: u64, system_count: usize },
     /// Weist die Bevölkerung einer Kolonie auf Bauern, Arbeiter und Wissenschaftler zu.
     SetColonyFocus {
@@ -27,7 +32,17 @@ pub enum GameCommand {
         colony_id: ColonyId,
         queue_index: usize,
     },
-    /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt sowie Ressourcen-Erträge.
+    /// Schickt eine im Orbit befindliche Flotte zu einem Zielsystem.
+    MoveFleet {
+        fleet_id: FleetId,
+        target_system: SystemId,
+    },
+    /// Kolonisiert einen unbewohnten Planeten mithilfe einer Flotte mit Kolonieschiff im selben System.
+    ColonizePlanet {
+        fleet_id: FleetId,
+        planet_id: PlanetId,
+    },
+    /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Flotten & Ressourcen.
     EndTurn,
 }
 
@@ -54,6 +69,26 @@ pub enum GameEvent {
     BuildingCompleted {
         colony_id: ColonyId,
         building_id: BuildingId,
+    },
+    /// Eine Flotte ist zu einem Zielsystem aufgebrochen.
+    FleetDeparted {
+        fleet_id: FleetId,
+        origin: SystemId,
+        destination: SystemId,
+        turns: u32,
+    },
+    /// Eine Flotte hat ihr Zielsystem erreicht.
+    FleetArrived {
+        fleet_id: FleetId,
+        system_id: SystemId,
+    },
+    /// Ein bisher unbekanntes Sternensystem wurde erstmals erkundet.
+    SystemExplored { system_id: SystemId },
+    /// Ein Planet wurde erfolgreich kolonisiert.
+    PlanetColonized {
+        colony_id: ColonyId,
+        system_id: SystemId,
+        planet_id: PlanetId,
     },
     /// Die Bevölkerung einer Kolonie ist gewachsen oder geschrumpft.
     ColonyPopulationChanged {

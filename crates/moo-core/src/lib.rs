@@ -1,6 +1,7 @@
 pub mod colony;
 pub mod command;
 pub mod data;
+pub mod fleet;
 pub mod galaxy;
 pub mod state;
 
@@ -12,6 +13,10 @@ pub use command::{GameCommand, GameError, GameEvent};
 pub use data::{
     BuildingDef, BuildingId, DataError, GameDatabase, HullDef, HullId, TechDef, TechId, WeaponDef,
     WeaponId,
+};
+pub use fleet::{
+    calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipId, COLONY_SHIP_SPEED,
+    SCOUT_SPEED,
 };
 pub use galaxy::{
     Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
@@ -92,6 +97,21 @@ impl GameEngine {
         Some(needed.div_ceil(prod))
     }
 
+    /// Berechnet die geschätzte Reisezeit in Runden für eine im Orbit befindliche Flotte
+    /// zu einem Zielsystem (für UI-Vorschau ohne UI-Spiellogik).
+    #[must_use]
+    pub fn estimate_fleet_travel_turns(
+        &self,
+        fleet_id: FleetId,
+        target_system: SystemId,
+    ) -> Option<u32> {
+        let fleet = self.state.fleet(fleet_id)?;
+        let origin_id = fleet.orbiting_system()?;
+        let origin = self.state.galaxy.system(origin_id)?;
+        let dest = self.state.galaxy.system(target_system)?;
+        Some(calculate_travel_turns(origin, dest, fleet.speed()))
+    }
+
     /// Führt ein `GameCommand` aus und gibt resultierende `GameEvent`s zurück.
     pub fn execute(&mut self, cmd: GameCommand) -> Result<Vec<GameEvent>, GameError> {
         match cmd {
@@ -120,6 +140,14 @@ impl GameEngine {
                 colony_id,
                 queue_index,
             } => self.cancel_build_item(colony_id, queue_index),
+            GameCommand::MoveFleet {
+                fleet_id,
+                target_system,
+            } => self.move_fleet(fleet_id, target_system),
+            GameCommand::ColonizePlanet {
+                fleet_id,
+                planet_id,
+            } => self.colonize_planet(fleet_id, planet_id),
             GameCommand::EndTurn => Ok(self.end_turn()),
         }
     }
@@ -236,11 +264,151 @@ impl GameEngine {
         }])
     }
 
+    fn move_fleet(
+        &mut self,
+        fleet_id: FleetId,
+        target_system: SystemId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let Some(dest) = self.state.galaxy.system(target_system).cloned() else {
+            return Err(GameError::InvalidCommand(format!(
+                "Zielsystem {:?} existiert nicht.",
+                target_system
+            )));
+        };
+
+        let Some(fleet_idx) = self.state.fleets.iter().position(|f| f.id == fleet_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Flotte {:?} existiert nicht.",
+                fleet_id
+            )));
+        };
+
+        if self.state.fleets[fleet_idx].owner != self.state.empire.id {
+            return Err(GameError::InvalidCommand(
+                "Fremde Flotten können nicht gesteuert werden.".to_string(),
+            ));
+        }
+
+        let origin_id = match self.state.fleets[fleet_idx].status {
+            FleetStatus::Orbiting(sys) => sys,
+            FleetStatus::InTransit { .. } => {
+                return Err(GameError::InvalidCommand(
+                    "Flotte befindet sich bereits im Transit.".to_string(),
+                ));
+            }
+        };
+
+        if origin_id == target_system {
+            return Err(GameError::InvalidCommand(
+                "Flotte befindet sich bereits in diesem System.".to_string(),
+            ));
+        }
+
+        let Some(origin) = self.state.galaxy.system(origin_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Startsystem {:?} nicht gefunden.",
+                origin_id
+            )));
+        };
+
+        let speed = self.state.fleets[fleet_idx].speed();
+        let turns = calculate_travel_turns(origin, &dest, speed);
+
+        self.state.fleets[fleet_idx].status = FleetStatus::InTransit {
+            origin: origin_id,
+            destination: target_system,
+            turns_remaining: turns,
+            total_turns: turns,
+        };
+
+        Ok(vec![GameEvent::FleetDeparted {
+            fleet_id,
+            origin: origin_id,
+            destination: target_system,
+            turns,
+        }])
+    }
+
+    fn colonize_planet(
+        &mut self,
+        fleet_id: FleetId,
+        planet_id: PlanetId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let Some(fleet_idx) = self.state.fleets.iter().position(|f| f.id == fleet_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Flotte {:?} existiert nicht.",
+                fleet_id
+            )));
+        };
+
+        if self.state.fleets[fleet_idx].owner != self.state.empire.id {
+            return Err(GameError::InvalidCommand(
+                "Fremde Flotten können nicht kolonisieren.".to_string(),
+            ));
+        }
+
+        let Some(system_id) = self.state.fleets[fleet_idx].orbiting_system() else {
+            return Err(GameError::InvalidCommand(
+                "Flotte muss im Orbit eines Systems sein, um zu kolonisieren.".to_string(),
+            ));
+        };
+
+        let Some(colony_ship_idx) = self.state.fleets[fleet_idx]
+            .ships
+            .iter()
+            .position(|s| s.can_colonize)
+        else {
+            return Err(GameError::InvalidCommand(
+                "Diese Flotte enthält kein Kolonieschiff.".to_string(),
+            ));
+        };
+
+        let Some(system) = self.state.galaxy.system(system_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "System {:?} existiert nicht.",
+                system_id
+            )));
+        };
+
+        let Some(planet) = system.planets.iter().find(|p| p.id == planet_id).cloned() else {
+            return Err(GameError::InvalidCommand(
+                "Der gewählte Planet befindet sich nicht im aktuellen System der Flotte."
+                    .to_string(),
+            ));
+        };
+
+        if self.state.colony_on_planet(planet_id).is_some() {
+            return Err(GameError::InvalidCommand(
+                "Dieser Planet ist bereits kolonisiert.".to_string(),
+            ));
+        }
+
+        // Kolonieschiff verbrauchen; leere Flotte entfernen.
+        self.state.fleets[fleet_idx].ships.remove(colony_ship_idx);
+        if self.state.fleets[fleet_idx].ships.is_empty() {
+            self.state.fleets.remove(fleet_idx);
+        }
+
+        let colony_id = ColonyId(self.state.next_colony_id);
+        self.state.next_colony_id += 1;
+
+        let new_colony = Colony::new_outpost(colony_id, system_id, &planet, self.state.empire.id);
+        self.state.colonies.push(new_colony);
+        self.state.explored_systems.insert(system_id);
+
+        Ok(vec![GameEvent::PlanetColonized {
+            colony_id,
+            system_id,
+            planet_id,
+        }])
+    }
+
     fn end_turn(&mut self) -> Vec<GameEvent> {
         let mut events = Vec::new();
         let mut credits_delta: i32 = 0;
         let mut research_delta: i32 = 0;
 
+        // 1. Kolonien verarbeiten (Erträge, Bauqueue, Wachstum).
         for colony in &mut self.state.colonies {
             let Some(planet) = self.state.galaxy.planet(colony.planet_id) else {
                 continue;
@@ -268,6 +436,40 @@ impl GameEngine {
             }
         }
 
+        // 2. Flotten bewegen & neu erreichte Systeme aufdecken.
+        for fleet in &mut self.state.fleets {
+            if let FleetStatus::InTransit {
+                origin,
+                destination,
+                turns_remaining,
+                total_turns,
+            } = fleet.status
+            {
+                let next_remaining = turns_remaining.saturating_sub(1);
+                if next_remaining == 0 {
+                    fleet.status = FleetStatus::Orbiting(destination);
+                    events.push(GameEvent::FleetArrived {
+                        fleet_id: fleet.id,
+                        system_id: destination,
+                    });
+                    if fleet.owner == self.state.empire.id
+                        && self.state.explored_systems.insert(destination)
+                    {
+                        events.push(GameEvent::SystemExplored {
+                            system_id: destination,
+                        });
+                    }
+                } else {
+                    fleet.status = FleetStatus::InTransit {
+                        origin,
+                        destination,
+                        turns_remaining: next_remaining,
+                        total_turns,
+                    };
+                }
+            }
+        }
+
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;
         self.state.turn += 1;
@@ -292,7 +494,8 @@ mod tests {
 
     #[test]
     fn embedded_game_database_loads_and_validates() {
-        let db = GameDatabase::load_embedded().expect("Eingebettete .ron-Dateien müssen valide sein");
+        let db =
+            GameDatabase::load_embedded().expect("Eingebettete .ron-Dateien müssen valide sein");
         assert!(!db.buildings.is_empty());
         assert!(!db.techs.is_empty());
         assert!(!db.hulls.is_empty());
@@ -327,12 +530,17 @@ mod tests {
     }
 
     #[test]
-    fn initial_state_starts_at_turn_one_with_default_galaxy_and_home_colony() {
+    fn initial_state_starts_with_home_colony_starter_fleets_and_fog_of_war() {
         let engine = test_engine(42);
         assert_eq!(engine.state().turn, 1);
         assert_eq!(engine.state().seed, 42);
         assert_eq!(engine.state().galaxy.systems.len(), DEFAULT_SYSTEM_COUNT);
         assert_eq!(engine.state().colonies.len(), 1);
+        assert_eq!(engine.state().fleets.len(), 2);
+
+        // Nur Heimatsystem ist initial erkundet.
+        assert!(engine.state().is_explored(SystemId(0)));
+        assert!(!engine.state().is_explored(SystemId(1)));
 
         let home = &engine.state().colonies[0];
         assert_eq!(home.system_id, SystemId(0));
@@ -565,7 +773,6 @@ mod tests {
         let mut engine = test_engine(42);
         let colony_id = engine.state().colonies[0].id;
 
-        // 3 Bauern (genau 0 Nahrung-Überschuss -> stabile Pop 6), 3 Arbeiter -> 9 Produktion/Runde.
         engine
             .execute(GameCommand::SetColonyFocus {
                 colony_id,
@@ -578,7 +785,6 @@ mod tests {
         let yields_before = engine.colony_yields(colony_id).expect("Yields");
         let factory_id = BuildingId("automated_factory".to_string());
 
-        // Kosten: 35, Produktion: 9 -> 4 Runden (9*3=27 < 35, 9*4=36 >= 35).
         let q_events = engine
             .execute(GameCommand::QueueBuilding {
                 colony_id,
@@ -594,7 +800,6 @@ mod tests {
         );
         assert_eq!(engine.estimated_turns_to_build(colony_id, 35), Some(4));
 
-        // 3 Runden: noch im Bau.
         for _ in 0..3 {
             let ev = engine.execute(GameCommand::EndTurn).expect("EndTurn");
             assert!(!ev
@@ -604,7 +809,6 @@ mod tests {
         assert_eq!(engine.state().colonies[0].build_queue.len(), 1);
         assert_eq!(engine.state().colonies[0].build_queue[0].progress, 27);
 
-        // 4. Runde: fertiggestellt!
         let ev4 = engine.execute(GameCommand::EndTurn).expect("EndTurn");
         assert!(ev4.contains(&GameEvent::BuildingCompleted {
             colony_id,
@@ -613,7 +817,6 @@ mod tests {
         assert!(engine.state().colonies[0].build_queue.is_empty());
         assert!(engine.state().colonies[0].buildings.contains(&factory_id));
 
-        // Produktionsbonus (+3) und Unterhalt (1) müssen aktiv sein.
         let yields_after = engine.colony_yields(colony_id).expect("Yields");
         assert_eq!(yields_after.production, yields_before.production + 3);
         assert_eq!(yields_after.maintenance, 1);
@@ -626,7 +829,6 @@ mod tests {
         let farm_id = BuildingId("hydroponic_farm".to_string());
         let locked_id = BuildingId("orbital_shipyard".to_string());
 
-        // Unbekanntes Gebäude.
         assert!(matches!(
             engine.execute(GameCommand::QueueBuilding {
                 colony_id,
@@ -635,7 +837,6 @@ mod tests {
             Err(GameError::InvalidCommand(_))
         ));
 
-        // Tech-gesperrtes Gebäude.
         assert!(matches!(
             engine.execute(GameCommand::QueueBuilding {
                 colony_id,
@@ -644,7 +845,6 @@ mod tests {
             Err(GameError::InvalidCommand(_))
         ));
 
-        // Einreihen klappt, doppeltes Einreihen wird abgelehnt.
         engine
             .execute(GameCommand::QueueBuilding {
                 colony_id,
@@ -659,7 +859,6 @@ mod tests {
             Err(GameError::InvalidCommand(_))
         ));
 
-        // Abbrechen mit ungültigem Index schlägt fehl.
         assert!(matches!(
             engine.execute(GameCommand::CancelBuildItem {
                 colony_id,
@@ -668,7 +867,6 @@ mod tests {
             Err(GameError::InvalidCommand(_))
         ));
 
-        // Gültiges Abbrechen entfernt das Gebäude wieder.
         let cancel_ev = engine
             .execute(GameCommand::CancelBuildItem {
                 colony_id,
@@ -683,5 +881,121 @@ mod tests {
             }]
         );
         assert!(engine.state().colonies[0].build_queue.is_empty());
+    }
+
+    #[test]
+    fn fleet_moves_over_multiple_turns_and_explores_target_system() {
+        let mut engine = test_engine(42);
+        let scout_id = FleetId(1);
+        let target = SystemId(1);
+
+        assert!(!engine.state().is_explored(target));
+        let expected_turns = engine
+            .estimate_fleet_travel_turns(scout_id, target)
+            .expect("Reisezeit muss berechenbar sein");
+        assert!(expected_turns >= 1);
+
+        let dep_events = engine
+            .execute(GameCommand::MoveFleet {
+                fleet_id: scout_id,
+                target_system: target,
+            })
+            .expect("MoveFleet muss klappen");
+        assert_eq!(
+            dep_events,
+            vec![GameEvent::FleetDeparted {
+                fleet_id: scout_id,
+                origin: SystemId(0),
+                destination: target,
+                turns: expected_turns,
+            }]
+        );
+
+        // Während des Transits darf kein weiterer MoveFleet akzeptiert werden.
+        assert!(matches!(
+            engine.execute(GameCommand::MoveFleet {
+                fleet_id: scout_id,
+                target_system: SystemId(2),
+            }),
+            Err(GameError::InvalidCommand(_))
+        ));
+
+        let mut arrived = false;
+        let mut explored = false;
+        for _ in 0..expected_turns {
+            let ev = engine.execute(GameCommand::EndTurn).expect("EndTurn");
+            if ev.contains(&GameEvent::FleetArrived {
+                fleet_id: scout_id,
+                system_id: target,
+            }) {
+                arrived = true;
+            }
+            if ev.contains(&GameEvent::SystemExplored { system_id: target }) {
+                explored = true;
+            }
+        }
+
+        assert!(arrived);
+        assert!(explored);
+        assert!(engine.state().is_explored(target));
+        assert_eq!(
+            engine.state().fleet(scout_id).and_then(|f| f.orbiting_system()),
+            Some(target)
+        );
+    }
+
+    #[test]
+    fn colonize_planet_creates_colony_and_consumes_colony_ship() {
+        let mut engine = test_engine(42);
+        let scout_id = FleetId(1);
+        let colony_fleet_id = FleetId(2);
+
+        // Einen unbewohnten Planeten im Heimatsystem finden.
+        let home_system = engine.state().galaxy.system(SystemId(0)).expect("System 0");
+        let uninhabited = home_system
+            .planets
+            .iter()
+            .find(|p| engine.state().colony_on_planet(p.id).is_none())
+            .expect("Heimatsystem hat unbewohnte Planeten")
+            .id;
+
+        // Scout ohne Kolonieschiff darf nicht kolonisieren.
+        assert!(matches!(
+            engine.execute(GameCommand::ColonizePlanet {
+                fleet_id: scout_id,
+                planet_id: uninhabited,
+            }),
+            Err(GameError::InvalidCommand(_))
+        ));
+
+        // Bereits besiedelter Planet darf nicht erneut kolonisiert werden.
+        let occupied = engine.state().colonies[0].planet_id;
+        assert!(matches!(
+            engine.execute(GameCommand::ColonizePlanet {
+                fleet_id: colony_fleet_id,
+                planet_id: occupied,
+            }),
+            Err(GameError::InvalidCommand(_))
+        ));
+
+        // Kolonieschiff kolonisiert erfolgreich und wird verbraucht (leere Flotte entfernt).
+        let ev = engine
+            .execute(GameCommand::ColonizePlanet {
+                fleet_id: colony_fleet_id,
+                planet_id: uninhabited,
+            })
+            .expect("Kolonisierung muss klappen");
+
+        assert!(ev.iter().any(|e| matches!(
+            e,
+            GameEvent::PlanetColonized {
+                system_id: SystemId(0),
+                planet_id,
+                ..
+            } if *planet_id == uninhabited
+        )));
+        assert_eq!(engine.state().colonies.len(), 2);
+        assert!(engine.state().colony_on_planet(uninhabited).is_some());
+        assert!(engine.state().fleet(colony_fleet_id).is_none());
     }
 }

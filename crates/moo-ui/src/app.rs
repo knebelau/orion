@@ -1,6 +1,6 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    DataError, GameCommand, GameEngine, SystemId, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT,
+    DataError, FleetId, GameCommand, GameEngine, SystemId, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT,
     MIN_SYSTEM_COUNT,
 };
 
@@ -16,6 +16,7 @@ pub struct OrionApp {
     engine: GameEngine,
     camera: StarmapCamera,
     selected_system: Option<SystemId>,
+    selected_fleet: Option<FleetId>,
     seed_input: String,
     system_count_input: usize,
     status_error: Option<String>,
@@ -30,6 +31,7 @@ impl OrionApp {
             engine,
             camera: StarmapCamera::default(),
             selected_system,
+            selected_fleet: None,
             seed_input: DEFAULT_SEED.to_string(),
             system_count_input: DEFAULT_SYSTEM_COUNT,
             status_error: None,
@@ -45,6 +47,19 @@ impl OrionApp {
                     self.camera.reset();
                     self.selected_system =
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
+                    self.selected_fleet = None;
+                }
+                // Selektierte Flotte bereinigen, falls sie nicht mehr existiert oder im Transit ist.
+                if let Some(fleet_id) = self.selected_fleet {
+                    let still_orbiting = self
+                        .engine
+                        .state()
+                        .fleet(fleet_id)
+                        .and_then(|f| f.orbiting_system())
+                        .is_some();
+                    if !still_orbiting {
+                        self.selected_fleet = None;
+                    }
                 }
             }
             Err(err) => {
@@ -150,22 +165,33 @@ impl eframe::App for OrionApp {
             .default_width(320.0)
             .min_width(260.0)
             .show(ctx, |ui| {
-                panel_cmd = draw_system_panel(ui, &self.engine, self.selected_system);
+                panel_cmd = draw_system_panel(
+                    ui,
+                    &self.engine,
+                    self.selected_system,
+                    &mut self.selected_fleet,
+                );
             });
 
         if let Some(cmd) = panel_cmd {
             self.execute_command(cmd);
         }
 
+        let mut map_cmd = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
-                draw_starmap(
+                map_cmd = draw_starmap(
                     ui,
-                    self.engine.state(),
+                    &self.engine,
                     &mut self.camera,
                     &mut self.selected_system,
+                    &mut self.selected_fleet,
                 );
             });
+
+        if let Some(cmd) = map_cmd {
+            self.execute_command(cmd);
+        }
     }
 }

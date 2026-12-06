@@ -76,7 +76,7 @@ const STAR_NAMES: &[&str] = &[
 const ROMAN_ORBITS: &[&str] = &["I", "II", "III", "IV", "V", "VI"];
 
 /// Eindeutige ID eines Sternensystems.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct SystemId(pub u32);
 
 /// Eindeutige ID eines Planeten.

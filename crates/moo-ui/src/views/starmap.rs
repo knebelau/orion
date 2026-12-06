@@ -1,5 +1,5 @@
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
-use moo_core::{Galaxy, GameState, StarType, SystemId};
+use moo_core::{FleetId, FleetStatus, Galaxy, GameCommand, GameEngine, StarType, SystemId};
 
 const MIN_ZOOM: f32 = 0.25;
 const MAX_ZOOM: f32 = 3.5;
@@ -55,19 +55,29 @@ impl StarmapCamera {
     }
 }
 
-/// Zeichnet die interaktive 2D-Sternenkarte mit Zoom, Pan und System-Selektion.
+/// Zeichnet die interaktive 2D-Sternenkarte mit Zoom, Pan, Fog of War, Flotten
+/// und Zielwahl. Gibt bei Flottenbefehl ggf. ein `GameCommand::MoveFleet` zurück.
 pub fn draw_starmap(
     ui: &mut egui::Ui,
-    state: &GameState,
+    engine: &GameEngine,
     camera: &mut StarmapCamera,
     selected: &mut Option<SystemId>,
-) {
+    selected_fleet: &mut Option<FleetId>,
+) -> Option<GameCommand> {
+    let mut pending_cmd = None;
+    let state = engine.state();
     let galaxy = &state.galaxy;
+
     let available = ui.available_size();
     let (rect, response) = ui.allocate_exact_size(available, Sense::click_and_drag());
 
     if !camera.initialized && rect.width() > 10.0 && rect.height() > 10.0 {
         camera.fit_to_galaxy(galaxy, rect);
+    }
+
+    // Escape bricht aktive Flotten-Zielwahl ab.
+    if selected_fleet.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        *selected_fleet = None;
     }
 
     // Pan per Maus-Drag.
@@ -91,21 +101,39 @@ pub fn draw_starmap(
         }
     }
 
-    // Klick-Selektion auf das nächstgelegene Sternensystem.
+    let hovered_pos = response.hover_pos();
+    let hovered_system = hovered_pos.and_then(|pos| pick_system(galaxy, camera, rect, pos));
+
+    // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst System selektieren.
     if response.clicked() {
         if let Some(click_pos) = response.interact_pointer_pos() {
-            let mut closest: Option<(SystemId, f32)> = None;
-            for system in &galaxy.systems {
-                let screen_pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
-                let dist = screen_pos.distance(click_pos);
-                if dist <= CLICK_RADIUS_PX {
-                    let is_closer = closest.is_none_or(|(_, best)| dist < best);
-                    if is_closer {
-                        closest = Some((system.id, dist));
-                    }
+            let clicked_sys = pick_system(galaxy, camera, rect, click_pos);
+            if let Some(fleet_id) = *selected_fleet {
+                if let Some(target_system) = clicked_sys {
+                    pending_cmd = Some(GameCommand::MoveFleet {
+                        fleet_id,
+                        target_system,
+                    });
+                    *selected = Some(target_system);
                 }
+                *selected_fleet = None;
+            } else {
+                *selected = clicked_sys;
             }
-            *selected = closest.map(|(id, _)| id);
+        }
+    }
+
+    // Rechtsklick mit aktiver Flotte schickt sie ebenfalls direkt zum angeklickten System.
+    if response.secondary_clicked() {
+        if let (Some(fleet_id), Some(click_pos)) = (*selected_fleet, response.interact_pointer_pos())
+        {
+            if let Some(target_system) = pick_system(galaxy, camera, rect, click_pos) {
+                pending_cmd = Some(GameCommand::MoveFleet {
+                    fleet_id,
+                    target_system,
+                });
+                *selected_fleet = None;
+            }
         }
     }
 
@@ -117,25 +145,68 @@ pub fn draw_starmap(
     // Dezentes Koordinatengitter innerhalb der Galaxie-Grenzen.
     draw_galaxy_grid(&painter, galaxy, camera, rect);
 
+    // Flugrouten für Flotten im Transit zeichnen (unter den Sternen).
+    draw_transit_fleets(&painter, engine, camera, rect);
+
+    // Zielwahl-Vorschau-Linie zeichnen.
+    if let (Some(fleet_id), Some(target_id)) = (*selected_fleet, hovered_system) {
+        if let Some(fleet) = state.fleet(fleet_id) {
+            if let Some(origin_id) = fleet.orbiting_system() {
+                if origin_id != target_id {
+                    if let (Some(origin), Some(dest)) =
+                        (galaxy.system(origin_id), galaxy.system(target_id))
+                    {
+                        let p0 = camera.world_to_screen(Pos2::new(origin.x, origin.y), rect);
+                        let p1 = camera.world_to_screen(Pos2::new(dest.x, dest.y), rect);
+                        painter.line_segment(
+                            [p0, p1],
+                            Stroke::new(1.8_f32, Color32::from_rgb(255, 220, 95)),
+                        );
+                        if let Some(turns) = engine.estimate_fleet_travel_turns(fleet_id, target_id)
+                        {
+                            let mid = Pos2::new((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5 - 8.0);
+                            painter.text(
+                                mid,
+                                Align2::CENTER_BOTTOM,
+                                format!("{turns} R."),
+                                FontId::proportional(12.0),
+                                Color32::from_rgb(255, 230, 125),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Sternensysteme zeichnen.
-    let hovered_pos = response.hover_pos();
     for system in &galaxy.systems {
         let pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
         if !rect.expand(48.0).contains(pos) {
             continue;
         }
 
-        let base_color = star_color(system.star_type);
-        let core_radius = (5.5 * camera.zoom.sqrt()).clamp(3.5, 9.0);
+        let explored = state.is_explored(system.id);
+        let base_color = if explored {
+            star_color(system.star_type)
+        } else {
+            Color32::from_rgb(110, 120, 140)
+        };
+        let core_radius = if explored {
+            (5.5 * camera.zoom.sqrt()).clamp(3.5, 9.0)
+        } else {
+            (4.2 * camera.zoom.sqrt()).clamp(2.8, 7.0)
+        };
         let is_selected = *selected == Some(system.id);
-        let is_hovered = hovered_pos.is_some_and(|p| p.distance(pos) <= CLICK_RADIUS_PX);
+        let is_hovered = hovered_system == Some(system.id);
 
         // Äußerer Schein.
+        let glow_alpha = if explored { 45 } else { 22 };
         let glow_color = Color32::from_rgba_unmultiplied(
             base_color.r(),
             base_color.g(),
             base_color.b(),
-            45,
+            glow_alpha,
         );
         painter.circle_filled(pos, core_radius * 2.1, glow_color);
 
@@ -159,40 +230,172 @@ pub fn draw_starmap(
                 Stroke::new(2.0_f32, Color32::from_rgb(90, 220, 255)),
             );
         } else if is_hovered {
-            painter.circle_stroke(
-                pos,
-                core_radius + 5.5,
-                Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(200, 220, 255, 160)),
-            );
+            let hover_color = if selected_fleet.is_some() {
+                Color32::from_rgb(255, 220, 95)
+            } else {
+                Color32::from_rgba_unmultiplied(200, 220, 255, 160)
+            };
+            painter.circle_stroke(pos, core_radius + 5.5, Stroke::new(1.4_f32, hover_color));
         }
 
-        // Systemname.
+        // Orbitierende Flotten als Dreieck-Marker neben dem Stern.
+        let orbiting_count = state.fleets_orbiting(system.id).len();
+        if orbiting_count > 0 {
+            let marker_pos = pos + Vec2::new(core_radius + 10.0, -core_radius - 4.0);
+            draw_ship_triangle(&painter, marker_pos, Vec2::new(0.0, -1.0), 5.5);
+            if orbiting_count > 1 {
+                painter.text(
+                    marker_pos + Vec2::new(7.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    format!("{orbiting_count}"),
+                    FontId::proportional(10.0),
+                    Color32::from_rgb(130, 235, 255),
+                );
+            }
+        }
+
+        // Systemname (bei unerkundeten Systemen gedimmt + "?").
         let label_pos = pos + Vec2::new(0.0, core_radius + 11.0);
+        let label_text = if explored {
+            system.name.clone()
+        } else {
+            format!("{} ?", system.name)
+        };
         let label_color = if is_selected {
             Color32::from_rgb(180, 240, 255)
-        } else {
+        } else if explored {
             Color32::from_rgb(185, 195, 215)
+        } else {
+            Color32::from_rgb(115, 125, 145)
         };
         painter.text(
             label_pos,
             Align2::CENTER_TOP,
-            &system.name,
+            label_text,
             FontId::proportional(12.0),
             label_color,
         );
     }
 
-    // Dezenter Bedienhinweis unten links.
-    painter.text(
-        Pos2::new(rect.left() + 10.0, rect.bottom() - 10.0),
-        Align2::LEFT_BOTTOM,
+    // Bedienhinweis unten links.
+    let hint = if selected_fleet.is_some() {
+        "Zielwahl aktiv: Klicke Zielsystem zum Starten  |  ESC: Abbrechen".to_string()
+    } else {
         format!(
             "Ziehen: Verschieben  |  Mausrad: Zoom ({:.0}%)  |  Klick: System wählen",
             camera.zoom * 100.0
-        ),
+        )
+    };
+    let hint_color = if selected_fleet.is_some() {
+        Color32::from_rgb(255, 225, 110)
+    } else {
+        Color32::from_rgba_unmultiplied(160, 175, 200, 170)
+    };
+    painter.text(
+        Pos2::new(rect.left() + 10.0, rect.bottom() - 10.0),
+        Align2::LEFT_BOTTOM,
+        hint,
         FontId::proportional(11.0),
-        Color32::from_rgba_unmultiplied(160, 175, 200, 170),
+        hint_color,
     );
+
+    pending_cmd
+}
+
+fn pick_system(
+    galaxy: &Galaxy,
+    camera: &StarmapCamera,
+    rect: Rect,
+    pointer_pos: Pos2,
+) -> Option<SystemId> {
+    let mut closest: Option<(SystemId, f32)> = None;
+    for system in &galaxy.systems {
+        let screen_pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
+        let dist = screen_pos.distance(pointer_pos);
+        if dist <= CLICK_RADIUS_PX {
+            let is_closer = closest.is_none_or(|(_, best)| dist < best);
+            if is_closer {
+                closest = Some((system.id, dist));
+            }
+        }
+    }
+    closest.map(|(id, _)| id)
+}
+
+fn draw_transit_fleets(
+    painter: &egui::Painter,
+    engine: &GameEngine,
+    camera: &StarmapCamera,
+    rect: Rect,
+) {
+    let state = engine.state();
+    let galaxy = &state.galaxy;
+
+    for fleet in &state.fleets {
+        let FleetStatus::InTransit {
+            origin,
+            destination,
+            turns_remaining,
+            total_turns,
+        } = fleet.status
+        else {
+            continue;
+        };
+
+        let (Some(orig_sys), Some(dest_sys)) = (galaxy.system(origin), galaxy.system(destination))
+        else {
+            continue;
+        };
+
+        let p0 = camera.world_to_screen(Pos2::new(orig_sys.x, orig_sys.y), rect);
+        let p1 = camera.world_to_screen(Pos2::new(dest_sys.x, dest_sys.y), rect);
+
+        painter.line_segment(
+            [p0, p1],
+            Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(90, 215, 255, 130)),
+        );
+
+        let progress = if total_turns > 0 {
+            1.0 - (turns_remaining as f32 / total_turns as f32)
+        } else {
+            0.5
+        }
+        .clamp(0.12, 0.88);
+
+        let ship_pos = Pos2::new(
+            p0.x + (p1.x - p0.x) * progress,
+            p0.y + (p1.y - p0.y) * progress,
+        );
+        let dir = (p1 - p0).normalized();
+        draw_ship_triangle(painter, ship_pos, dir, 6.0);
+
+        painter.text(
+            ship_pos + Vec2::new(0.0, -9.0),
+            Align2::CENTER_BOTTOM,
+            format!("{turns_remaining} R."),
+            FontId::proportional(10.5),
+            Color32::from_rgb(130, 235, 255),
+        );
+    }
+}
+
+fn draw_ship_triangle(painter: &egui::Painter, center: Pos2, dir: Vec2, size: f32) {
+    let forward = if dir.length_sq() > 0.001 {
+        dir.normalized()
+    } else {
+        Vec2::new(0.0, -1.0)
+    };
+    let right = Vec2::new(-forward.y, forward.x);
+
+    let tip = center + forward * size;
+    let back_left = center - forward * (size * 0.7) - right * (size * 0.65);
+    let back_right = center - forward * (size * 0.7) + right * (size * 0.65);
+
+    painter.add(egui::Shape::convex_polygon(
+        vec![tip, back_left, back_right],
+        Color32::from_rgb(95, 225, 255),
+        Stroke::new(1.0_f32, Color32::from_rgb(20, 45, 70)),
+    ));
 }
 
 fn draw_galaxy_grid(

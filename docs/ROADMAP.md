@@ -74,7 +74,8 @@ Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. J
 
 ---
 
-## M5: Flotten, Bewegung, Erkundung & Kolonisierung
+## [x] M5: Flotten, Bewegung, Erkundung & Kolonisierung
+**Status:** Erledigt
 **Ziel:** Schiffe über die Sternenkarte bewegen, unbekannte Systeme aufdecken und neue Planeten kolonisieren.
 
 - **Core (`moo-core`):**
