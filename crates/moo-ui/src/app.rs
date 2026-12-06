@@ -5,6 +5,10 @@ use moo_core::{
 };
 
 use crate::{
+    i18n::{
+        load_persisted_language, save_language_to_browser_storage, I18n, Language,
+        LANGUAGE_STORAGE_KEY,
+    },
     sprites::SpriteAtlas,
     views::{
         combat_report::draw_combat_report_modal,
@@ -24,6 +28,7 @@ const DEFAULT_SEED: u64 = 42;
 pub struct OrionApp {
     engine: GameEngine,
     sprites: SpriteAtlas,
+    i18n: I18n,
     camera: StarmapCamera,
     selected_system: Option<SystemId>,
     selected_fleet: Option<FleetId>,
@@ -47,15 +52,15 @@ impl OrionApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, DataError> {
         let engine = GameEngine::new(DEFAULT_SEED)?;
         let sprites = SpriteAtlas::load(&cc.egui_ctx);
+        let initial_lang = load_persisted_language(cc.storage);
+        let i18n = I18n::load_embedded(initial_lang);
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
         let mut event_log = EventLog::default();
-        event_log.push(format!(
-            "[R1] Spiel gestartet (Seed {DEFAULT_SEED}, {} Systeme).",
-            engine.state().galaxy.systems.len()
-        ));
+        event_log.push_game_started(DEFAULT_SEED, engine.state().galaxy.systems.len());
         Ok(Self {
             engine,
             sprites,
+            i18n,
             camera: StarmapCamera::default(),
             selected_system,
             selected_fleet: None,
@@ -105,16 +110,22 @@ impl OrionApp {
                                 .db()
                                 .tech(&tech_id)
                                 .map_or_else(|| tech_id.as_str().to_string(), |t| t.name.clone());
-                            self.status_notice =
-                                Some(format!("Technologie erforscht: {tech_name}!"));
+                            self.status_notice = Some(
+                                self.i18n
+                                    .tf("app.notice.tech_researched", &[("name", &tech_name)]),
+                            );
                         }
                         GameEvent::ShipDesignSaved { name, .. } => {
-                            self.status_notice =
-                                Some(format!("Schiffsdesign '{name}' gespeichert."));
+                            self.status_notice = Some(
+                                self.i18n
+                                    .tf("app.notice.design_saved", &[("name", &name)]),
+                            );
                         }
                         GameEvent::GameLoaded { turn, .. } => {
-                            self.status_notice =
-                                Some(format!("Spielstand geladen (Runde {turn})."));
+                            self.status_notice = Some(
+                                self.i18n
+                                    .tf("app.notice.game_loaded", &[("turn", &turn.to_string())]),
+                            );
                         }
                         GameEvent::CombatResolved { report_id, .. } => {
                             self.active_combat_report = Some(report_id);
@@ -145,8 +156,7 @@ impl OrionApp {
         let parsed_seed = match self.seed_input.trim().parse::<u64>() {
             Ok(seed) => seed,
             Err(_) => {
-                self.status_error =
-                    Some("Seed muss eine positive Ganzzahl (u64) sein.".to_string());
+                self.status_error = Some(self.i18n.t("app.error.invalid_seed").to_string());
                 return;
             }
         };
@@ -159,9 +169,14 @@ impl OrionApp {
 }
 
 impl eframe::App for OrionApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string(LANGUAGE_STORAGE_KEY, self.i18n.language().code().to_string());
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let mut generate_clicked = false;
         let mut end_turn_clicked = false;
+        let mut new_language: Option<Language> = None;
 
         let turn = self.engine.state().turn;
         let credits = self.engine.state().empire.credits;
@@ -175,21 +190,31 @@ impl eframe::App for OrionApp {
 
         egui::TopBottomPanel::top("orion_top_bar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.heading("Orion 4X");
+                ui.heading(self.i18n.t("app.title"));
                 ui.separator();
 
-                ui.label(RichText::new(format!("Runde: {turn}")).strong());
-                ui.separator();
-
-                ui.colored_label(
-                    Color32::from_rgb(255, 215, 95),
-                    format!("Credits: {credits} ({:+})", income.credits_per_turn),
+                ui.label(
+                    RichText::new(self.i18n.tf("app.turn", &[("turn", &turn.to_string())]))
+                        .strong(),
                 );
                 ui.separator();
 
+                let cr_delta = format!("{:+}", income.credits_per_turn);
+                ui.colored_label(
+                    Color32::from_rgb(255, 215, 95),
+                    self.i18n.tf(
+                        "app.credits",
+                        &[("credits", &credits.to_string()), ("delta", &cr_delta)],
+                    ),
+                );
+                ui.separator();
+
+                let rp_delta = format!("{:+}", income.research_per_turn);
                 let tech_btn_text = match &active_tech_label {
-                    Some(active) => format!("Forschung: {active} ({:+})", income.research_per_turn),
-                    None => format!("Forschung: Keine ({:+})", income.research_per_turn),
+                    Some(active) => self
+                        .i18n
+                        .tf("app.research_active", &[("active", active), ("delta", &rp_delta)]),
+                    None => self.i18n.tf("app.research_none", &[("delta", &rp_delta)]),
                 };
                 if ui
                     .selectable_label(
@@ -206,13 +231,13 @@ impl eframe::App for OrionApp {
                     self.engine.has_blocking_events() || self.engine.state().game_result.is_some();
                 let end_turn_resp = ui.add_enabled(
                     !has_blocking,
-                    egui::Button::new(RichText::new("Runde beenden").strong()),
+                    egui::Button::new(RichText::new(self.i18n.t("app.end_turn")).strong()),
                 );
                 if has_blocking {
                     let reason = if self.engine.state().game_result.is_some() {
-                        "Die Partie ist beendet."
+                        self.i18n.t("app.end_turn_blocked_game_over")
                     } else {
-                        "Offenes Pflicht-Event muss zuerst entschieden werden."
+                        self.i18n.t("app.end_turn_blocked_event")
                     };
                     end_turn_resp.on_disabled_hover_text(reason);
                 } else if end_turn_resp.clicked() {
@@ -221,32 +246,35 @@ impl eframe::App for OrionApp {
 
                 ui.separator();
                 if ui
-                    .selectable_label(self.show_ship_designer, "Schiffsdesigner")
+                    .selectable_label(
+                        self.show_ship_designer,
+                        self.i18n.t("app.nav.ship_designer"),
+                    )
                     .clicked()
                 {
                     self.show_ship_designer = !self.show_ship_designer;
                 }
                 if ui
-                    .selectable_label(self.show_factions, "Diplomatie")
+                    .selectable_label(self.show_factions, self.i18n.t("app.nav.diplomacy"))
                     .clicked()
                 {
                     self.show_factions = !self.show_factions;
                 }
                 if ui
-                    .selectable_label(self.show_save_load, "Speichern/Laden")
+                    .selectable_label(self.show_save_load, self.i18n.t("app.nav.save_load"))
                     .clicked()
                 {
                     self.show_save_load = !self.show_save_load;
                 }
                 if ui
-                    .selectable_label(self.show_event_log, "Log")
+                    .selectable_label(self.show_event_log, self.i18n.t("app.nav.log"))
                     .clicked()
                 {
                     self.show_event_log = !self.show_event_log;
                 }
 
                 ui.separator();
-                ui.label("Seed:");
+                ui.label(self.i18n.t("app.seed"));
                 let seed_resp = ui.add(
                     egui::TextEdit::singleline(&mut self.seed_input).desired_width(72.0),
                 );
@@ -254,18 +282,30 @@ impl eframe::App for OrionApp {
                     generate_clicked = true;
                 }
 
-                ui.label("Systeme:");
+                ui.label(self.i18n.t("app.systems"));
                 ui.add(
                     egui::DragValue::new(&mut self.system_count_input)
                         .range(MIN_SYSTEM_COUNT..=MAX_SYSTEM_COUNT),
                 );
 
-                if ui.button("Neue Galaxie").clicked() {
+                if ui.button(self.i18n.t("app.new_galaxy")).clicked() {
                     generate_clicked = true;
                 }
 
-                if ui.button("Zentrieren").clicked() {
+                if ui.button(self.i18n.t("app.center")).clicked() {
                     self.camera.reset();
+                }
+
+                ui.separator();
+                let current_lang = self.i18n.language();
+                for lang in [Language::De, Language::En] {
+                    if ui
+                        .selectable_label(current_lang == lang, lang.label())
+                        .clicked()
+                        && current_lang != lang
+                    {
+                        new_language = Some(lang);
+                    }
                 }
 
                 if let Some(notice) = &self.status_notice {
@@ -279,6 +319,11 @@ impl eframe::App for OrionApp {
                 }
             });
         });
+
+        if let Some(lang) = new_language {
+            self.i18n.set_language(lang);
+            save_language_to_browser_storage(lang);
+        }
 
         if end_turn_clicked {
             self.execute_command(GameCommand::EndTurn);
@@ -297,6 +342,7 @@ impl eframe::App for OrionApp {
                     ui,
                     &self.engine,
                     &self.sprites,
+                    &self.i18n,
                     self.selected_system,
                     &mut self.selected_fleet,
                 );
@@ -307,7 +353,7 @@ impl eframe::App for OrionApp {
         }
 
         if self.show_event_log {
-            self.event_log.draw_panel(ctx);
+            self.event_log.draw_panel(ctx, &self.i18n);
         }
 
         let mut map_cmd = None;
@@ -318,6 +364,7 @@ impl eframe::App for OrionApp {
                     ui,
                     &self.engine,
                     &self.sprites,
+                    &self.i18n,
                     &mut self.camera,
                     &mut self.selected_system,
                     &mut self.selected_fleet,
@@ -328,7 +375,7 @@ impl eframe::App for OrionApp {
             self.execute_command(cmd);
         }
 
-        let tech_cmd = draw_tech_window(ctx, &self.engine, &mut self.show_tech_window);
+        let tech_cmd = draw_tech_window(ctx, &self.engine, &self.i18n, &mut self.show_tech_window);
         if let Some(cmd) = tech_cmd {
             self.execute_command(cmd);
         }
@@ -337,6 +384,7 @@ impl eframe::App for OrionApp {
             ctx,
             &self.engine,
             &self.sprites,
+            &self.i18n,
             &mut self.ship_designer,
             &mut self.show_ship_designer,
         );
@@ -345,7 +393,7 @@ impl eframe::App for OrionApp {
         }
 
         if let Some(diplo_cmd) =
-            draw_factions_window(ctx, &self.engine, &mut self.show_factions)
+            draw_factions_window(ctx, &self.engine, &self.i18n, &mut self.show_factions)
         {
             self.execute_command(diplo_cmd);
         }
@@ -353,19 +401,20 @@ impl eframe::App for OrionApp {
         if let Some(load_cmd) = draw_save_load_window(
             ctx,
             &self.engine,
+            &self.i18n,
             &mut self.save_load_state,
             &mut self.show_save_load,
         ) {
             self.execute_command(load_cmd);
         }
 
-        draw_combat_report_modal(ctx, &self.engine, &mut self.active_combat_report);
+        draw_combat_report_modal(ctx, &self.engine, &self.i18n, &mut self.active_combat_report);
 
-        if let Some(event_cmd) = draw_event_modal(ctx, &self.engine, &self.sprites) {
+        if let Some(event_cmd) = draw_event_modal(ctx, &self.engine, &self.sprites, &self.i18n) {
             self.execute_command(event_cmd);
         }
 
-        if let Some(game_over_cmd) = draw_game_over_modal(ctx, &self.engine) {
+        if let Some(game_over_cmd) = draw_game_over_modal(ctx, &self.engine, &self.i18n) {
             self.execute_command(game_over_cmd);
         }
     }

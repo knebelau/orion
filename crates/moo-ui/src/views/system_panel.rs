@@ -5,7 +5,7 @@ use moo_core::{
 };
 
 use super::starmap::star_color;
-use crate::sprites::SpriteAtlas;
+use crate::{i18n::I18n, sprites::SpriteAtlas};
 
 /// Zeichnet das rechte Detailpanel für das aktuell ausgewählte Sternensystem
 /// und gibt bei Spieler-Interaktion ggf. ein `GameCommand` zurück.
@@ -13,22 +13,23 @@ pub fn draw_system_panel(
     ui: &mut egui::Ui,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
+    i18n: &I18n,
     selected: Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
 
-    ui.heading("System-Details");
+    ui.heading(i18n.t("system.heading"));
     ui.separator();
 
     let Some(system_id) = selected else {
-        ui.label("Klicke ein Sternensystem auf der Karte an, um Planeten und Flotten zu sehen.");
+        ui.label(i18n.t("system.none_selected"));
         return None;
     };
 
     let Some(system) = state.galaxy.system(system_id) else {
-        ui.label("Ausgewähltes System nicht gefunden.");
+        ui.label(i18n.t("system.not_found"));
         return None;
     };
 
@@ -45,35 +46,41 @@ pub fn draw_system_panel(
         ui.label(RichText::new(&system.name).strong().size(18.0));
     });
 
+    let x_str = format!("{:.0}", system.x);
+    let y_str = format!("{:.0}", system.y);
     if explored {
-        ui.label(format!("Sternentyp: {}", system.star_type.label()));
-        ui.label(format!("Koordinaten: ({:.0}, {:.0})", system.x, system.y));
-        ui.label(format!("Planeten: {}", system.planets.len()));
+        ui.label(i18n.tf(
+            "system.star_type",
+            &[("star_type", i18n.star_type(system.star_type))],
+        ));
+        ui.label(i18n.tf("system.coords", &[("x", &x_str), ("y", &y_str)]));
+        ui.label(i18n.tf(
+            "system.planet_count",
+            &[("count", &system.planets.len().to_string())],
+        ));
     } else {
         ui.colored_label(
             Color32::from_rgb(175, 185, 205),
-            "Status: Unerkundet",
+            i18n.t("system.unexplored"),
         );
-        ui.label(format!("Koordinaten: ({:.0}, {:.0})", system.x, system.y));
+        ui.label(i18n.tf("system.coords", &[("x", &x_str), ("y", &y_str)]));
     }
 
     // Flotten-Sektion (im Orbit oder im Anflug auf dieses System).
-    draw_fleets_section(ui, engine, sprites, system_id, selected_fleet);
+    draw_fleets_section(ui, engine, sprites, i18n, system_id, selected_fleet);
 
     ui.add_space(6.0);
     ui.separator();
-    ui.label(RichText::new("Orbits").strong());
+    ui.label(RichText::new(i18n.t("system.orbits")).strong());
     ui.add_space(4.0);
 
     if !explored {
-        ui.label(
-            RichText::new("Sende eine Flotte in dieses System, um Planeten aufzudecken.").italics(),
-        );
+        ui.label(RichText::new(i18n.t("system.explore_hint")).italics());
         return None;
     }
 
     if system.planets.is_empty() {
-        ui.label(RichText::new("Keine Planeten in diesem System.").italics());
+        ui.label(RichText::new(i18n.t("system.no_planets")).italics());
         return None;
     }
 
@@ -97,14 +104,20 @@ pub fn draw_system_panel(
                     }
                     ui.vertical(|ui| {
                         ui.label(
-                            RichText::new(format!("Orbit {} – {}", planet.orbit_index, planet.name))
-                                .strong(),
+                            RichText::new(i18n.tf(
+                                "system.orbit_title",
+                                &[
+                                    ("index", &planet.orbit_index.to_string()),
+                                    ("name", &planet.name),
+                                ],
+                            ))
+                            .strong(),
                         );
                         ui.label(format!(
                             "{}  |  {}  |  {}",
-                            planet.biome.label(),
-                            planet.size.label(),
-                            planet.minerals.label()
+                            i18n.biome(planet.biome),
+                            i18n.planet_size(planet.size),
+                            i18n.minerals(planet.minerals)
                         ));
                     });
                 });
@@ -112,14 +125,14 @@ pub fn draw_system_panel(
                 if let Some(colony) = state.colony_on_planet(planet.id) {
                     ui.add_space(4.0);
                     ui.separator();
-                    if let Some(cmd) = draw_colony_section(ui, engine, sprites, colony) {
+                    if let Some(cmd) = draw_colony_section(ui, engine, sprites, i18n, colony) {
                         pending_cmd = Some(cmd);
                     }
                 } else if let Some(fleet_id) = colonizer_fleet {
                     ui.add_space(4.0);
                     if ui
                         .button(
-                            RichText::new("Kolonisieren")
+                            RichText::new(i18n.t("system.colonize"))
                                 .strong()
                                 .color(Color32::from_rgb(100, 235, 155)),
                         )
@@ -143,6 +156,7 @@ fn draw_fleets_section(
     ui: &mut egui::Ui,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
+    i18n: &I18n,
     system_id: SystemId,
     selected_fleet: &mut Option<FleetId>,
 ) {
@@ -165,7 +179,7 @@ fn draw_fleets_section(
 
     ui.add_space(6.0);
     ui.separator();
-    ui.label(RichText::new("Flotten").strong());
+    ui.label(RichText::new(i18n.t("system.fleets")).strong());
 
     for fleet in orbiting {
         let is_player = fleet.owner == state.empire.id;
@@ -187,34 +201,36 @@ fn draw_fleets_section(
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if is_player {
                         if is_selected {
-                            if ui.small_button("Abbrechen").clicked() {
+                            if ui.small_button(i18n.t("system.fleet.cancel")).clicked() {
                                 *selected_fleet = None;
                             }
-                        } else if ui.small_button("Bewegen").clicked() {
+                        } else if ui.small_button(i18n.t("system.fleet.move")).clicked() {
                             *selected_fleet = Some(fleet.id);
                         }
                     } else {
                         ui.colored_label(
                             Color32::from_rgb(255, 130, 130),
-                            RichText::new("Feindlich").small(),
+                            RichText::new(i18n.t("system.fleet.hostile")).small(),
                         );
                     }
                 });
             });
             let ship_names: Vec<&str> = fleet.ships.iter().map(|s| s.name.as_str()).collect();
             ui.label(
-                RichText::new(format!(
-                    "{} (HP {}, ATK {})",
-                    ship_names.join(", "),
-                    fleet.total_hp(),
-                    fleet.total_attack()
+                RichText::new(i18n.tf(
+                    "system.fleet.ships_summary",
+                    &[
+                        ("ships", &ship_names.join(", ")),
+                        ("hp", &fleet.total_hp().to_string()),
+                        ("atk", &fleet.total_attack().to_string()),
+                    ],
                 ))
                 .small(),
             );
             if is_selected {
                 ui.colored_label(
                     Color32::from_rgb(255, 225, 110),
-                    RichText::new("→ Klicke ein Zielsystem auf der Sternenkarte").small(),
+                    RichText::new(i18n.t("system.fleet.target_hint")).small(),
                 );
             }
         });
@@ -226,9 +242,15 @@ fn draw_fleets_section(
         } = fleet.status
         {
             ui.label(
-                RichText::new(format!("Im Anflug: {} ({turns_remaining} R.)", fleet.name))
-                    .small()
-                    .color(Color32::from_rgb(130, 220, 255)),
+                RichText::new(i18n.tf(
+                    "system.fleet.incoming",
+                    &[
+                        ("name", &fleet.name),
+                        ("turns", &turns_remaining.to_string()),
+                    ],
+                ))
+                .small()
+                .color(Color32::from_rgb(130, 220, 255)),
             );
         }
     }
@@ -238,6 +260,7 @@ fn draw_colony_section(
     ui: &mut egui::Ui,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
+    i18n: &I18n,
     colony: &Colony,
 ) -> Option<GameCommand> {
     let mut cmd = None;
@@ -245,32 +268,39 @@ fn draw_colony_section(
     ui.horizontal(|ui| {
         ui.colored_label(
             Color32::from_rgb(80, 225, 145),
-            RichText::new("Eigene Kolonie").strong(),
+            RichText::new(i18n.t("colony.own_colony")).strong(),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(format!(
-                "Bevölkerung: {} / {}",
-                colony.population, colony.max_population
+            ui.label(i18n.tf(
+                "colony.population",
+                &[
+                    ("pop", &colony.population.to_string()),
+                    ("max", &colony.max_population.to_string()),
+                ],
             ));
         });
     });
 
     if colony.population >= colony.max_population {
-        ui.label(RichText::new("Maximale Bevölkerung erreicht").small().italics());
+        ui.label(RichText::new(i18n.t("colony.max_pop_reached")).small().italics());
     } else if colony.growth_progress < 0 {
         ui.colored_label(
             Color32::from_rgb(255, 120, 120),
-            format!("Nahrungsmangel ({})", colony.growth_progress),
+            i18n.tf(
+                "colony.food_shortage",
+                &[("progress", &colony.growth_progress.to_string())],
+            ),
         );
     } else {
         let ratio = (colony.growth_progress as f32 / GROWTH_THRESHOLD as f32).clamp(0.0, 1.0);
         ui.add(
-            ProgressBar::new(ratio)
-                .desired_height(12.0)
-                .text(format!(
-                    "Wachstum: {}/{}",
-                    colony.growth_progress, GROWTH_THRESHOLD
-                )),
+            ProgressBar::new(ratio).desired_height(12.0).text(i18n.tf(
+                "colony.growth",
+                &[
+                    ("progress", &colony.growth_progress.to_string()),
+                    ("threshold", &GROWTH_THRESHOLD.to_string()),
+                ],
+            )),
         );
     }
 
@@ -284,38 +314,46 @@ fn draw_colony_section(
             } else {
                 Color32::from_rgb(200, 200, 200)
             };
-            ui.colored_label(food_color, format!("Nahrung: {:+}", yields.food_net));
+            let food_val = format!("{:+}", yields.food_net);
+            let cr_val = format!("{:+}", yields.credits);
+            ui.colored_label(food_color, i18n.tf("colony.yield.food", &[("val", &food_val)]));
             ui.separator();
-            ui.label(format!("Prod: +{}", yields.production));
+            ui.label(i18n.tf(
+                "colony.yield.prod",
+                &[("val", &yields.production.to_string())],
+            ));
             ui.separator();
-            ui.label(format!("Forsch: +{}", yields.research));
+            ui.label(i18n.tf(
+                "colony.yield.research",
+                &[("val", &yields.research.to_string())],
+            ));
             ui.separator();
-            ui.label(format!("Cr: {:+}", yields.credits));
+            ui.label(i18n.tf("colony.yield.credits", &[("val", &cr_val)]));
         });
     }
 
     ui.add_space(4.0);
-    ui.label(RichText::new("Fokus-Zuweisung:").small().strong());
+    ui.label(RichText::new(i18n.t("colony.focus_heading")).small().strong());
 
-    if let Some(focus_cmd) = draw_focus_controls(ui, colony) {
+    if let Some(focus_cmd) = draw_focus_controls(ui, i18n, colony) {
         cmd = Some(focus_cmd);
     }
 
     ui.add_space(6.0);
     ui.separator();
-    if let Some(build_cmd) = draw_build_queue_section(ui, engine, sprites, colony) {
+    if let Some(build_cmd) = draw_build_queue_section(ui, engine, sprites, i18n, colony) {
         cmd = Some(build_cmd);
     }
 
     cmd
 }
 
-fn draw_focus_controls(ui: &mut egui::Ui, colony: &Colony) -> Option<GameCommand> {
+fn draw_focus_controls(ui: &mut egui::Ui, i18n: &I18n, colony: &Colony) -> Option<GameCommand> {
     let mut cmd = None;
 
     if let Some((f, w, s)) = focus_row(
         ui,
-        "Bauern",
+        i18n.t("colony.focus.farmers"),
         colony.farmers,
         colony.population,
         || {
@@ -345,7 +383,7 @@ fn draw_focus_controls(ui: &mut egui::Ui, colony: &Colony) -> Option<GameCommand
 
     if let Some((f, w, s)) = focus_row(
         ui,
-        "Arbeiter",
+        i18n.t("colony.focus.workers"),
         colony.workers,
         colony.population,
         || {
@@ -375,7 +413,7 @@ fn draw_focus_controls(ui: &mut egui::Ui, colony: &Colony) -> Option<GameCommand
 
     if let Some((f, w, s)) = focus_row(
         ui,
-        "Wissenschaftler",
+        i18n.t("colony.focus.scientists"),
         colony.scientists,
         colony.population,
         || {
@@ -410,17 +448,14 @@ fn draw_build_queue_section(
     ui: &mut egui::Ui,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
+    i18n: &I18n,
     colony: &Colony,
 ) -> Option<GameCommand> {
     let mut cmd = None;
 
-    ui.label(RichText::new("Bauqueue").small().strong());
+    ui.label(RichText::new(i18n.t("colony.queue.heading")).small().strong());
     if colony.build_queue.is_empty() {
-        ui.label(
-            RichText::new("Leer (Überschuss-Produktion → Credits)")
-                .small()
-                .italics(),
-        );
+        ui.label(RichText::new(i18n.t("colony.queue.empty")).small().italics());
     } else {
         for (idx, item) in colony.build_queue.iter().enumerate() {
             let (name, cost) = match &item.target {
@@ -429,20 +464,27 @@ fn draw_build_queue_section(
                     None => continue,
                 },
                 BuildTarget::Ship(id) => match engine.state().ship_design(*id) {
-                    Some(design) => (format!("Schiff: {}", design.name), design.cost),
+                    Some(design) => (
+                        i18n.tf("colony.queue.ship_prefix", &[("name", &design.name)]),
+                        design.cost,
+                    ),
                     None => continue,
                 },
             };
             let remaining = (cost - item.progress).max(0);
             let turns_text = match engine.estimated_turns_to_build(colony.id, remaining) {
-                Some(turns) => format!("{turns} R."),
+                Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
                 None => "∞".to_string(),
             };
 
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{}. {}", idx + 1, name)).small());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("×").on_hover_text("Abbrechen").clicked() {
+                    if ui
+                        .small_button("×")
+                        .on_hover_text(i18n.t("colony.queue.cancel_tooltip"))
+                        .clicked()
+                    {
                         cmd = Some(GameCommand::CancelBuildItem {
                             colony_id: colony.id,
                             queue_index: idx,
@@ -464,38 +506,44 @@ fn draw_build_queue_section(
     }
 
     ui.add_space(6.0);
-    ui.label(RichText::new("Verfügbare Gebäude").small().strong());
+    ui.label(RichText::new(i18n.t("colony.buildings.available")).small().strong());
     let available = engine.available_buildings_for_colony(colony.id);
     if available.is_empty() {
         ui.label(
-            RichText::new("Alle freigeschalteten Gebäude gebaut/geplant.")
+            RichText::new(i18n.t("colony.buildings.all_built"))
                 .small()
                 .italics(),
         );
     } else {
         for def in available {
             let turns_text = match engine.estimated_turns_to_build(colony.id, def.cost) {
-                Some(turns) => format!("{turns} R."),
+                Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
                 None => "∞".to_string(),
             };
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&def.name).small()).on_hover_text(format!(
                     "{}\n{}",
                     def.description,
-                    building_bonus_summary(def)
+                    building_bonus_summary(def, i18n)
                 ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("Bauen").clicked() {
+                    if ui.small_button(i18n.t("colony.buildings.build")).clicked() {
                         cmd = Some(GameCommand::QueueBuilding {
                             colony_id: colony.id,
                             building_id: def.id.clone(),
                         });
                     }
-                    ui.label(RichText::new(format!("{} P ({turns_text})", def.cost)).small());
+                    ui.label(
+                        RichText::new(i18n.tf(
+                            "colony.buildings.cost_turns",
+                            &[("cost", &def.cost.to_string()), ("turns", &turns_text)],
+                        ))
+                        .small(),
+                    );
                 });
             });
             ui.label(
-                RichText::new(building_bonus_summary(def))
+                RichText::new(building_bonus_summary(def, i18n))
                     .small()
                     .color(Color32::from_rgb(165, 180, 200)),
             );
@@ -503,41 +551,56 @@ fn draw_build_queue_section(
     }
 
     ui.add_space(6.0);
-    ui.label(RichText::new("Schiffsbau").small().strong());
+    ui.label(RichText::new(i18n.t("colony.shipbuilding")).small().strong());
     for design in &engine.state().ship_designs {
         let turns_text = match engine.estimated_turns_to_build(colony.id, design.cost) {
-            Some(turns) => format!("{turns} R."),
+            Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
             None => "∞".to_string(),
         };
         ui.horizontal(|ui| {
             if let Some(tex) = sprites.ship(&design.hull_id, false) {
                 ui.add(egui::Image::new((tex.id(), Vec2::splat(20.0))));
             }
+            let speed_str = format!("{:.0}", design.speed);
             ui.label(RichText::new(&design.name).small())
-                .on_hover_text(format!(
-                    "HP: {} · Angriff: {} · Geschw.: {:.0}",
-                    design.max_hp, design.attack, design.speed
+                .on_hover_text(i18n.tf(
+                    "colony.ship_hover",
+                    &[
+                        ("hp", &design.max_hp.to_string()),
+                        ("atk", &design.attack.to_string()),
+                        ("speed", &speed_str),
+                    ],
                 ));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Bauen").clicked() {
+                if ui.small_button(i18n.t("colony.buildings.build")).clicked() {
                     cmd = Some(GameCommand::QueueShip {
                         colony_id: colony.id,
                         design_id: design.id,
                     });
                 }
-                ui.label(RichText::new(format!("{} P ({turns_text})", design.cost)).small());
+                ui.label(
+                    RichText::new(i18n.tf(
+                        "colony.buildings.cost_turns",
+                        &[("cost", &design.cost.to_string()), ("turns", &turns_text)],
+                    ))
+                    .small(),
+                );
             });
         });
     }
 
     if !colony.buildings.is_empty() {
         ui.add_space(6.0);
-        ui.label(RichText::new("Gebaute Strukturen").small().strong());
+        ui.label(RichText::new(i18n.t("colony.buildings.built")).small().strong());
         for building_id in &colony.buildings {
             if let Some(def) = engine.db().building(building_id) {
                 ui.label(
-                    RichText::new(format!("• {} ({})", def.name, building_bonus_summary(def)))
-                        .small(),
+                    RichText::new(format!(
+                        "• {} ({})",
+                        def.name,
+                        building_bonus_summary(def, i18n)
+                    ))
+                    .small(),
                 );
             }
         }
@@ -546,25 +609,32 @@ fn draw_build_queue_section(
     cmd
 }
 
-fn building_bonus_summary(def: &BuildingDef) -> String {
+fn building_bonus_summary(def: &BuildingDef, i18n: &I18n) -> String {
     let mut parts = Vec::new();
     if def.food_bonus != 0 {
-        parts.push(format!("{:+} Nahrung", def.food_bonus));
+        let val = format!("{:+}", def.food_bonus);
+        parts.push(i18n.tf("colony.bonus.food", &[("val", &val)]));
     }
     if def.production_bonus != 0 {
-        parts.push(format!("{:+} Prod", def.production_bonus));
+        let val = format!("{:+}", def.production_bonus);
+        parts.push(i18n.tf("colony.bonus.prod", &[("val", &val)]));
     }
     if def.research_bonus != 0 {
-        parts.push(format!("{:+} Forsch", def.research_bonus));
+        let val = format!("{:+}", def.research_bonus);
+        parts.push(i18n.tf("colony.bonus.research", &[("val", &val)]));
     }
     if def.credits_bonus != 0 {
-        parts.push(format!("{:+} Cr", def.credits_bonus));
+        let val = format!("{:+}", def.credits_bonus);
+        parts.push(i18n.tf("colony.bonus.credits", &[("val", &val)]));
     }
     if def.maintenance != 0 {
-        parts.push(format!("-{} Unterhalt", def.maintenance));
+        parts.push(i18n.tf(
+            "colony.bonus.maintenance",
+            &[("val", &def.maintenance.to_string())],
+        ));
     }
     if parts.is_empty() {
-        "Kein direkter Bonus".to_string()
+        i18n.t("colony.bonus.none").to_string()
     } else {
         parts.join(", ")
     }

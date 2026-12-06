@@ -1,7 +1,7 @@
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use moo_core::{FleetId, FleetStatus, Galaxy, GameCommand, GameEngine, StarType, SystemId};
 
-use crate::sprites::SpriteAtlas;
+use crate::{i18n::I18n, sprites::SpriteAtlas};
 
 const MIN_ZOOM: f32 = 0.25;
 const MAX_ZOOM: f32 = 3.5;
@@ -63,6 +63,7 @@ pub fn draw_starmap(
     ui: &mut egui::Ui,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
+    i18n: &I18n,
     camera: &mut StarmapCamera,
     selected: &mut Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
@@ -149,7 +150,7 @@ pub fn draw_starmap(
     draw_galaxy_grid(&painter, galaxy, camera, rect);
 
     // Flugrouten für Flotten im Transit zeichnen (unter den Sternen).
-    draw_transit_fleets(&painter, engine, camera, rect);
+    draw_transit_fleets(&painter, engine, i18n, camera, rect);
 
     // Zielwahl-Vorschau-Linie zeichnen.
     if let (Some(fleet_id), Some(target_id)) = (*selected_fleet, hovered_system) {
@@ -171,7 +172,7 @@ pub fn draw_starmap(
                             painter.text(
                                 mid,
                                 Align2::CENTER_BOTTOM,
-                                format!("{turns} R."),
+                                i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
                                 FontId::proportional(12.0),
                                 Color32::from_rgb(255, 230, 125),
                             );
@@ -303,12 +304,10 @@ pub fn draw_starmap(
 
     // Bedienhinweis unten links.
     let hint = if selected_fleet.is_some() {
-        "Zielwahl aktiv: Klicke Zielsystem zum Starten  |  ESC: Abbrechen".to_string()
+        i18n.t("starmap.hint_fleet_target").to_string()
     } else {
-        format!(
-            "Ziehen: Verschieben  |  Mausrad: Zoom ({:.0}%)  |  Klick: System wählen",
-            camera.zoom * 100.0
-        )
+        let zoom_pct = format!("{:.0}", camera.zoom * 100.0);
+        i18n.tf("starmap.hint_default", &[("zoom", &zoom_pct)])
     };
     let hint_color = if selected_fleet.is_some() {
         Color32::from_rgb(255, 225, 110)
@@ -349,6 +348,7 @@ fn pick_system(
 fn draw_transit_fleets(
     painter: &egui::Painter,
     engine: &GameEngine,
+    i18n: &I18n,
     camera: &StarmapCamera,
     rect: Rect,
 ) {
@@ -396,7 +396,10 @@ fn draw_transit_fleets(
         painter.text(
             ship_pos + Vec2::new(0.0, -9.0),
             Align2::CENTER_BOTTOM,
-            format!("{turns_remaining} R."),
+            i18n.tf(
+                "starmap.turns_short",
+                &[("turns", &turns_remaining.to_string())],
+            ),
             FontId::proportional(10.5),
             Color32::from_rgb(130, 235, 255),
         );

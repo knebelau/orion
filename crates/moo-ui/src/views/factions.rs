@@ -1,13 +1,16 @@
 use egui::{Align2, Color32, RichText, ScrollArea};
 use moo_core::{
-    DiplomaticStance, Empire, GameCommand, GameEngine, TechId, VictoryKind, DEFAULT_SYSTEM_COUNT,
+    DiplomaticStance, Empire, GameCommand, GameEngine, TechId, DEFAULT_SYSTEM_COUNT,
     PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
 };
+
+use crate::i18n::I18n;
 
 /// Zeichnet das Diplomatie- & Fraktionen-Fenster (Verträge, Geschenke, Tech-Tausch).
 pub fn draw_factions_window(
     ctx: &egui::Context,
     engine: &GameEngine,
+    i18n: &I18n,
     open: &mut bool,
 ) -> Option<GameCommand> {
     if !*open {
@@ -18,18 +21,19 @@ pub fn draw_factions_window(
     let total_techs = engine.db().techs.len();
     let mut command = None;
 
-    egui::Window::new("Diplomatie & Fraktionen")
+    egui::Window::new(i18n.t("diplomacy.window_title"))
+        .id(egui::Id::new("orion_factions_window"))
         .open(open)
         .default_width(520.0)
         .default_height(460.0)
         .resizable(true)
         .show(ctx, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
-                draw_player_card(ui, engine, &state.empire, total_techs);
+                draw_player_card(ui, engine, i18n, &state.empire, total_techs);
                 ui.add_space(8.0);
 
                 for ai in &state.ai_empires {
-                    if let Some(cmd) = draw_ai_diplomacy_card(ui, engine, ai, total_techs) {
+                    if let Some(cmd) = draw_ai_diplomacy_card(ui, engine, i18n, ai, total_techs) {
                         command = Some(cmd);
                     }
                     ui.add_space(8.0);
@@ -43,6 +47,7 @@ pub fn draw_factions_window(
 fn draw_player_card(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    i18n: &I18n,
     empire: &Empire,
     total_techs: usize,
 ) {
@@ -66,18 +71,21 @@ fn draw_player_card(
                 Color32::from_rgb(100, 225, 165),
                 RichText::new(&empire.name).strong(),
             );
-            ui.weak("[Spieler]");
+            ui.weak(i18n.t("diplomacy.tag_player"));
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("Kolonien: {}", colonies.len()));
+            ui.label(i18n.tf("diplomacy.colonies", &[("val", &colonies.len().to_string())]));
             ui.separator();
-            ui.label(format!("Bevölkerung: {population}"));
+            ui.label(i18n.tf("diplomacy.population", &[("val", &population.to_string())]));
             ui.separator();
-            ui.label(format!("Flotten: {fleets_count}"));
+            ui.label(i18n.tf("diplomacy.fleets", &[("val", &fleets_count.to_string())]));
             ui.separator();
-            ui.label(format!(
-                "Techs: {}/{total_techs}",
-                empire.research.unlocked_techs.len()
+            ui.label(i18n.tf(
+                "diplomacy.techs",
+                &[
+                    ("done", &empire.research.unlocked_techs.len().to_string()),
+                    ("total", &total_techs.to_string()),
+                ],
             ));
         });
     });
@@ -86,6 +94,7 @@ fn draw_player_card(
 fn draw_ai_diplomacy_card(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    i18n: &I18n,
     ai: &Empire,
     total_techs: usize,
 ) -> Option<GameCommand> {
@@ -114,33 +123,34 @@ fn draw_ai_diplomacy_card(
                 Color32::from_rgb(255, 165, 110),
                 RichText::new(&ai.name).strong(),
             );
-            ui.weak("[KI]");
+            ui.weak(i18n.t("diplomacy.tag_ai"));
             ui.separator();
-            ui.colored_label(stance_color, RichText::new(stance.label()).strong());
+            ui.colored_label(stance_color, RichText::new(i18n.stance(stance)).strong());
             ui.separator();
-            ui.label(format!("Vertrauen: {trust:+}"));
+            let trust_str = format!("{trust:+}");
+            ui.label(i18n.tf("diplomacy.trust", &[("val", &trust_str)]));
         });
 
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("Kolonien: {}", colonies.len()));
+            ui.label(i18n.tf("diplomacy.colonies", &[("val", &colonies.len().to_string())]));
             ui.separator();
-            ui.label(format!("Bevölkerung: {population}"));
+            ui.label(i18n.tf("diplomacy.population", &[("val", &population.to_string())]));
             ui.separator();
-            ui.label(format!("Flotten: {fleets_count}"));
+            ui.label(i18n.tf("diplomacy.fleets", &[("val", &fleets_count.to_string())]));
             ui.separator();
-            ui.label(format!(
-                "Techs: {}/{total_techs}",
-                ai.research.unlocked_techs.len()
+            ui.label(i18n.tf(
+                "diplomacy.techs",
+                &[
+                    ("done", &ai.research.unlocked_techs.len().to_string()),
+                    ("total", &total_techs.to_string()),
+                ],
             ));
         });
 
         ui.add_space(6.0);
-        ui.label(RichText::new("Verträge & Diplomatie:").small().strong());
+        ui.label(RichText::new(i18n.t("diplomacy.treaties_heading")).small().strong());
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Geschenk (-25 Cr, +5 Vertrauen)")
-                .clicked()
-            {
+            if ui.button(i18n.t("diplomacy.btn.gift")).clicked() {
                 command = Some(GameCommand::SendGift {
                     target_empire: ai.id,
                     credits: 25,
@@ -149,7 +159,10 @@ fn draw_ai_diplomacy_card(
 
             if stance == DiplomaticStance::War {
                 if ui
-                    .button(format!("Frieden (-{PEACE_TREATY_COST} Cr)"))
+                    .button(i18n.tf(
+                        "diplomacy.btn.peace",
+                        &[("cost", &PEACE_TREATY_COST.to_string())],
+                    ))
                     .clicked()
                 {
                     command = Some(GameCommand::ProposeTreaty {
@@ -160,7 +173,7 @@ fn draw_ai_diplomacy_card(
             } else {
                 if stance != DiplomaticStance::NonAggressionPact
                     && stance != DiplomaticStance::TradeAgreement
-                    && ui.button("Nichtangriffspakt").clicked()
+                    && ui.button(i18n.t("diplomacy.btn.nap")).clicked()
                 {
                     command = Some(GameCommand::ProposeTreaty {
                         target_empire: ai.id,
@@ -170,8 +183,9 @@ fn draw_ai_diplomacy_card(
 
                 if stance != DiplomaticStance::TradeAgreement
                     && ui
-                        .button(format!(
-                            "Handelsabkommen (+{TRADE_AGREEMENT_CREDITS_BONUS} Cr/R)"
+                        .button(i18n.tf(
+                            "diplomacy.btn.trade",
+                            &[("bonus", &TRADE_AGREEMENT_CREDITS_BONUS.to_string())],
                         ))
                         .clicked()
                 {
@@ -181,7 +195,9 @@ fn draw_ai_diplomacy_card(
                     });
                 }
 
-                if stance != DiplomaticStance::Neutral && ui.button("Vertrag kündigen").clicked() {
+                if stance != DiplomaticStance::Neutral
+                    && ui.button(i18n.t("diplomacy.btn.cancel_treaty")).clicked()
+                {
                     command = Some(GameCommand::ProposeTreaty {
                         target_empire: ai.id,
                         stance: DiplomaticStance::Neutral,
@@ -189,7 +205,10 @@ fn draw_ai_diplomacy_card(
                 }
 
                 if ui
-                    .button(RichText::new("Krieg erklären").color(Color32::from_rgb(255, 130, 130)))
+                    .button(
+                        RichText::new(i18n.t("diplomacy.btn.declare_war"))
+                            .color(Color32::from_rgb(255, 130, 130)),
+                    )
                     .clicked()
                 {
                     command = Some(GameCommand::ProposeTreaty {
@@ -216,13 +235,11 @@ fn draw_ai_diplomacy_card(
             .collect();
 
         ui.add_space(6.0);
-        ui.label(RichText::new("Technologie-Tausch:").small().strong());
+        ui.label(RichText::new(i18n.t("diplomacy.tech_trade_heading")).small().strong());
         if stance == DiplomaticStance::War {
-            ui.weak("Im Krieg ist kein Technologie-Tausch möglich.");
+            ui.weak(i18n.t("diplomacy.tech_trade_war"));
         } else if offerable.is_empty() || requestable.is_empty() {
-            ui.weak(
-                "Aktuell keine passenden Technologien zum Tauschen (beide Seiten benötigen je eine einzigartige Tech).",
-            );
+            ui.weak(i18n.t("diplomacy.tech_trade_none"));
         } else {
             for &offer_id in &offerable {
                 let offer_name = db
@@ -233,8 +250,11 @@ fn draw_ai_diplomacy_card(
                         .tech(req_id)
                         .map_or_else(|| req_id.as_str().to_string(), |t| t.name.clone());
                     ui.horizontal(|ui| {
-                        ui.small(format!("Biete: {offer_name}  ↔  Erhalte: {req_name}"));
-                        if ui.small_button("Tauschen").clicked() {
+                        ui.small(i18n.tf(
+                            "diplomacy.tech_trade_row",
+                            &[("offer", &offer_name), ("receive", &req_name)],
+                        ));
+                        if ui.small_button(i18n.t("diplomacy.btn.trade_tech")).clicked() {
                             command = Some(GameCommand::TradeTech {
                                 target_empire: ai.id,
                                 offer_tech: offer_id.clone(),
@@ -251,21 +271,26 @@ fn draw_ai_diplomacy_card(
 }
 
 /// Zeichnet den Sieg-/Niederlage-Bildschirm, sobald `state.game_result` gesetzt ist.
-pub fn draw_game_over_modal(ctx: &egui::Context, engine: &GameEngine) -> Option<GameCommand> {
+pub fn draw_game_over_modal(
+    ctx: &egui::Context,
+    engine: &GameEngine,
+    i18n: &I18n,
+) -> Option<GameCommand> {
     let result = engine.state().game_result.as_ref()?;
     let is_victory = result.winner == engine.state().empire.id;
     let mut command = None;
 
-    let title = if is_victory { "Sieg!" } else { "Niederlage" };
+    let title = if is_victory {
+        i18n.t("gameover.victory_title")
+    } else {
+        i18n.t("gameover.defeat_title")
+    };
     let color = if is_victory {
         Color32::from_rgb(110, 235, 145)
     } else {
         Color32::from_rgb(255, 110, 110)
     };
-    let kind_text = match result.kind {
-        VictoryKind::Conquest => "Eroberungssieg",
-        VictoryKind::Technology => "Technologiesieg",
-    };
+    let kind_text = i18n.victory_kind(result.kind);
 
     egui::Window::new(title)
         .id(egui::Id::new("orion_game_over_modal"))
@@ -282,21 +307,24 @@ pub fn draw_game_over_modal(ctx: &egui::Context, engine: &GameEngine) -> Option<
             );
             ui.add_space(6.0);
             if is_victory {
-                ui.label(format!(
-                    "Gratulation! Dein Imperium hat die Galaxie in Runde {} dominiert.",
-                    result.turn
+                ui.label(i18n.tf(
+                    "gameover.victory_body",
+                    &[("turn", &result.turn.to_string())],
                 ));
             } else {
-                ui.label(format!(
-                    "{} hat die Partie in Runde {} für sich entschieden.",
-                    result.winner_name, result.turn
+                ui.label(i18n.tf(
+                    "gameover.defeat_body",
+                    &[
+                        ("winner", &result.winner_name),
+                        ("turn", &result.turn.to_string()),
+                    ],
                 ));
             }
             ui.add_space(12.0);
             if ui
                 .add_sized(
                     [ui.available_width(), 32.0],
-                    egui::Button::new(RichText::new("Neues Spiel starten").strong()),
+                    egui::Button::new(RichText::new(i18n.t("gameover.new_game")).strong()),
                 )
                 .clicked()
             {

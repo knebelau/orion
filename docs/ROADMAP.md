@@ -162,3 +162,58 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - [x] **Diplomatie & Handel:** Verträge, Nichtangriffspakte, Tech-Tausch.
 - **Erweiterte Galaxie-Topologie:** Größere Galaxien, Hyperlanes/Wurmlöcher, Nebel.
 - **Tiefere Event-Ketten:** Mehrstufige *Stellaris*-artige Story-Arcs und Anomalie-Forschung.
+
+---
+
+## [x] M11: Mehrsprachigkeit (i18n – Deutsch & Englisch)
+**Status:** Erledigt
+**Ziel:** Alle UI-Texte sind ausgelagert und zur Laufzeit zwischen DE und EN umschaltbar.
+
+- **Data:** Übersetzungsdateien (`assets/i18n/de.json`, `assets/i18n/en.json`), eingebettet via `include_str!`.
+- **UI (`moo-ui`):**
+  - Kleines `I18n`-Modul mit Lookup-Funktion (`t("key")`) und Fallback auf Englisch, falls ein Key fehlt.
+  - Sprach-Umschalter (DE / EN) in der oberen Leiste (persistiert im `eframe` Storage / `localStorage`).
+  - Bestehende UI-Texte auf i18n-Keys umstellen.
+- **Akzeptanzkriterium:** Umschalten zwischen DE und EN ändert sofort alle sichtbaren Texte ohne Neustart.
+
+---
+
+## [ ] M12: Neues Spiel & Einstellungen (New Game Setup)
+**Status:** Offen
+**Ziel:** Spielstart über ein Konfigurationsmenü statt direkt in eine feste Standard-Galaxie.
+
+- **Core (`moo-core`):**
+  - `GameConfig`-Struct (Galaxie-Größe: Klein/Mittel/Groß/Riesig, Anzahl Spieler/KI, Schwierigkeitsgrad, optionaler Seed).
+  - `GameState::new(config: GameConfig)` generiert Galaxie und Start-Kolonien entsprechend der Konfiguration.
+  - Unit-Tests für verschiedene `GameConfig`-Kombinationen.
+- **UI (`moo-ui`):**
+  - Einfache Screen-Navigation (`MainMenu` / `NewGameSetup` / `InGame`).
+  - „Neues Spiel“-Maske mit Auswahlfeldern für Größe, Spieleranzahl, Schwierigkeit, Seed (oder „Zufällig“) und „Start“-Button.
+  - „Neues Spiel“-Button in der oberen Leiste, um jederzeit neu starten zu können.
+
+---
+
+## [ ] M13: Dedizierter Planeten-Screen & Gebäude-Ansicht
+**Status:** Offen
+**Ziel:** Dedizierte Vollbild-/Modal-Kolonie-Ansicht auf Basis der bestehenden `.ron`-Gebäudedaten aus M4.
+
+- **Data (`assets/data/buildings.ron`):**
+  - Bestehende Gebäude-Definitionen bei Bedarf um i18n-Keys (Name/Beschreibung) und weitere Gebäude/Effekte erweitern.
+- **Core (`moo-core`):**
+  - Bestehende `GameDatabase`-Registry, `BuildQueue` sowie `GameCommand::QueueBuilding` und `GameCommand::CancelBuildItem` aus M4 weiterverwenden (bei Bedarf um fehlende Detail-Helfer/Vorschauwerte für die Planetenansicht ergänzen + Unit-Tests).
+- **UI (`moo-ui`):**
+  - Klick auf eigene Kolonie öffnet einen eigenen Planeten-Screen (Vollbild-Panel oder Modal über der Galaxie).
+  - Übersichtliche Darstellung von Planetenwerten, Bevölkerung/Fokus-Verteilung, gebauten Gebäuden, Bauwarteschlange (inkl. Abbrechen) und Liste verfügbarer Gebäude mit Kosten, Unterhalt und Effekten.
+
+---
+
+## [ ] M14: Mobile- & Touch-UI (Responsive `egui`)
+**Status:** Offen
+**Ziel:** Spiel ist auf Smartphone und Tablet (Hoch- & Querformat) sauber bedienbar.
+
+- **UI (`moo-ui`):**
+  - Breakpoint-Erkennung über `ctx.screen_rect().width()` (z. B. `< 700.0` = Mobile-Layout).
+  - Touch-freundliche Button-Größen (mind. 40–44 px Höhe) und skalierte Schriftgrößen im Mobile-Modus.
+  - Seitenleisten (Planeten-/Flotten-Infos) werden auf kleinen Screens als Bottom-Sheet oder einklappbare Tabs statt fester Side-Panels dargestellt.
+  - Sternenkarte: Touch-Drag zum Verschieben (Pan) und Pinch-to-Zoom (oder +/- Zoom-Buttons für Touch).
+- **Akzeptanzkriterium:** Alle Screens (New Game, Sternenkarte, Planeten-Screen) sind im Browser-DevTools-Mobile-Modus (z. B. iPhone-Viewport) ohne abgeschnittene Buttons bedienbar.

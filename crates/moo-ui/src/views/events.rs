@@ -1,16 +1,83 @@
 use std::collections::VecDeque;
 
 use egui::{Align2, Color32, RichText, ScrollArea, Vec2};
-use moo_core::{CombatOutcome, GameCommand, GameEngine, GameEvent};
+use moo_core::{CombatOutcome, DiplomaticStance, GameCommand, GameEngine, GameEvent, VictoryKind};
 
-use crate::sprites::SpriteAtlas;
+use crate::{i18n::I18n, sprites::SpriteAtlas};
 
 const MAX_LOG_ENTRIES: usize = 40;
+
+#[derive(Debug, Clone)]
+enum LogEntry {
+    Keyed {
+        key: &'static str,
+        args: Vec<(&'static str, String)>,
+    },
+    CombatResolved {
+        turn: u32,
+        system: String,
+        outcome: CombatOutcome,
+    },
+    TreatyChanged {
+        turn: u32,
+        faction: String,
+        stance: DiplomaticStance,
+    },
+    GameEnded {
+        turn: u32,
+        winner: String,
+        kind: VictoryKind,
+    },
+}
+
+impl LogEntry {
+    fn render(&self, i18n: &I18n) -> String {
+        match self {
+            Self::Keyed { key, args } => {
+                let borrowed: Vec<(&str, &str)> =
+                    args.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                i18n.tf(key, &borrowed)
+            }
+            Self::CombatResolved {
+                turn,
+                system,
+                outcome,
+            } => i18n.tf(
+                "events.log.combat_resolved",
+                &[
+                    ("turn", &turn.to_string()),
+                    ("system", system),
+                    ("outcome", i18n.combat_outcome_short(*outcome)),
+                ],
+            ),
+            Self::TreatyChanged {
+                turn,
+                faction,
+                stance,
+            } => i18n.tf(
+                "events.log.treaty_changed",
+                &[
+                    ("turn", &turn.to_string()),
+                    ("faction", faction),
+                    ("stance", i18n.stance(*stance)),
+                ],
+            ),
+            Self::GameEnded { turn, winner, kind } => i18n.tf(
+                "events.log.game_ended",
+                &[
+                    ("turn", &turn.to_string()),
+                    ("winner", winner),
+                    ("kind", i18n.victory_kind(*kind)),
+                ],
+            ),
+        }
+    }
+}
 
 /// Kompaktes UI-Ereignis-Log der letzten Runden-Highlights (rein lesend aus `GameEvent`s).
 #[derive(Debug, Default)]
 pub struct EventLog {
-    entries: VecDeque<String>,
+    entries: VecDeque<LogEntry>,
 }
 
 impl EventLog {
@@ -18,91 +85,136 @@ impl EventLog {
         self.entries.clear();
     }
 
-    pub fn push(&mut self, message: String) {
-        self.entries.push_front(message);
+    pub fn push_game_started(&mut self, seed: u64, systems: usize) {
+        self.push_entry(LogEntry::Keyed {
+            key: "events.log.game_started",
+            args: vec![
+                ("seed", seed.to_string()),
+                ("systems", systems.to_string()),
+            ],
+        });
+    }
+
+    fn push_entry(&mut self, entry: LogEntry) {
+        self.entries.push_front(entry);
         while self.entries.len() > MAX_LOG_ENTRIES {
             self.entries.pop_back();
         }
     }
 
-    /// Formatiert relevante `GameEvent`s als kompakte Meldungen für das Ereignis-Log.
+    /// Speichert relevante `GameEvent`s strukturiert, sodass Sprachwechsel sofort wirken.
     pub fn record_events(&mut self, events: &[GameEvent], engine: &GameEngine) {
         let turn = engine.state().turn;
         let db = engine.db();
         let galaxy = &engine.state().galaxy;
 
         for event in events {
-            let msg = match event {
-                GameEvent::GalaxyGenerated { seed, system_count } => Some(format!(
-                    "[R{turn}] Neue Galaxie generiert (Seed {seed}, {system_count} Systeme)."
-                )),
+            let entry = match event {
+                GameEvent::GalaxyGenerated { seed, system_count } => Some(LogEntry::Keyed {
+                    key: "events.log.galaxy_generated",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("seed", seed.to_string()),
+                        ("systems", system_count.to_string()),
+                    ],
+                }),
                 GameEvent::BuildingCompleted { building_id, .. } => {
                     let name = db
                         .building(building_id)
                         .map_or_else(|| building_id.as_str().to_string(), |b| b.name.clone());
-                    Some(format!("[R{turn}] Gebäude fertiggestellt: {name}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.building_completed",
+                        args: vec![("turn", turn.to_string()), ("name", name)],
+                    })
                 }
                 GameEvent::FleetArrived { system_id, .. } => {
                     let sys = galaxy
                         .system(*system_id)
                         .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
-                    Some(format!("[R{turn}] Flotte eingetroffen in {sys}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.fleet_arrived",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
                 }
                 GameEvent::SystemExplored { system_id } => {
                     let sys = galaxy
                         .system(*system_id)
                         .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
-                    Some(format!("[R{turn}] Neues System erkundet: {sys}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.system_explored",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
                 }
                 GameEvent::PlanetColonized { system_id, .. } => {
                     let sys = galaxy
                         .system(*system_id)
                         .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
-                    Some(format!("[R{turn}] Neue Kolonie gegründet in {sys}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.planet_colonized",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
                 }
-                GameEvent::ColonyPopulationChanged { new_population, .. } => Some(format!(
-                    "[R{turn}] Kolonie-Bevölkerung geändert (jetzt {new_population})."
-                )),
+                GameEvent::ColonyPopulationChanged { new_population, .. } => {
+                    Some(LogEntry::Keyed {
+                        key: "events.log.pop_changed",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("pop", new_population.to_string()),
+                        ],
+                    })
+                }
                 GameEvent::TechResearched { tech_id } => {
                     let name = db
                         .tech(tech_id)
                         .map_or_else(|| tech_id.as_str().to_string(), |t| t.name.clone());
-                    Some(format!("[R{turn}] Technologie erforscht: {name}!"))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.tech_researched",
+                        args: vec![("turn", turn.to_string()), ("name", name)],
+                    })
                 }
                 GameEvent::EventTriggered { event_id, .. } => {
                     let title = db
                         .event(event_id)
                         .map_or_else(|| event_id.as_str().to_string(), |e| e.title.clone());
-                    Some(format!("[R{turn}] Ereignis ausgelöst: {title}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.event_triggered",
+                        args: vec![("turn", turn.to_string()), ("title", title)],
+                    })
                 }
                 GameEvent::EventResolved { event_id, .. } => {
                     let title = db
                         .event(event_id)
                         .map_or_else(|| event_id.as_str().to_string(), |e| e.title.clone());
-                    Some(format!("[R{turn}] Ereignis abgeschlossen: {title}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.event_resolved",
+                        args: vec![("turn", turn.to_string()), ("title", title)],
+                    })
                 }
                 GameEvent::ShipBuilt { design_id, .. } => {
                     let name = engine
                         .state()
                         .ship_design(*design_id)
                         .map_or_else(|| format!("Design {}", design_id.0), |d| d.name.clone());
-                    Some(format!("[R{turn}] Schiff fertiggestellt: {name}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.ship_built",
+                        args: vec![("turn", turn.to_string()), ("name", name)],
+                    })
                 }
-                GameEvent::ShipDesignSaved { name, .. } => {
-                    Some(format!("[R{turn}] Schiffsdesign gespeichert: {name}."))
-                }
+                GameEvent::ShipDesignSaved { name, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.design_saved",
+                    args: vec![("turn", turn.to_string()), ("name", name.clone())],
+                }),
                 GameEvent::CombatResolved {
                     system_id, outcome, ..
                 } => {
                     let sys = galaxy
                         .system(*system_id)
                         .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
-                    let outcome_str = match outcome {
-                        CombatOutcome::AttackerVictory => "Sieg",
-                        CombatOutcome::DefenderVictory => "Niederlage",
-                        CombatOutcome::Draw => "Unentschieden",
-                    };
-                    Some(format!("[R{turn}] Raumkampf in {sys}: {outcome_str}!"))
+                    Some(LogEntry::CombatResolved {
+                        turn,
+                        system: sys,
+                        outcome: *outcome,
+                    })
                 }
                 GameEvent::TreatyChanged {
                     target_empire,
@@ -111,11 +223,12 @@ impl EventLog {
                     let name = engine
                         .state()
                         .empire_by_id(*target_empire)
-                        .map_or_else(|| format!("Fraktion {}", target_empire.0), |e| e.name.clone());
-                    Some(format!(
-                        "[R{turn}] Diplomatie mit {name}: {}.",
-                        new_stance.label()
-                    ))
+                        .map_or_else(|| format!("Faction {}", target_empire.0), |e| e.name.clone());
+                    Some(LogEntry::TreatyChanged {
+                        turn,
+                        faction: name,
+                        stance: *new_stance,
+                    })
                 }
                 GameEvent::GiftSent {
                     target_empire,
@@ -125,10 +238,16 @@ impl EventLog {
                     let name = engine
                         .state()
                         .empire_by_id(*target_empire)
-                        .map_or_else(|| format!("Fraktion {}", target_empire.0), |e| e.name.clone());
-                    Some(format!(
-                        "[R{turn}] Geschenk an {name} (-{credits} Cr, Vertrauen {new_trust:+})."
-                    ))
+                        .map_or_else(|| format!("Faction {}", target_empire.0), |e| e.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.gift_sent",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("faction", name),
+                            ("credits", credits.to_string()),
+                            ("trust", format!("{new_trust:+}")),
+                        ],
+                    })
                 }
                 GameEvent::TechTraded {
                     target_empire,
@@ -138,29 +257,44 @@ impl EventLog {
                     let name = engine
                         .state()
                         .empire_by_id(*target_empire)
-                        .map_or_else(|| format!("Fraktion {}", target_empire.0), |e| e.name.clone());
+                        .map_or_else(|| format!("Faction {}", target_empire.0), |e| e.name.clone());
                     let off = db
                         .tech(offered)
                         .map_or_else(|| offered.as_str().to_string(), |t| t.name.clone());
                     let rec = db
                         .tech(received)
                         .map_or_else(|| received.as_str().to_string(), |t| t.name.clone());
-                    Some(format!("[R{turn}] Tech-Tausch mit {name}: {off} ↔ {rec}."))
+                    Some(LogEntry::Keyed {
+                        key: "events.log.tech_traded",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("faction", name),
+                            ("offered", off),
+                            ("received", rec),
+                        ],
+                    })
                 }
-                GameEvent::GameLoaded { turn, seed } => {
-                    Some(format!("[R{turn}] Spielstand geladen (Seed {seed})."))
-                }
-                GameEvent::GameEnded { result } => Some(format!(
-                    "[R{}] Spiel beendet – Gewinner: {} ({:?})!",
-                    result.turn, result.winner_name, result.kind
-                )),
+                GameEvent::GameLoaded { turn, seed } => Some(LogEntry::Keyed {
+                    key: "events.log.game_loaded",
+                    args: vec![("turn", turn.to_string()), ("seed", seed.to_string())],
+                }),
+                GameEvent::GameEnded { result } => Some(LogEntry::GameEnded {
+                    turn: result.turn,
+                    winner: result.winner_name.clone(),
+                    kind: result.kind,
+                }),
                 GameEvent::TurnEnded {
                     new_turn,
                     credits_delta,
                     research_delta,
-                } => Some(format!(
-                    "[R{new_turn}] Runde gestartet (Credits {credits_delta:+}, FP {research_delta:+})."
-                )),
+                } => Some(LogEntry::Keyed {
+                    key: "events.log.turn_ended",
+                    args: vec![
+                        ("turn", new_turn.to_string()),
+                        ("credits", format!("{credits_delta:+}")),
+                        ("research", format!("{research_delta:+}")),
+                    ],
+                }),
                 GameEvent::NoOpExecuted
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
@@ -171,14 +305,14 @@ impl EventLog {
                 | GameEvent::ResearchSelected { .. } => None,
             };
 
-            if let Some(text) = msg {
-                self.push(text);
+            if let Some(entry) = entry {
+                self.push_entry(entry);
             }
         }
     }
 
     /// Rendert das kompakte Ereignis-Log als unteres Panel.
-    pub fn draw_panel(&self, ctx: &egui::Context) {
+    pub fn draw_panel(&self, ctx: &egui::Context, i18n: &I18n) {
         egui::TopBottomPanel::bottom("orion_event_log")
             .resizable(true)
             .default_height(92.0)
@@ -186,16 +320,19 @@ impl EventLog {
             .max_height(220.0)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Ereignis-Log").strong());
-                    ui.weak(format!("({} Einträge)", self.entries.len()));
+                    ui.label(RichText::new(i18n.t("events.log_heading")).strong());
+                    ui.weak(i18n.tf(
+                        "events.log_count",
+                        &[("count", &self.entries.len().to_string())],
+                    ));
                 });
                 ui.separator();
                 ScrollArea::vertical().show(ui, |ui| {
                     if self.entries.is_empty() {
-                        ui.weak("Noch keine Ereignisse protokolliert.");
+                        ui.weak(i18n.t("events.log_empty"));
                     } else {
                         for entry in &self.entries {
-                            ui.small(entry);
+                            ui.small(entry.render(i18n));
                         }
                     }
                 });
@@ -209,6 +346,7 @@ pub fn draw_event_modal(
     ctx: &egui::Context,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
+    i18n: &I18n,
 ) -> Option<GameCommand> {
     let active = engine
         .state()
@@ -238,19 +376,19 @@ pub fn draw_event_modal(
                 if active.mandatory {
                     ui.colored_label(
                         Color32::from_rgb(255, 200, 95),
-                        RichText::new("Entscheidung erforderlich").strong(),
+                        RichText::new(i18n.t("events.modal.mandatory")).strong(),
                     );
                 } else {
                     ui.colored_label(
                         Color32::from_rgb(130, 210, 255),
-                        RichText::new("Optionales Ereignis").strong(),
+                        RichText::new(i18n.t("events.modal.optional")).strong(),
                     );
                 }
 
                 if let Some(sys_id) = active.context_system {
                     if let Some(sys) = engine.state().galaxy.system(sys_id) {
                         ui.separator();
-                        ui.weak(format!("Ort: {}", sys.name));
+                        ui.weak(i18n.tf("events.modal.location", &[("system", &sys.name)]));
                     }
                 }
             });
