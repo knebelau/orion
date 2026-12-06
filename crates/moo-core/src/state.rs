@@ -6,6 +6,7 @@ use crate::{
     colony::{Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome},
     combat::{CombatReport, CombatReportId, PIRATE_EMPIRE_ID},
     data::GameDatabase,
+    diplomacy::{DiplomaticRelation, DiplomaticStance, TRADE_AGREEMENT_CREDITS_BONUS},
     events::{ActiveEvent, EventId},
     fleet::{
         starter_ship_designs, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId, ShipId,
@@ -52,6 +53,7 @@ pub struct GameState {
     pub event_flags: BTreeSet<String>,
     pub triggered_events: BTreeSet<EventId>,
     pub combat_reports: Vec<CombatReport>,
+    pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
     pub next_fleet_id: u32,
@@ -205,6 +207,10 @@ impl GameState {
 
         let ship_designs = starter_ship_designs();
         let next_design_id = (ship_designs.len() as u32) + 1;
+        let relations = ai_empires
+            .iter()
+            .map(|ai| DiplomaticRelation::new(ai.id))
+            .collect();
 
         Self {
             turn: 1,
@@ -222,6 +228,7 @@ impl GameState {
             event_flags: BTreeSet::new(),
             triggered_events: BTreeSet::new(),
             combat_reports: Vec::new(),
+            relations,
             game_result: None,
             next_colony_id,
             next_fleet_id,
@@ -325,6 +332,24 @@ impl GameState {
         Some(colony.yields(planet, db))
     }
 
+    /// Liefert die diplomatische Beziehung zu einer KI-Fraktion.
+    #[must_use]
+    pub fn relation(&self, empire_id: EmpireId) -> Option<&DiplomaticRelation> {
+        self.relations.iter().find(|r| r.empire_id == empire_id)
+    }
+
+    /// Liefert eine veränderliche Referenz auf die diplomatische Beziehung zu einer KI-Fraktion.
+    pub fn relation_mut(&mut self, empire_id: EmpireId) -> Option<&mut DiplomaticRelation> {
+        self.relations.iter_mut().find(|r| r.empire_id == empire_id)
+    }
+
+    /// Prüft, ob zwischen Spieler und einem anderen Imperium ein Kampfverbot (NAP/Handel) besteht.
+    #[must_use]
+    pub fn is_peaceful_with(&self, other: EmpireId) -> bool {
+        self.relation(other)
+            .is_some_and(|r| r.stance.prevents_combat())
+    }
+
     /// Berechnet das gesamte Pro-Runde-Einkommen des Spieler-Imperiums.
     #[must_use]
     pub fn empire_income(&self, db: &GameDatabase) -> EmpireIncome {
@@ -338,6 +363,11 @@ impl GameState {
                 let y = colony.yields(planet, db);
                 income.credits_per_turn += y.credits;
                 income.research_per_turn += y.research;
+            }
+        }
+        for rel in &self.relations {
+            if rel.stance == DiplomaticStance::TradeAgreement {
+                income.credits_per_turn += TRADE_AGREEMENT_CREDITS_BONUS;
             }
         }
         income

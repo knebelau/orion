@@ -227,7 +227,7 @@ impl eframe::App for OrionApp {
                     self.show_ship_designer = !self.show_ship_designer;
                 }
                 if ui
-                    .selectable_label(self.show_factions, "Fraktionen")
+                    .selectable_label(self.show_factions, "Diplomatie")
                     .clicked()
                 {
                     self.show_factions = !self.show_factions;
@@ -344,7 +344,11 @@ impl eframe::App for OrionApp {
             self.execute_command(cmd);
         }
 
-        draw_factions_window(ctx, &self.engine, &mut self.show_factions);
+        if let Some(diplo_cmd) =
+            draw_factions_window(ctx, &self.engine, &mut self.show_factions)
+        {
+            self.execute_command(diplo_cmd);
+        }
 
         if let Some(load_cmd) = draw_save_load_window(
             ctx,

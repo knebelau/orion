@@ -104,6 +104,49 @@ impl EventLog {
                     };
                     Some(format!("[R{turn}] Raumkampf in {sys}: {outcome_str}!"))
                 }
+                GameEvent::TreatyChanged {
+                    target_empire,
+                    new_stance,
+                } => {
+                    let name = engine
+                        .state()
+                        .empire_by_id(*target_empire)
+                        .map_or_else(|| format!("Fraktion {}", target_empire.0), |e| e.name.clone());
+                    Some(format!(
+                        "[R{turn}] Diplomatie mit {name}: {}.",
+                        new_stance.label()
+                    ))
+                }
+                GameEvent::GiftSent {
+                    target_empire,
+                    credits,
+                    new_trust,
+                } => {
+                    let name = engine
+                        .state()
+                        .empire_by_id(*target_empire)
+                        .map_or_else(|| format!("Fraktion {}", target_empire.0), |e| e.name.clone());
+                    Some(format!(
+                        "[R{turn}] Geschenk an {name} (-{credits} Cr, Vertrauen {new_trust:+})."
+                    ))
+                }
+                GameEvent::TechTraded {
+                    target_empire,
+                    offered,
+                    received,
+                } => {
+                    let name = engine
+                        .state()
+                        .empire_by_id(*target_empire)
+                        .map_or_else(|| format!("Fraktion {}", target_empire.0), |e| e.name.clone());
+                    let off = db
+                        .tech(offered)
+                        .map_or_else(|| offered.as_str().to_string(), |t| t.name.clone());
+                    let rec = db
+                        .tech(received)
+                        .map_or_else(|| received.as_str().to_string(), |t| t.name.clone());
+                    Some(format!("[R{turn}] Tech-Tausch mit {name}: {off} ↔ {rec}."))
+                }
                 GameEvent::GameLoaded { turn, seed } => {
                     Some(format!("[R{turn}] Spielstand geladen (Seed {seed})."))
                 }

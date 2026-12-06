@@ -3,6 +3,7 @@ pub mod colony;
 pub mod combat;
 pub mod command;
 pub mod data;
+pub mod diplomacy;
 pub mod events;
 pub mod fleet;
 pub mod galaxy;
@@ -22,6 +23,9 @@ pub use command::{GameCommand, GameError, GameEvent};
 pub use data::{
     BuildingDef, BuildingId, DataError, GameDatabase, HullDef, HullId, TechDef, TechId, WeaponDef,
     WeaponId,
+};
+pub use diplomacy::{
+    DiplomaticRelation, DiplomaticStance, PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
 };
 pub use events::{
     ActiveEvent, ActiveEventId, EventChoice, EventCondition, EventContext, EventDef, EventEffect,
@@ -289,6 +293,25 @@ impl GameEngine {
                 active_id,
                 choice_index,
             } => events::resolve_event(active_id, choice_index, &mut self.state, &self.db),
+            GameCommand::ProposeTreaty {
+                target_empire,
+                stance,
+            } => diplomacy::propose_treaty(&mut self.state, target_empire, stance),
+            GameCommand::SendGift {
+                target_empire,
+                credits,
+            } => diplomacy::send_gift(&mut self.state, target_empire, credits),
+            GameCommand::TradeTech {
+                target_empire,
+                offer_tech,
+                request_tech,
+            } => diplomacy::trade_tech(
+                &mut self.state,
+                &self.db,
+                target_empire,
+                offer_tech,
+                request_tech,
+            ),
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -860,6 +883,17 @@ impl GameEngine {
 
         // 2b. Raumkämpfe in Systemen mit feindlichen Flotten auswerten.
         events.extend(combat::resolve_system_combats(&mut self.state));
+
+        // 2c. Diplomatie & Handelsabkommen fortschreiben.
+        let (trade_bonus, ai_trade_bonuses) = diplomacy::advance_diplomacy_turn(&mut self.state);
+        credits_delta += trade_bonus;
+        for (ai_id, bonus) in ai_trade_bonuses {
+            if let Some((_, cr, _)) = ai_deltas.iter_mut().find(|(id, _, _)| *id == ai_id) {
+                *cr += bonus;
+            } else {
+                ai_deltas.push((ai_id, bonus, 0));
+            }
+        }
 
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;

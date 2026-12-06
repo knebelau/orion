@@ -63,10 +63,12 @@ pub fn resolve_system_combats(state: &mut GameState) -> Vec<GameEvent> {
             .fleets
             .iter()
             .any(|f| f.owner == player_id && f.orbiting_system() == Some(system.id) && !f.ships.is_empty());
-        let has_hostile = state
-            .fleets
-            .iter()
-            .any(|f| f.owner != player_id && f.orbiting_system() == Some(system.id) && !f.ships.is_empty());
+        let has_hostile = state.fleets.iter().any(|f| {
+            f.owner != player_id
+                && !state.is_peaceful_with(f.owner)
+                && f.orbiting_system() == Some(system.id)
+                && !f.ships.is_empty()
+        });
 
         if has_player && has_hostile {
             contested_systems.push((system.id, system.name.clone()));
@@ -115,7 +117,11 @@ fn resolve_single_combat(
         .fleets
         .iter()
         .enumerate()
-        .filter(|(_, f)| f.owner != player_id && f.orbiting_system() == Some(system_id))
+        .filter(|(_, f)| {
+            f.owner != player_id
+                && !state.is_peaceful_with(f.owner)
+                && f.orbiting_system() == Some(system_id)
+        })
         .map(|(i, _)| i)
         .collect();
 

@@ -2,9 +2,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    colony::ColonyId,
+    colony::{ColonyId, EmpireId},
     combat::{CombatOutcome, CombatReportId},
     data::{BuildingId, HullId, TechId, WeaponId},
+    diplomacy::DiplomaticStance,
     events::{ActiveEventId, EventId},
     fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{PlanetId, SystemId},
@@ -62,6 +63,22 @@ pub enum GameCommand {
     ResolveEvent {
         active_id: ActiveEventId,
         choice_index: usize,
+    },
+    /// Schlägt einer KI-Fraktion einen diplomatischen Vertrag (oder Krieg/Frieden) vor.
+    ProposeTreaty {
+        target_empire: EmpireId,
+        stance: DiplomaticStance,
+    },
+    /// Sendet ein Credits-Geschenk an eine KI-Fraktion zur Vertrauensbildung.
+    SendGift {
+        target_empire: EmpireId,
+        credits: i32,
+    },
+    /// Tauscht eine erforschte Technologie mit einer KI-Fraktion.
+    TradeTech {
+        target_empire: EmpireId,
+        offer_tech: TechId,
+        request_tech: TechId,
     },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
@@ -160,6 +177,23 @@ pub enum GameEvent {
         active_id: ActiveEventId,
         event_id: EventId,
         choice_index: usize,
+    },
+    /// Der diplomatische Status zu einer KI-Fraktion hat sich geändert.
+    TreatyChanged {
+        target_empire: EmpireId,
+        new_stance: DiplomaticStance,
+    },
+    /// Ein Credits-Geschenk wurde an eine KI-Fraktion gesendet.
+    GiftSent {
+        target_empire: EmpireId,
+        credits: i32,
+        new_trust: i32,
+    },
+    /// Zwei Technologien wurden mit einer KI-Fraktion getauscht.
+    TechTraded {
+        target_empire: EmpireId,
+        offered: TechId,
+        received: TechId,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
