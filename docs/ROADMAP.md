@@ -1,0 +1,156 @@
+# Roadmap – Orion
+
+Alle Meilensteine sind kleinteilig, sequenziell aufbauend und einzeln testbar. Jeder Meilenstein endet mit einem lauffähigen WASM-Build und grünen Pflicht-Checks (`cargo test`, `cargo check --target wasm32-unknown-unknown`, `cargo clippy`).
+
+---
+
+## [x] M1: Workspace-Grundgerüst, leeres egui-WASM-Fenster & GitHub Pages
+**Status:** Erledigt
+**Ziel:** End-to-End-Pipeline von lokalem Code bis zur laufenden Web-App auf GitHub Pages.
+
+- **Core (`moo-core`):**
+  - Workspace-Root `Cargo.toml` sowie `crates/moo-core` und `crates/moo-ui` anlegen.
+  - Minimales Skelett für `GameEngine`, `GameState` (z. B. `turn: u32`), `GameCommand::NoOp`, `GameError` und `GameEvent`.
+- **UI (`moo-ui`):**
+  - `eframe::App`-Implementierung (`OrionApp`) mit leerem Hauptfenster, Titelzeile ("Orion 4X") und Anzeige der aktuellen Runde aus `moo-core`.
+  - Native + WASM-Entrypoint (`wasm32`-Bootstrap mit `eframe::WebRunner`).
+- **Build & Deployment:**
+  - `index.html` und `Trunk.toml` (`public_url = "./"`).
+  - `.github/workflows/deploy.yml` mit `trunk build --release --public-url "./"` und `actions/deploy-pages`.
+- **Tests & Akzeptanz:**
+  - Unit-Test in `moo-core` für Initialzustand und `execute()`.
+  - `trunk build --release` erzeugt lauffähiges `dist/`-Bundle; GitHub Actions Workflow ist valide.
+
+---
+
+## M2: Deterministischer Galaxie-Generator & Interaktive Sternenkarte
+**Ziel:** Generierbare, erkundbare 2D-Sternenkarte im Browser.
+
+- **Core (`moo-core`):**
+  - Datenmodelle: `Galaxy`, `StarSystem` (ID, Name, Koordinaten, Sternentyp), `Planet` (Größe, Biom, Mineralienreichtum).
+  - Deterministischer Generator mit `rand::rngs::StdRng` (Mindestabstand zwischen Sternen, garantierte Heimatwelt-Qualität).
+  - `GameCommand::NewGame { seed: u64, system_count: usize }`.
+- **UI (`moo-ui`):**
+  - Interaktive 2D-Sternenkarte (`egui::Painter`) mit Zoom (Mausrad) und Pan (Drag).
+  - Klick auf Sternensystem selektiert es und zeigt Planeten-Details im rechten Seitenpanel.
+  - Eingabefeld für Seed + Button "Neue Galaxie".
+- **Tests & Akzeptanz:**
+  - Determinismus-Test: Identischer Seed liefert exakt identische `Galaxy`.
+  - Validierungstest: Keine überlappenden Sterne, erwartete Systemanzahl.
+
+---
+
+## M3: Kolonien, Ressourcen & Rundenende-Loop
+**Ziel:** Erster spielbarer Rundenzyklus mit Heimatkolonie und Wirtschafts-Simulation.
+
+- **Core (`moo-core`):**
+  - `Empire` (Credits, Forschungspunkte), `Colony` (Bevölkerung, Fokus-Zuweisung auf Nahrung / Produktion / Forschung).
+  - Beim Spielstart wird eine Heimatkolonie auf einem geeigneten Startplaneten angelegt.
+  - `GameCommand::SetColonyFocus { colony_id, ... }` und `GameCommand::EndTurn`.
+  - Rundenberechnung: Nahrungsüberschuss → Bevölkerungswachstum, Produktion, Credits, Forschung.
+- **UI (`moo-ui`):**
+  - Top-Bar: Rundennummer, Credits (+Einkommen/Runde), Forschung (+Punkte/Runde), Button "Runde beenden".
+  - Kolonie-Detailpanel für eigene Planeten mit Fokus-Reglern/Buttons.
+- **Tests & Akzeptanz:**
+  - Unit-Tests für Rundenwechsel, Bevölkerungswachstum, Ressourcen-Akkumulation und ungültige Fokus-Zuweisungen.
+
+---
+
+## M4: Data-Driven Engine (`assets/data/`) & Kolonie-Bauqueue
+**Ziel:** Spielinhalte aus externen `.ron`-Dateien laden und Gebäude auf Kolonien errichten.
+
+- **Core (`moo-core`):**
+  - `GameDatabase` lädt eingebettete Daten (`include_str!`) aus `assets/data/buildings.ron` (und Basis-Dateien für Techs/Rümpfe/Waffen) inkl. Referenz-Validierung.
+  - Bauqueue pro Kolonie (`GameCommand::QueueBuilding`, `GameCommand::CancelBuildItem`).
+  - Fertige Gebäude liefern Boni (z. B. +Produktion, +Forschung, +Nahrung) und kosten Unterhalt.
+- **UI (`moo-ui`):**
+  - Bauqueue-Bereich im Kolonie-Panel: verfügbare Gebäude, Produktionskosten, Restrunden, bereits gebaute Strukturen.
+- **Tests & Akzeptanz:**
+  - Unit-Tests für das Parsen und Validieren aller `assets/data/*.ron`-Dateien.
+  - Tests für Baufortschritt, Gebäude-Fertigstellung und Produktionsboni.
+
+---
+
+## M5: Flotten, Bewegung, Erkundung & Kolonisierung
+**Ziel:** Schiffe über die Sternenkarte bewegen, unbekannte Systeme aufdecken und neue Planeten kolonisieren.
+
+- **Core (`moo-core`):**
+  - `ShipDesign`, `Ship`, `Fleet`, Bewegungsgeschwindigkeit, Reiseberechnung über mehrere Runden.
+  - Startflotte (z. B. 1 Scout + 1 Kolonieschiff) im Heimatsystem.
+  - Fog of War / Sichtbarkeitsstatus pro System (`Unexplored`, `Explored`).
+  - `GameCommand::MoveFleet { fleet_id, target_system }` und `GameCommand::ColonizePlanet { fleet_id, planet_id }`.
+- **UI (`moo-ui`):**
+  - Flotten-Icons neben Sternen, Flugrouten-Linien mit verbleibender Reisezeit.
+  - Selektion einer Flotte → Rechtsklick/Ziel-Button auf Zielsystem zum Bewegen.
+  - Button "Kolonisieren", wenn ein Kolonieschiff im System mit unbewohntem Planeten steht.
+- **Tests & Akzeptanz:**
+  - Tests für Multi-Turn-Flug, System-Aufdeckung bei Ankunft, Kolonisierung (verbraucht Kolonieschiff) und Fehlerfälle.
+
+---
+
+## M6: Forschung & Technologiebaum
+**Ziel:** Datengetriebener Tech-Tree mit echten Freischaltungen.
+
+- **Core (`moo-core`):**
+  - Tech-Definitionen in `assets/data/techs.ron` (Kategorien, Forschungskosten, Voraussetzungen, freigeschaltete Gebäude/Schiffskomponenten).
+  - `GameCommand::SelectResearch { tech_id }`.
+  - Forschungspunkte fließen am Rundenende in die aktive Technologie; bei Abschluss Freischaltung + `GameEvent::TechResearched`.
+- **UI (`moo-ui`):**
+  - Forschungs-Modal/Tab: Übersicht erforschter, verfügbarer und gesperrter Technologien inkl. Fortschrittsbalken.
+- **Tests & Akzeptanz:**
+  - Tests für Abhängigkeitsprüfung (gesperrte Tech nicht wählbar), Tech-Abschluss und Freischaltung neuer Gebäude.
+
+---
+
+## M7: Erweiterbares `EventSystem` (Erkundungs- & Zufalls-Events)
+**Ziel:** Datengetriebenes Event-System (`Trigger → Condition → Choice → Effect`) mit ersten spielbaren Events.
+
+- **Core (`moo-core`):**
+  - Implementierung von `EventTrigger`, `EventCondition`, `EventChoice`, `EventEffect` und `ActiveEvent`.
+  - Erste 5–8 Events in `assets/data/events.ron` (z. B. Erkundungs-Anomalien, antike Ruinen, Ressourcenfunde, kleine Event-Kette via `FlagSet`/`TriggerFollowUp`).
+  - `GameCommand::ResolveEvent { active_id, choice_index }`; offene Pflicht-Events blockieren `EndTurn`.
+- **UI (`moo-ui`):**
+  - Event-Popup-Modal mit Beschreibung, Auswahl-Buttons und Effekt-Hinweisen.
+  - Kompaktes Ereignis-Log (letzte Meldungen/Runden-Highlights).
+- **Tests & Akzeptanz:**
+  - Tests für Trigger-Auslösung, Bedingungsfilter, deterministische Auswahl und Effekt-Anwendung.
+
+---
+
+## M8: Schiffsdesigner, Schiffsbau & Raumkampf (MVP)
+**Ziel:** Eigene Schiffe entwerfen, in Kolonien bauen und taktische/rundenbasierte Gefechte austragen.
+
+- **Core (`moo-core`):**
+  - Schiffs-Rümpfe und Waffen aus `assets/data/hulls.ron` und `assets/data/weapons.ron`.
+  - `GameCommand::SaveShipDesign` (Validierung von Platz/Energie/Tech-Freischaltung), Schiffsbau in Kolonie-Bauqueue.
+  - Deterministischer Raumkampf-Resolver bei feindlichem Aufeinandertreffen (z. B. neutrale Wächter/Piraten in reichen Systemen).
+- **UI (`moo-ui`):**
+  - Schiffsdesigner-Fenster (Rumpf wählen, Waffen/Module bestücken, Werte-Vorschau).
+  - Kampfbericht-Modal (Rundenverlauf, Verluste, Ergebnis).
+- **Tests & Akzeptanz:**
+  - Tests für Design-Validierung, Schiffsbau-Abschluss und deterministische Kampfauswertung.
+
+---
+
+## M9: KI-Gegner, Siegbedingungen & Save/Load
+**Ziel:** Vollständige Spielpartie gegen mindestens eine KI-Fraktion inkl. Speichern & Laden.
+
+- **Core (`moo-core`):**
+  - KI-Modul in `moo-core`, das pro Runde gültige `GameCommand`s generiert (Erkundung, Kolonisierung, Bau, Forschung, Flottenbewegung).
+  - Sieg-/Niederlage-Bedingungen (z. B. Eroberung oder Technologie-Sieg).
+  - Vollständige `serde`-Serialisierung von `GameState` (Save/Load als String).
+- **UI (`moo-ui`):**
+  - Speichern/Laden (Browser `localStorage` + JSON/RON Copy/Paste-Export).
+  - Sieg-/Niederlage-Bildschirm und Übersicht der bekannten Fraktionen.
+- **Tests & Akzeptanz:**
+  - Mehrere KI-Runden laufen deterministisch und ohne Fehler durch.
+  - Save/Load-Roundtrip-Test: Serialisierter und deserialisierter `GameState` ist identisch.
+
+---
+
+## M10+: Erweiterungen (Post-MVP)
+Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
+- **Pixelart-Sprites & visuelles Polish:** Eingebettete PNG-Sprites (`assets/sprites/` via `include_bytes!`) für Planeten, Schiffe und Events.
+- **Diplomatie & Handel:** Verträge, Nichtangriffspakte, Tech-Tausch.
+- **Erweiterte Galaxie-Topologie:** Größere Galaxien, Hyperlanes/Wurmlöcher, Nebel.
+- **Tiefere Event-Ketten:** Mehrstufige *Stellaris*-artige Story-Arcs und Anomalie-Forschung.
