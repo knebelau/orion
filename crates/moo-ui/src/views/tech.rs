@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use egui::{Color32, ProgressBar, RichText, ScrollArea, Ui};
 use moo_core::{GameCommand, GameEngine, TechDef, TechStatus};
 
 use crate::{i18n::I18n, responsive::UiLayout};
 
-/// Zeichnet das Forschungs-Modal (Technologiebaum, Fortschritt & Auswahl).
+/// Zeichnet das Forschungs-Modal (8 Forschungsfelder, MoO2-Stufenwahl, Fortschritt & Auswahl).
 /// Enthält keine Spiellogik – liest nur aus `GameEngine` und liefert ein optionales `GameCommand`.
 pub fn draw_tech_window(
     ctx: &egui::Context,
@@ -16,7 +18,7 @@ pub fn draw_tech_window(
     }
 
     let mut command = None;
-    let size = UiLayout::from_ctx(ctx).modal_size(540.0, 520.0);
+    let size = UiLayout::from_ctx(ctx).modal_size(640.0, 560.0);
 
     egui::Window::new(i18n.t("tech.window_title"))
         .id(egui::Id::new("orion_tech_window"))
@@ -26,11 +28,12 @@ pub fn draw_tech_window(
         .resizable(true)
         .show(ctx, |ui| {
             let research_state = &engine.state().empire.research;
+            let is_creative = engine.state().empire.modifiers.creative;
             let income = engine.empire_income();
             let db = engine.db();
 
             // Zusammenfassung der aktuellen Forschung
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let rp_str = format!("{:+}", income.research_per_turn);
                 ui.colored_label(
                     Color32::from_rgb(110, 200, 255),
@@ -44,6 +47,13 @@ pub fn draw_tech_window(
                         ("total", &db.techs.len().to_string()),
                     ],
                 ));
+                if is_creative {
+                    ui.separator();
+                    ui.colored_label(
+                        Color32::from_rgb(140, 235, 175),
+                        RichText::new(i18n.t("tech.creative_badge")).strong(),
+                    );
+                }
             });
 
             ui.add_space(6.0);
@@ -60,7 +70,11 @@ pub fn draw_tech_window(
                                 .strong()
                                 .color(Color32::from_rgb(130, 215, 255)),
                             );
-                            ui.label(format!("[{}]", active_tech.category));
+                            ui.label(format!(
+                                "[{} · {}]",
+                                active_tech.category,
+                                i18n.tf("tech.tier_label", &[("tier", &active_tech.tier.to_string())])
+                            ));
                         });
 
                         let fraction = if active_tech.cost > 0 {
@@ -90,61 +104,86 @@ pub fn draw_tech_window(
                 }
             } else {
                 egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.colored_label(Color32::from_rgb(255, 205, 110), i18n.t("tech.none_active"));
+                    ui.colored_label(
+                        Color32::from_rgb(255, 205, 110),
+                        i18n.t("tech.none_active"),
+                    );
                 });
             }
 
-            ui.add_space(8.0);
-            ui.separator();
+            ui.add_space(6.0);
 
-            let mut active_or_available = Vec::new();
-            let mut locked = Vec::new();
-            let mut researched = Vec::new();
+            // Feld-Filter (8 Forschungsfelder + Alle) über egui-Memory persistiert
+            let filter_id = egui::Id::new("orion_tech_field_filter");
+            let mut selected_field: Option<String> =
+                ui.ctx().data(|d| d.get_temp::<Option<String>>(filter_id)).unwrap_or(None);
 
+            let mut fields: Vec<String> = Vec::new();
             for tech in &db.techs {
-                match engine.tech_status(&tech.id) {
-                    Some(TechStatus::InProgress | TechStatus::Available) => {
-                        active_or_available.push(tech);
-                    }
-                    Some(TechStatus::Locked) => locked.push(tech),
-                    Some(TechStatus::Researched) => researched.push(tech),
-                    None => {}
+                if !fields.contains(&tech.category) {
+                    fields.push(tech.category.clone());
                 }
             }
 
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .selectable_label(selected_field.is_none(), i18n.t("tech.field.all"))
+                    .clicked()
+                {
+                    selected_field = None;
+                }
+                for field in &fields {
+                    let active = selected_field.as_deref() == Some(field.as_str());
+                    if ui.selectable_label(active, field).clicked() {
+                        selected_field = Some(field.clone());
+                    }
+                }
+            });
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(filter_id, selected_field.clone()));
+
+            ui.separator();
+
             ScrollArea::vertical().show(ui, |ui| {
-                ui.heading(i18n.t("tech.section.available"));
-                if active_or_available.is_empty() {
-                    ui.weak(i18n.t("tech.section.available_empty"));
-                } else {
-                    for tech in active_or_available {
-                        if let Some(cmd) = draw_tech_card(ui, engine, i18n, tech) {
-                            command = Some(cmd);
+                for field in &fields {
+                    if let Some(filter) = &selected_field {
+                        if filter != field {
+                            continue;
+                        }
+                    }
+
+                    // Nach Tier innerhalb des Feldes gruppieren
+                    let mut by_tier: BTreeMap<u8, Vec<&TechDef>> = BTreeMap::new();
+                    for tech in db.techs.iter().filter(|t| &t.category == field) {
+                        by_tier.entry(tech.tier).or_default().push(tech);
+                    }
+
+                    ui.heading(RichText::new(field).color(Color32::from_rgb(175, 215, 255)));
+                    for (tier, techs) in by_tier {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(i18n.tf(
+                                    "tech.tier_label",
+                                    &[("tier", &tier.to_string())],
+                                ))
+                                .strong(),
+                            );
+                            if !is_creative && techs.len() > 1 {
+                                ui.weak(i18n.tf(
+                                    "tech.tier_choice_hint",
+                                    &[("count", &techs.len().to_string())],
+                                ));
+                            }
+                        });
+                        for tech in techs {
+                            if let Some(cmd) = draw_tech_card(ui, engine, i18n, tech) {
+                                command = Some(cmd);
+                            }
+                            ui.add_space(3.0);
                         }
                         ui.add_space(4.0);
                     }
-                }
-
-                ui.add_space(10.0);
-                ui.heading(i18n.t("tech.section.locked"));
-                if locked.is_empty() {
-                    ui.weak(i18n.t("tech.section.locked_empty"));
-                } else {
-                    for tech in locked {
-                        draw_tech_card(ui, engine, i18n, tech);
-                        ui.add_space(4.0);
-                    }
-                }
-
-                ui.add_space(10.0);
-                ui.heading(i18n.t("tech.section.researched"));
-                if researched.is_empty() {
-                    ui.weak(i18n.t("tech.section.researched_empty"));
-                } else {
-                    for tech in researched {
-                        draw_tech_card(ui, engine, i18n, tech);
-                        ui.add_space(4.0);
-                    }
+                    ui.add_space(6.0);
                 }
             });
         });
@@ -164,25 +203,40 @@ fn draw_tech_card(
     let mut command = None;
 
     let (badge_text, badge_color) = match status {
-        TechStatus::Researched => (i18n.t("tech.badge.researched"), Color32::from_rgb(120, 220, 140)),
-        TechStatus::InProgress => (i18n.t("tech.badge.active"), Color32::from_rgb(110, 200, 255)),
-        TechStatus::Available => (i18n.t("tech.badge.available"), Color32::from_rgb(245, 215, 110)),
-        TechStatus::Locked => (i18n.t("tech.badge.locked"), Color32::from_rgb(160, 160, 175)),
+        TechStatus::Researched => (
+            i18n.t("tech.badge.researched"),
+            Color32::from_rgb(120, 220, 140),
+        ),
+        TechStatus::InProgress => (
+            i18n.t("tech.badge.active"),
+            Color32::from_rgb(110, 200, 255),
+        ),
+        TechStatus::Available => (
+            i18n.t("tech.badge.available"),
+            Color32::from_rgb(245, 215, 110),
+        ),
+        TechStatus::Skipped => (
+            i18n.t("tech.badge.skipped"),
+            Color32::from_rgb(195, 130, 130),
+        ),
+        TechStatus::Locked => (
+            i18n.t("tech.badge.locked"),
+            Color32::from_rgb(160, 160, 175),
+        ),
     };
 
     egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            let title_color = if status == TechStatus::Locked {
-                Color32::from_rgb(170, 170, 185)
-            } else {
-                Color32::WHITE
+        ui.horizontal_wrapped(|ui| {
+            let title_color = match status {
+                TechStatus::Locked | TechStatus::Skipped => Color32::from_rgb(165, 165, 180),
+                _ => Color32::WHITE,
             };
             ui.label(RichText::new(&tech.name).strong().color(title_color));
-            ui.weak(format!("[{}]", tech.category));
             ui.separator();
             ui.colored_label(badge_color, badge_text);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if status == TechStatus::Available && ui.button(i18n.t("tech.btn.research")).clicked()
+                if status == TechStatus::Available
+                    && ui.button(i18n.t("tech.btn.research")).clicked()
                 {
                     command = Some(GameCommand::SelectResearch {
                         tech_id: tech.id.clone(),
@@ -254,6 +308,9 @@ fn draw_tech_card(
         }
         for w in db.weapons_unlocked_by(&tech.id) {
             unlocks.push(i18n.tf("tech.unlock.weapon", &[("name", &w.name)]));
+        }
+        for s in db.systems_unlocked_by(&tech.id) {
+            unlocks.push(i18n.tf("tech.unlock.system", &[("name", &s.name)]));
         }
         if !unlocks.is_empty() {
             ui.small(i18n.tf("tech.unlocks", &[("list", &unlocks.join(" · "))]));

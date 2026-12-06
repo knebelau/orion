@@ -12,6 +12,7 @@ const EMBEDDED_BUILDINGS_RON: &str = include_str!("../../../assets/data/building
 const EMBEDDED_TECHS_RON: &str = include_str!("../../../assets/data/techs.ron");
 const EMBEDDED_HULLS_RON: &str = include_str!("../../../assets/data/hulls.ron");
 const EMBEDDED_WEAPONS_RON: &str = include_str!("../../../assets/data/weapons.ron");
+const EMBEDDED_SYSTEMS_RON: &str = include_str!("../../../assets/data/systems.ron");
 const EMBEDDED_EVENTS_RON: &str = include_str!("../../../assets/data/events.ron");
 const EMBEDDED_TRAITS_RON: &str = include_str!("../../../assets/data/traits.ron");
 const EMBEDDED_RACES_RON: &str = include_str!("../../../assets/data/races.ron");
@@ -52,6 +53,10 @@ const fn default_weapon_power() -> u32 {
     4
 }
 
+const fn default_tech_tier() -> u8 {
+    1
+}
+
 /// Typisierte Schiffsrumpf-ID aus `assets/data/hulls.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -74,6 +79,41 @@ impl WeaponId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// Typisierte Subsystem-ID aus `assets/data/systems.ron`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ShipSystemId(pub String);
+
+impl ShipSystemId {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Einbau-Slot eines Schiffs-Subsystems (pro Slot maximal 1 Modul pro Design).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ShipSystemSlot {
+    Shield,
+    Armor,
+    Computer,
+    Drive,
+    FuelCell,
+    Special,
+}
+
+impl ShipSystemSlot {
+    /// Alle verfügbaren Subsystem-Slots in kanonischer Anzeigereihenfolge.
+    pub const ALL: [Self; 6] = [
+        Self::Shield,
+        Self::Armor,
+        Self::Computer,
+        Self::Drive,
+        Self::FuelCell,
+        Self::Special,
+    ];
 }
 
 /// Statische Definition eines Kolonie-Gebäudes.
@@ -100,6 +140,14 @@ pub struct TechDef {
     #[serde(default)]
     pub description: String,
     pub cost: i32,
+    #[serde(default = "default_tech_tier")]
+    pub tier: u8,
+    /// Optionale Tier-Gruppe für MoO2-Wahlprinzip (1 aus N pro Stufe, außer bei `Creative`).
+    #[serde(default)]
+    pub tier_group: Option<String>,
+    /// Optionale Voraussetzung: Mindestens eine Tech aus dieser Tier-Gruppe muss erforscht sein.
+    #[serde(default)]
+    pub required_tier_group: Option<String>,
     pub prerequisites: Vec<TechId>,
 }
 
@@ -130,6 +178,35 @@ pub struct WeaponDef {
     #[serde(default = "default_weapon_power")]
     pub power: u32,
     pub cost: i32,
+    pub required_tech: Option<TechId>,
+}
+
+/// Statische Definition eines Schiffs-Subsystems aus `assets/data/systems.ron`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShipSystemDef {
+    pub id: ShipSystemId,
+    pub name: String,
+    pub slot: ShipSystemSlot,
+    #[serde(default)]
+    pub description: String,
+    pub space: u32,
+    pub power: u32,
+    pub cost: i32,
+    #[serde(default)]
+    pub shield_bonus: u32,
+    #[serde(default)]
+    pub armor_bonus: u32,
+    #[serde(default)]
+    pub hit_chance_bonus: i32,
+    #[serde(default)]
+    pub evasion_bonus: i32,
+    #[serde(default)]
+    pub initiative_bonus: i32,
+    #[serde(default)]
+    pub speed_bonus: f32,
+    #[serde(default)]
+    pub fuel_range_bonus: f32,
+    #[serde(default)]
     pub required_tech: Option<TechId>,
 }
 
@@ -172,6 +249,7 @@ pub struct GameDatabase {
     pub techs: Vec<TechDef>,
     pub hulls: Vec<HullDef>,
     pub weapons: Vec<WeaponDef>,
+    pub systems: Vec<ShipSystemDef>,
     pub events: Vec<EventDef>,
     pub traits: Vec<TraitDef>,
     pub races: Vec<RaceDef>,
@@ -180,11 +258,12 @@ pub struct GameDatabase {
 impl GameDatabase {
     /// Lädt und validiert die per `include_str!` eingebetteten Spieldaten.
     pub fn load_embedded() -> Result<Self, DataError> {
-        Self::from_all_ron_sources(
+        Self::from_all_ron_sources_with_systems(
             EMBEDDED_BUILDINGS_RON,
             EMBEDDED_TECHS_RON,
             EMBEDDED_HULLS_RON,
             EMBEDDED_WEAPONS_RON,
+            EMBEDDED_SYSTEMS_RON,
             EMBEDDED_EVENTS_RON,
             EMBEDDED_TRAITS_RON,
             EMBEDDED_RACES_RON,
@@ -198,11 +277,12 @@ impl GameDatabase {
         hulls_ron: &str,
         weapons_ron: &str,
     ) -> Result<Self, DataError> {
-        Self::from_all_ron_sources(
+        Self::from_all_ron_sources_with_systems(
             buildings_ron,
             techs_ron,
             hulls_ron,
             weapons_ron,
+            "[]",
             "[]",
             "[]",
             "[]",
@@ -217,11 +297,12 @@ impl GameDatabase {
         weapons_ron: &str,
         events_ron: &str,
     ) -> Result<Self, DataError> {
-        Self::from_all_ron_sources(
+        Self::from_all_ron_sources_with_systems(
             buildings_ron,
             techs_ron,
             hulls_ron,
             weapons_ron,
+            "[]",
             events_ron,
             "[]",
             "[]",
@@ -234,6 +315,30 @@ impl GameDatabase {
         techs_ron: &str,
         hulls_ron: &str,
         weapons_ron: &str,
+        events_ron: &str,
+        traits_ron: &str,
+        races_ron: &str,
+    ) -> Result<Self, DataError> {
+        Self::from_all_ron_sources_with_systems(
+            buildings_ron,
+            techs_ron,
+            hulls_ron,
+            weapons_ron,
+            "[]",
+            events_ron,
+            traits_ron,
+            races_ron,
+        )
+    }
+
+    /// Parst und validiert alle Spieldaten inkl. Schiffs-Subsystemen, Events, Traits und Völker.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_all_ron_sources_with_systems(
+        buildings_ron: &str,
+        techs_ron: &str,
+        hulls_ron: &str,
+        weapons_ron: &str,
+        systems_ron: &str,
         events_ron: &str,
         traits_ron: &str,
         races_ron: &str,
@@ -256,6 +361,11 @@ impl GameDatabase {
                 file: "weapons.ron",
                 message: e.to_string(),
             })?;
+        let systems: Vec<ShipSystemDef> =
+            ron::from_str(systems_ron).map_err(|e| DataError::ParseError {
+                file: "systems.ron",
+                message: e.to_string(),
+            })?;
         let events: Vec<EventDef> =
             ron::from_str(events_ron).map_err(|e| DataError::ParseError {
                 file: "events.ron",
@@ -276,6 +386,7 @@ impl GameDatabase {
             techs,
             hulls,
             weapons,
+            systems,
             events,
             traits,
             races,
@@ -326,6 +437,12 @@ impl GameDatabase {
         self.weapons.iter().find(|w| &w.id == id)
     }
 
+    /// Sucht eine Subsystem-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn ship_system(&self, id: &ShipSystemId) -> Option<&ShipSystemDef> {
+        self.systems.iter().find(|s| &s.id == id)
+    }
+
     /// Liefert alle Gebäude, die durch diese Technologie freigeschaltet werden.
     #[must_use]
     pub fn buildings_unlocked_by(&self, tech_id: &TechId) -> Vec<&BuildingDef> {
@@ -350,6 +467,24 @@ impl GameDatabase {
         self.weapons
             .iter()
             .filter(|w| w.required_tech.as_ref() == Some(tech_id))
+            .collect()
+    }
+
+    /// Liefert alle Schiffs-Subsysteme, die durch diese Technologie freigeschaltet werden.
+    #[must_use]
+    pub fn systems_unlocked_by(&self, tech_id: &TechId) -> Vec<&ShipSystemDef> {
+        self.systems
+            .iter()
+            .filter(|s| s.required_tech.as_ref() == Some(tech_id))
+            .collect()
+    }
+
+    /// Liefert alle Technologien einer bestimmten Tier-Gruppe.
+    #[must_use]
+    pub fn techs_in_tier_group(&self, group: &str) -> Vec<&TechDef> {
+        self.techs
+            .iter()
+            .filter(|t| t.tier_group.as_deref() == Some(group))
             .collect()
     }
 
@@ -466,6 +601,32 @@ impl GameDatabase {
                     return Err(DataError::UnknownTechReference {
                         source_table: "weapons.ron",
                         source_id: weapon.id.0.clone(),
+                        missing_tech: req.0.clone(),
+                    });
+                }
+            }
+        }
+
+        let mut system_ids = HashSet::new();
+        for sys in &self.systems {
+            if sys.cost <= 0 {
+                return Err(DataError::InvalidCost {
+                    table: "systems.ron",
+                    id: sys.id.0.clone(),
+                    cost: sys.cost,
+                });
+            }
+            if !system_ids.insert(&sys.id) {
+                return Err(DataError::DuplicateId {
+                    table: "systems.ron",
+                    id: sys.id.0.clone(),
+                });
+            }
+            if let Some(req) = &sys.required_tech {
+                if !tech_ids.contains(req) {
+                    return Err(DataError::UnknownTechReference {
+                        source_table: "systems.ron",
+                        source_id: sys.id.0.clone(),
                         missing_tech: req.0.clone(),
                     });
                 }

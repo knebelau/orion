@@ -498,6 +498,39 @@ impl GameState {
     /// Prüft, ob ein Zielsystem innerhalb der Treibstoff-Reichweite eines Imperiums liegt.
     #[must_use]
     pub fn is_system_in_fuel_range(&self, empire_id: EmpireId, target_system: SystemId) -> bool {
+        let max_range = self.empire_fuel_range(empire_id);
+        self.is_system_within_range_of_empire(empire_id, target_system, max_range)
+    }
+
+    /// Berechnet die effektive Treibstoff-Reichweite einer konkreten Flotte (Imperiums-Basis + Treibstoffzellen).
+    #[must_use]
+    pub fn fleet_fuel_range(&self, fleet_id: FleetId) -> f32 {
+        let Some(fleet) = self.fleet(fleet_id) else {
+            return BASE_FUEL_RANGE;
+        };
+        self.empire_fuel_range(fleet.owner) + fleet.fuel_range_bonus()
+    }
+
+    /// Prüft, ob ein Zielsystem innerhalb der Reichweite einer konkreten Flotte liegt.
+    #[must_use]
+    pub fn is_system_in_fleet_fuel_range(
+        &self,
+        fleet_id: FleetId,
+        target_system: SystemId,
+    ) -> bool {
+        let Some(fleet) = self.fleet(fleet_id) else {
+            return false;
+        };
+        let max_range = self.empire_fuel_range(fleet.owner) + fleet.fuel_range_bonus();
+        self.is_system_within_range_of_empire(fleet.owner, target_system, max_range)
+    }
+
+    fn is_system_within_range_of_empire(
+        &self,
+        empire_id: EmpireId,
+        target_system: SystemId,
+        max_range: f32,
+    ) -> bool {
         let Some(target) = self.galaxy.system(target_system) else {
             return false;
         };
@@ -510,7 +543,6 @@ impl GameState {
         if own_colony_systems.is_empty() {
             return true;
         }
-        let max_range = self.empire_fuel_range(empire_id);
         own_colony_systems.into_iter().any(|sys_id| {
             self.galaxy.system(sys_id).is_some_and(|home| {
                 (target.x - home.x).hypot(target.y - home.y) <= max_range + 0.01

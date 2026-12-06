@@ -293,7 +293,8 @@ pub fn resolve_event(
             }
             EventEffect::AddResearch(delta) => {
                 state.empire.research_points += *delta;
-                if let Some(tech_id) = state.empire.research.advance(*delta, db) {
+                let is_creative = state.empire.modifiers.creative;
+                if let Some(tech_id) = state.empire.research.advance(*delta, db, is_creative) {
                     emitted.push(GameEvent::TechResearched { tech_id });
                 }
             }

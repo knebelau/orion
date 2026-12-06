@@ -204,6 +204,24 @@ impl EventLog {
                     key: "events.log.design_saved",
                     args: vec![("turn", turn.to_string()), ("name", name.clone())],
                 }),
+                GameEvent::ShipRefitted {
+                    new_design_id,
+                    cost,
+                    ..
+                } => {
+                    let name = engine
+                        .state()
+                        .ship_design(*new_design_id)
+                        .map_or_else(|| format!("#{}", new_design_id.0), |d| d.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.ship_refitted",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("name", name),
+                            ("cost", cost.to_string()),
+                        ],
+                    })
+                }
                 GameEvent::CombatResolved {
                     system_id, outcome, ..
                 } => {

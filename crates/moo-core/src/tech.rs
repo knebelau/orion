@@ -16,6 +16,8 @@ pub enum TechStatus {
     InProgress,
     /// Alle Voraussetzungen erfüllt und zur Forschung wählbar.
     Available,
+    /// Durch Wahl einer alternativen Tech derselben Tier-Gruppe gesperrt (noch über Tausch/Spionage erlangbar).
+    Skipped,
     /// Mindestens eine Voraussetzung fehlt noch.
     Locked,
 }
@@ -24,6 +26,9 @@ pub enum TechStatus {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResearchState {
     pub unlocked_techs: BTreeSet<TechId>,
+    /// Technologien, die durch MoO2-Wahlprinzip (1 aus N pro Stufe) für reguläre Forschung gesperrt wurden.
+    #[serde(default)]
+    pub skipped_techs: BTreeSet<TechId>,
     pub active_tech: Option<TechId>,
     pub progress: i32,
 }
@@ -35,32 +40,82 @@ impl ResearchState {
         self.unlocked_techs.contains(tech_id)
     }
 
+    /// Prüft, ob eine Technologie durch Tier-Wahl übersprungen wurde.
+    #[must_use]
+    pub fn is_skipped(&self, tech_id: &TechId) -> bool {
+        self.skipped_techs.contains(tech_id)
+    }
+
+    /// Schaltet eine Technologie extern frei (z. B. durch Tech-Tausch oder Spionage),
+    /// auch wenn sie zuvor durch Tier-Wahl übersprungen wurde.
+    pub fn unlock_external(&mut self, tech_id: TechId) {
+        self.skipped_techs.remove(&tech_id);
+        if self.active_tech.as_ref() == Some(&tech_id) {
+            self.active_tech = None;
+            self.progress = 0;
+        }
+        self.unlocked_techs.insert(tech_id);
+    }
+
     /// Prüft, ob alle Voraussetzungen für eine Technologie erfüllt sind.
     #[must_use]
-    pub fn prerequisites_met(&self, tech: &TechDef) -> bool {
-        tech.prerequisites
+    pub fn prerequisites_met(&self, tech: &TechDef, db: &GameDatabase) -> bool {
+        let direct_ok = tech
+            .prerequisites
             .iter()
-            .all(|prereq| self.unlocked_techs.contains(prereq))
+            .all(|prereq| self.unlocked_techs.contains(prereq));
+        if !direct_ok {
+            return false;
+        }
+        if let Some(req_group) = &tech.required_tier_group {
+            let group_techs = db.techs_in_tier_group(req_group);
+            if !group_techs.is_empty()
+                && !group_techs
+                    .iter()
+                    .any(|t| self.unlocked_techs.contains(&t.id))
+            {
+                return false;
+            }
+        }
+        true
     }
 
     /// Prüft, ob eine Technologie aktuell zur Forschung ausgewählt werden kann.
     #[must_use]
-    pub fn can_research(&self, tech: &TechDef) -> bool {
-        !self.is_unlocked(&tech.id) && self.prerequisites_met(tech)
+    pub fn can_research(&self, tech: &TechDef, db: &GameDatabase) -> bool {
+        !self.is_unlocked(&tech.id)
+            && !self.is_skipped(&tech.id)
+            && self.prerequisites_met(tech, db)
     }
 
     /// Bestimmt den aktuellen Status einer Technologie.
     #[must_use]
-    pub fn status(&self, tech: &TechDef) -> TechStatus {
+    pub fn status(&self, tech: &TechDef, db: &GameDatabase) -> TechStatus {
         if self.is_unlocked(&tech.id) {
             TechStatus::Researched
+        } else if self.is_skipped(&tech.id) {
+            TechStatus::Skipped
         } else if self.active_tech.as_ref() == Some(&tech.id) {
             TechStatus::InProgress
-        } else if self.prerequisites_met(tech) {
+        } else if self.prerequisites_met(tech, db) {
             TechStatus::Available
         } else {
             TechStatus::Locked
         }
+    }
+
+    /// Prüft, ob das Imperium den gesamten Tech-Tree (alle erreichbaren Stufen) abgeschlossen hat.
+    #[must_use]
+    pub fn has_completed_tech_tree(&self, db: &GameDatabase) -> bool {
+        if db.techs.is_empty() {
+            return false;
+        }
+        if self.unlocked_techs.len() >= db.techs.len() {
+            return true;
+        }
+        db.techs
+            .iter()
+            .all(|t| self.unlocked_techs.contains(&t.id) || self.skipped_techs.contains(&t.id))
     }
 
     /// Wählt eine neue aktive Technologie nach Validierung gegen die `GameDatabase`.
@@ -83,7 +138,14 @@ impl ResearchState {
             )));
         }
 
-        if !self.prerequisites_met(tech) {
+        if self.is_skipped(&tech_id) {
+            return Err(GameError::InvalidCommand(format!(
+                "Technologie '{}' ist durch Stufenwahl gesperrt (nur über Tausch/Spionage erlangbar).",
+                tech.name
+            )));
+        }
+
+        if !self.prerequisites_met(tech, db) {
             return Err(GameError::InvalidCommand(format!(
                 "Voraussetzungen für Technologie '{}' sind noch nicht erfüllt.",
                 tech.name
@@ -100,7 +162,13 @@ impl ResearchState {
 
     /// Investiert Forschungspunkte in die aktive Technologie und gibt `Some(TechId)` zurück,
     /// sobald die Forschung abgeschlossen wurde.
-    pub fn advance(&mut self, research_points: i32, db: &GameDatabase) -> Option<TechId> {
+    /// Bei `!is_creative` werden Alternativen derselben Tier-Gruppe für reguläre Forschung gesperrt.
+    pub fn advance(
+        &mut self,
+        research_points: i32,
+        db: &GameDatabase,
+        is_creative: bool,
+    ) -> Option<TechId> {
         if research_points <= 0 {
             return None;
         }
@@ -115,6 +183,16 @@ impl ResearchState {
         self.progress += research_points;
         if self.progress >= tech.cost {
             self.unlocked_techs.insert(active_id.clone());
+            self.skipped_techs.remove(&active_id);
+            if !is_creative {
+                if let Some(group) = &tech.tier_group {
+                    for sibling in db.techs_in_tier_group(group) {
+                        if sibling.id != active_id && !self.unlocked_techs.contains(&sibling.id) {
+                            self.skipped_techs.insert(sibling.id.clone());
+                        }
+                    }
+                }
+            }
             self.active_tech = None;
             self.progress = 0;
             Some(active_id)
@@ -308,5 +386,121 @@ mod tests {
             .expect("Tech B wählen");
         assert_eq!(engine.state().empire.research.active_tech, Some(tech_b));
         assert_eq!(engine.state().empire.research.progress, 0);
+    }
+
+    #[test]
+    fn tier_group_choice_skips_siblings_for_non_creative_and_unlocks_tier_2() {
+        let mut engine = test_engine();
+        let orbital = TechId("orbital_construction".to_string());
+        let reinforced = TechId("reinforced_hulls".to_string());
+        let automated = TechId("automated_assembly".to_string());
+        let zortrium = TechId("zortrium_alloys".to_string());
+
+        assert_eq!(engine.tech_status(&reinforced), Some(TechStatus::Available));
+        assert_eq!(engine.tech_status(&zortrium), Some(TechStatus::Locked));
+
+        // Forschungsfokus maximieren und orbital_construction erforschen.
+        let colony_id = engine.state().colonies[0].id;
+        let pop = engine.state().colonies[0].population;
+        engine
+            .execute(GameCommand::SetColonyFocus {
+                colony_id,
+                farmers: pop / 2,
+                workers: 0,
+                scientists: pop - (pop / 2),
+            })
+            .expect("Fokus");
+        engine
+            .execute(GameCommand::SelectResearch {
+                tech_id: orbital.clone(),
+            })
+            .expect("Select");
+
+        for _ in 0..25 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("Event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("Turn");
+            if engine.tech_status(&orbital) == Some(TechStatus::Researched) {
+                break;
+            }
+        }
+
+        assert_eq!(engine.tech_status(&orbital), Some(TechStatus::Researched));
+        assert_eq!(engine.tech_status(&reinforced), Some(TechStatus::Skipped));
+        assert_eq!(engine.tech_status(&automated), Some(TechStatus::Skipped));
+        assert_eq!(engine.tech_status(&zortrium), Some(TechStatus::Available));
+
+        // Übersprungene Tech darf nicht regulär geforscht werden.
+        assert!(matches!(
+            engine.execute(GameCommand::SelectResearch {
+                tech_id: reinforced,
+            }),
+            Err(GameError::InvalidCommand(_))
+        ));
+    }
+
+    #[test]
+    fn creative_race_does_not_skip_tier_group_siblings() {
+        use crate::{GameConfig, RaceId, RaceSelection};
+
+        let cfg = GameConfig {
+            seed: Some(42),
+            player_race: RaceSelection::Preset(RaceId("psilons".to_string())),
+            ..GameConfig::default()
+        };
+        let mut engine = GameEngine::from_config(&cfg).expect("Psilons-Engine");
+        assert!(engine.state().empire.modifiers.creative);
+
+        let orbital = TechId("orbital_construction".to_string());
+        let reinforced = TechId("reinforced_hulls".to_string());
+
+        let colony_id = engine.state().colonies[0].id;
+        let pop = engine.state().colonies[0].population;
+        engine
+            .execute(GameCommand::SetColonyFocus {
+                colony_id,
+                farmers: pop / 2,
+                workers: 0,
+                scientists: pop - (pop / 2),
+            })
+            .expect("Fokus");
+        engine
+            .execute(GameCommand::SelectResearch {
+                tech_id: orbital.clone(),
+            })
+            .expect("Select");
+
+        for _ in 0..25 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("Event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("Turn");
+            if engine.tech_status(&orbital) == Some(TechStatus::Researched) {
+                break;
+            }
+        }
+
+        assert_eq!(engine.tech_status(&orbital), Some(TechStatus::Researched));
+        assert_eq!(
+            engine.tech_status(&reinforced),
+            Some(TechStatus::Available),
+            "Creative-Völker dürfen Alternativen derselben Stufe weiterhin erforschen"
+        );
+        engine
+            .execute(GameCommand::SelectResearch {
+                tech_id: reinforced,
+            })
+            .expect("Creative kann Geschwister-Tech wählen");
     }
 }

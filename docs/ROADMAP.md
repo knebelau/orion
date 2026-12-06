@@ -265,8 +265,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M18: Erweiterter Tech-Tree (MoO2-Wahlprinzip) & Schiffs-Subsysteme
-**Status:** Offen
+## [x] M18: Erweiterter Tech-Tree (MoO2-Wahlprinzip) & Schiffs-Subsysteme
+**Status:** Erledigt
 **Ziel:** Klassisches MoO2-Forschungsdilemma (Auswahl pro Tech-Stufe) und tiefere Schiffskonfiguration.
 
 - **Data (`assets/data/`):**

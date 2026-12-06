@@ -402,5 +402,32 @@
   "empire.planets.filter_rich": "Rich+ only",
   "empire.planets.uninhabited": "Uninhabited",
   "empire.planets.focus": "Focus",
-  "empire.planets.none": "No explored planets match the current filter."
+  "empire.planets.none": "No explored planets match the current filter.",
+
+  "tech.field.all": "All Fields",
+  "tech.tier_label": "Tier {tier}",
+  "tech.tier_choice_hint": "(Choose 1 of {count})",
+  "tech.creative_badge": "Creative: All choices per tier researchable",
+  "tech.badge.skipped": "Skipped (Trade/Espionage)",
+  "tech.unlock.system": "System: {name}",
+
+  "designer.equip_systems": "Subsystems (1 per slot):",
+  "designer.slot.shield": "Shield",
+  "designer.slot.armor": "Armor",
+  "designer.slot.computer": "Computer",
+  "designer.slot.drive": "Drive",
+  "designer.slot.fuel_cell": "Fuel Cell",
+  "designer.slot.special": "Special",
+  "designer.slot.none": "— None —",
+  "designer.stat.shields": "Shield: {val}",
+  "designer.stat.armor": "Armor: {val}",
+  "designer.stat.hit": "Hit: {val}%",
+  "designer.stat.evasion": "Evas.: {val}%",
+  "designer.stat.initiative": "Init.: {val}",
+  "designer.stat.fuel": "Range: +{val}",
+  "designer.refit_heading": "Refit Existing Ships (in Colony Orbit):",
+  "designer.refit_empty": "No own ships orbiting an own colony.",
+  "designer.refit_button": "Refit → {name} ({cost} Cr)",
+  "app.notice.ship_refitted": "Ship refitted to '{name}' (-{cost} Cr).",
+  "events.log.ship_refitted": "[T{turn}] Ship refitted to '{name}' (-{cost} Cr)."
 }

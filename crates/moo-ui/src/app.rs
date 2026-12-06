@@ -152,6 +152,21 @@ impl OrionApp {
                                     .tf("app.notice.design_saved", &[("name", &name)]),
                             );
                         }
+                        GameEvent::ShipRefitted {
+                            new_design_id,
+                            cost,
+                            ..
+                        } => {
+                            let name = self
+                                .engine
+                                .state()
+                                .ship_design(new_design_id)
+                                .map_or_else(|| format!("#{}", new_design_id.0), |d| d.name.clone());
+                            self.status_notice = Some(self.i18n.tf(
+                                "app.notice.ship_refitted",
+                                &[("name", &name), ("cost", &cost.to_string())],
+                            ));
+                        }
                         GameEvent::GameLoaded { turn, .. } => {
                             self.status_notice = Some(
                                 self.i18n

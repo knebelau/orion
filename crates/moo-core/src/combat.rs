@@ -135,66 +135,120 @@ fn resolve_single_combat(
     let mut attacker_ships_lost = Vec::new();
     let mut defender_ships_lost = Vec::new();
 
-    for round in 1..=MAX_COMBAT_ROUNDS {
-        let att_targets: Vec<(usize, usize)> = collect_alive_ships(state, &attacker_fleet_indices);
-        let def_targets: Vec<(usize, usize)> = collect_alive_ships(state, &defender_fleet_indices);
+    // Schild-Zustand pro Schiff (flotten_idx, schiff_idx) -> aktuelle Schilde
+    let mut shields_map: std::collections::BTreeMap<(usize, usize), u32> =
+        std::collections::BTreeMap::new();
+    for &(fi, si) in collect_alive_ships(state, &attacker_fleet_indices)
+        .iter()
+        .chain(collect_alive_ships(state, &defender_fleet_indices).iter())
+    {
+        shields_map.insert((fi, si), state.fleets[fi].ships[si].shields);
+    }
 
-        if att_targets.is_empty() || def_targets.is_empty() {
+    for round in 1..=MAX_COMBAT_ROUNDS {
+        let att_alive: Vec<(usize, usize)> = collect_alive_ships(state, &attacker_fleet_indices);
+        let def_alive: Vec<(usize, usize)> = collect_alive_ships(state, &defender_fleet_indices);
+
+        if att_alive.is_empty() || def_alive.is_empty() {
             break;
         }
 
-        let mut att_dmg_total = 0_u32;
-        let mut def_dmg_total = 0_u32;
-
-        // Angreifer schießen auf zufällige lebende Verteidiger.
-        let mut pending_def_damage = vec![0_u32; def_targets.len()];
-        for &(fi, si) in &att_targets {
-            let base_atk = state.fleets[fi].ships[si].attack;
-            let owner = state.fleets[fi].owner;
-            let atk = scale_attack_for_empire(state, owner, base_atk);
-            if atk > 0 {
-                let target_idx = rng.gen_range(0..def_targets.len());
-                pending_def_damage[target_idx] = pending_def_damage[target_idx].saturating_add(atk);
-                att_dmg_total = att_dmg_total.saturating_add(atk);
-            }
-        }
-
-        // Verteidiger schießen auf zufällige lebende Angreifer.
-        let mut pending_att_damage = vec![0_u32; att_targets.len()];
-        for &(fi, si) in &def_targets {
-            let base_atk = state.fleets[fi].ships[si].attack;
-            let owner = state.fleets[fi].owner;
-            let atk = scale_attack_for_empire(state, owner, base_atk);
-            if atk > 0 {
-                let target_idx = rng.gen_range(0..att_targets.len());
-                pending_att_damage[target_idx] = pending_att_damage[target_idx].saturating_add(atk);
-                def_dmg_total = def_dmg_total.saturating_add(atk);
-            }
-        }
-
-        // Schaden anwenden und Verluste zählen.
-        let mut def_losses = 0_u32;
-        for (idx, &(fi, si)) in def_targets.iter().enumerate() {
-            let dmg = pending_def_damage[idx];
-            if dmg > 0 {
-                let ship = &mut state.fleets[fi].ships[si];
-                ship.current_hp = ship.current_hp.saturating_sub(dmg);
-                if ship.current_hp == 0 {
-                    def_losses += 1;
-                    defender_ships_lost.push(ship.name.clone());
+        // Ab Runde 2 laden Schilde teilweise nach (25%, mindestens 1 falls Schilde vorhanden).
+        if round > 1 {
+            for &(fi, si) in att_alive.iter().chain(def_alive.iter()) {
+                let max_s = state.fleets[fi].ships[si].shields;
+                if max_s > 0 {
+                    let cur = shields_map.entry((fi, si)).or_insert(0);
+                    let recharge = (max_s / 4).max(1);
+                    *cur = (*cur + recharge).min(max_s);
                 }
             }
         }
 
+        // Alle lebenden Schiffe nach Initiative absteigend sortieren (deterministischer Tie-Breaker).
+        let mut turn_order: Vec<(bool, usize, usize, i32)> = Vec::new();
+        for &(fi, si) in &att_alive {
+            turn_order.push((true, fi, si, state.fleets[fi].ships[si].initiative));
+        }
+        for &(fi, si) in &def_alive {
+            turn_order.push((false, fi, si, state.fleets[fi].ships[si].initiative));
+        }
+        turn_order.sort_by(|a, b| {
+            b.3.cmp(&a.3)
+                .then_with(|| b.0.cmp(&a.0))
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+        });
+
+        let mut att_dmg_total = 0_u32;
+        let mut def_dmg_total = 0_u32;
         let mut att_losses = 0_u32;
-        for (idx, &(fi, si)) in att_targets.iter().enumerate() {
-            let dmg = pending_att_damage[idx];
-            if dmg > 0 {
-                let ship = &mut state.fleets[fi].ships[si];
-                ship.current_hp = ship.current_hp.saturating_sub(dmg);
-                if ship.current_hp == 0 {
-                    att_losses += 1;
-                    attacker_ships_lost.push(ship.name.clone());
+        let mut def_losses = 0_u32;
+        let mut any_weapon_fired = false;
+
+        for (is_attacker, fi, si, _) in turn_order {
+            if state.fleets[fi].ships[si].current_hp == 0 {
+                continue;
+            }
+            let base_atk = state.fleets[fi].ships[si].attack;
+            let owner = state.fleets[fi].owner;
+            let atk = scale_attack_for_empire(state, owner, base_atk);
+            if atk == 0 {
+                continue;
+            }
+
+            let enemy_targets = if is_attacker {
+                collect_alive_ships(state, &defender_fleet_indices)
+            } else {
+                collect_alive_ships(state, &attacker_fleet_indices)
+            };
+            if enemy_targets.is_empty() {
+                break;
+            }
+
+            any_weapon_fired = true;
+            let target_idx = rng.gen_range(0..enemy_targets.len());
+            let (t_fi, t_si) = enemy_targets[target_idx];
+
+            let hit_bonus = state.fleets[fi].ships[si].hit_chance_bonus;
+            let target_evasion = state.fleets[t_fi].ships[t_si].evasion;
+            let hit_chance = (70 + hit_bonus - target_evasion).clamp(15, 98) as u32;
+            let roll = rng.gen_range(0..100_u32);
+            if roll >= hit_chance {
+                continue;
+            }
+
+            // Schilde absorbieren zuerst, danach reduziert Panzerung den Hüllenschaden (mind. 1).
+            let target_shield = shields_map.entry((t_fi, t_si)).or_insert(0);
+            let absorbed = atk.min(*target_shield);
+            *target_shield = target_shield.saturating_sub(absorbed);
+            let remaining = atk.saturating_sub(absorbed);
+
+            let hull_dmg = if remaining > 0 {
+                let armor = state.fleets[t_fi].ships[t_si].armor;
+                remaining.saturating_sub(armor).max(1)
+            } else {
+                0
+            };
+
+            let effective_dmg = absorbed.saturating_add(hull_dmg);
+            if is_attacker {
+                att_dmg_total = att_dmg_total.saturating_add(effective_dmg);
+            } else {
+                def_dmg_total = def_dmg_total.saturating_add(effective_dmg);
+            }
+
+            if hull_dmg > 0 {
+                let target_ship = &mut state.fleets[t_fi].ships[t_si];
+                target_ship.current_hp = target_ship.current_hp.saturating_sub(hull_dmg);
+                if target_ship.current_hp == 0 {
+                    if is_attacker {
+                        def_losses += 1;
+                        defender_ships_lost.push(target_ship.name.clone());
+                    } else {
+                        att_losses += 1;
+                        attacker_ships_lost.push(target_ship.name.clone());
+                    }
                 }
             }
         }
@@ -207,8 +261,8 @@ fn resolve_single_combat(
             defender_losses: def_losses,
         });
 
-        // Falls keine Seite mehr Schaden austeilen kann, Kampf beenden.
-        if att_dmg_total == 0 && def_dmg_total == 0 {
+        // Falls keine Seite überhaupt Waffen abfeuern kann, Kampf beenden.
+        if !any_weapon_fired {
             break;
         }
     }
@@ -297,6 +351,7 @@ mod tests {
                 WeaponId("laser_cannon".to_string()),
                 WeaponId("laser_cannon".to_string()),
             ],
+            systems: Vec::new(),
         });
         assert!(matches!(err_power, Err(GameError::InvalidCommand(_))));
 
@@ -305,6 +360,7 @@ mod tests {
             name: "Gesperrte Fregatte".to_string(),
             hull_id: HullId("frigate_hull".to_string()),
             weapons: vec![WeaponId("laser_cannon".to_string())],
+            systems: Vec::new(),
         });
         assert!(matches!(err_tech, Err(GameError::InvalidCommand(_))));
 
@@ -317,6 +373,7 @@ mod tests {
                     WeaponId("laser_cannon".to_string()),
                     WeaponId("laser_cannon".to_string()),
                 ],
+                systems: Vec::new(),
             })
             .expect("Gültiges Design muss speicherbar sein");
 
@@ -353,6 +410,7 @@ mod tests {
                 name: "Korvette I".to_string(),
                 hull_id: HullId("scout_hull".to_string()),
                 weapons: vec![WeaponId("missile_rack".to_string())],
+                systems: Vec::new(),
             })
             .expect("Design speichern");
 
@@ -469,5 +527,108 @@ mod tests {
         assert_eq!(report.system_id, pirate_system);
         // Einzelner Scout (10 HP, 4 ATK) verliert gegen Piraten-Jäger (14 HP, 5 ATK).
         assert_eq!(report.outcome, CombatOutcome::DefenderVictory);
+    }
+
+    #[test]
+    fn ship_subsystems_refit_and_combat_bonuses_work() {
+        use crate::ShipSystemId;
+
+        let mut engine = test_engine(42);
+        // Doppelter Shield-Slot muss abgelehnt werden.
+        assert!(engine
+            .execute(GameCommand::SaveShipDesign {
+                name: "Doppelschild".to_string(),
+                hull_id: HullId("scout_hull".to_string()),
+                weapons: vec![WeaponId("laser_cannon".to_string())],
+                systems: vec![
+                    ShipSystemId("deflector_shield".to_string()),
+                    ShipSystemId("deflector_shield".to_string()),
+                ],
+            })
+            .is_err());
+
+        // Gültiges Upgrade-Design für scout_hull: 2x Laser (10 space, 8 power) + Deflektor (4, 3) + Titan (3, 0) + Treibstoffzelle (3, 0) = 20/20 space, 11/12 power.
+        engine
+            .execute(GameCommand::SaveShipDesign {
+                name: "Aufklärer Mk II".to_string(),
+                hull_id: HullId("scout_hull".to_string()),
+                weapons: vec![
+                    WeaponId("laser_cannon".to_string()),
+                    WeaponId("laser_cannon".to_string()),
+                ],
+                systems: vec![
+                    ShipSystemId("deflector_shield".to_string()),
+                    ShipSystemId("titanium_armor".to_string()),
+                    ShipSystemId("standard_fuel_cells".to_string()),
+                ],
+            })
+            .expect("Subsystem-Design speichern");
+
+        let new_design_id = ShipDesignId(3);
+        let design = engine.state().ship_design(new_design_id).expect("Design");
+        assert_eq!(design.shields, 5);
+        assert_eq!(design.armor, 2);
+        assert!(design.fuel_range_bonus > 100.0);
+
+        // Start-Scout per Refit auf Mk II aufrüsten.
+        let scout_ship_id = engine.state().fleet(FleetId(1)).expect("Fleet 1").ships[0].id;
+        let credits_before = engine.state().empire.credits;
+        let refit_events = engine
+            .execute(GameCommand::RefitShip {
+                fleet_id: FleetId(1),
+                ship_id: scout_ship_id,
+                new_design_id,
+            })
+            .expect("Refit muss im Heimatorbit klappen");
+        assert!(refit_events
+            .iter()
+            .any(|e| matches!(e, GameEvent::ShipRefitted { .. })));
+        assert!(engine.state().empire.credits < credits_before);
+
+        let upgraded = &engine.state().fleet(FleetId(1)).expect("Fleet 1").ships[0];
+        assert_eq!(upgraded.shields, 5);
+        assert_eq!(upgraded.armor, 2);
+        assert_eq!(upgraded.attack, 8);
+
+        // Der aufgerüstete Scout besiegt nun den Piraten-Jäger!
+        let pirate_system = engine
+            .state()
+            .fleets
+            .iter()
+            .find(|f| f.owner == PIRATE_EMPIRE_ID)
+            .and_then(|f| f.orbiting_system())
+            .expect("Piratensystem");
+        engine
+            .execute(GameCommand::MoveFleet {
+                fleet_id: FleetId(1),
+                target_system: pirate_system,
+            })
+            .expect("Move");
+
+        let mut outcome = None;
+        for _ in 0..40 {
+            while let Some(active) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: active.id,
+                        choice_index: 0,
+                    })
+                    .expect("Resolve");
+            }
+            let evs = engine.execute(GameCommand::EndTurn).expect("Turn");
+            for ev in evs {
+                if let GameEvent::CombatResolved { outcome: o, .. } = ev {
+                    outcome = Some(o);
+                }
+            }
+            if outcome.is_some() {
+                break;
+            }
+        }
+        assert_eq!(
+            outcome,
+            Some(CombatOutcome::AttackerVictory),
+            "Mit Schilden & Panzerung ausgerüsteter Scout Mk II muss Piraten-Jäger besiegen"
+        );
     }
 }

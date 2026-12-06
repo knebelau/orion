@@ -262,23 +262,11 @@ pub fn trade_tech(
         )));
     }
 
-    // Technologien austauschen.
-    state
-        .empire
-        .research
-        .unlocked_techs
-        .insert(request_tech.clone());
-    if state.empire.research.active_tech.as_ref() == Some(&request_tech) {
-        state.empire.research.active_tech = None;
-        state.empire.research.progress = 0;
-    }
+    // Technologien austauschen (schaltet auch durch Tier-Wahl übersprungene Techs frei).
+    state.empire.research.unlock_external(request_tech.clone());
 
     if let Some(ai_mut) = state.empire_by_id_mut(target_empire) {
-        ai_mut.research.unlocked_techs.insert(offer_tech.clone());
-        if ai_mut.research.active_tech.as_ref() == Some(&offer_tech) {
-            ai_mut.research.active_tech = None;
-            ai_mut.research.progress = 0;
-        }
+        ai_mut.research.unlock_external(offer_tech.clone());
     }
 
     if let Some(rel_mut) = state.relation_mut(target_empire) {

@@ -27,7 +27,7 @@ pub fn generate_ai_commands(
         if let Some(best_tech) = db
             .techs
             .iter()
-            .filter(|t| ai_empire.research.can_research(t))
+            .filter(|t| ai_empire.research.can_research(t, db))
             .min_by_key(|t| t.cost)
         {
             commands.push(GameCommand::SelectResearch {

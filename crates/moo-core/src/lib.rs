@@ -29,8 +29,8 @@ pub use config::{
     MIN_AI_COUNT,
 };
 pub use data::{
-    BuildingDef, BuildingId, DataError, GameDatabase, HullDef, HullId, TechDef, TechId, WeaponDef,
-    WeaponId,
+    BuildingDef, BuildingId, DataError, GameDatabase, HullDef, HullId, ShipSystemDef, ShipSystemId,
+    ShipSystemSlot, TechDef, TechId, WeaponDef, WeaponId,
 };
 pub use diplomacy::{
     DiplomaticRelation, DiplomaticStance, PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
@@ -40,9 +40,9 @@ pub use events::{
     EventId, EventTrigger,
 };
 pub use fleet::{
-    calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId,
-    ShipDesignPreview, ShipId, BASE_FUEL_RANGE, COLONY_SHIP_SPEED, FUSION_POWER_RANGE_BONUS,
-    NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
+    calculate_refit_cost, calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipDesign,
+    ShipDesignId, ShipDesignPreview, ShipId, BASE_FUEL_RANGE, COLONY_SHIP_SPEED,
+    FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
 };
 pub use galaxy::{
     Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
@@ -194,6 +194,20 @@ impl GameEngine {
             .collect()
     }
 
+    /// Liefert alle für das Imperium freigeschalteten Schiffs-Subsysteme.
+    #[must_use]
+    pub fn unlocked_systems(&self) -> Vec<&ShipSystemDef> {
+        self.db
+            .systems
+            .iter()
+            .filter(|s| {
+                s.required_tech
+                    .as_ref()
+                    .is_none_or(|req| self.state.empire.research.is_unlocked(req))
+            })
+            .collect()
+    }
+
     /// Berechnet eine Live-Vorschau für den Schiffsdesigner im UI.
     #[must_use]
     pub fn preview_ship_design(
@@ -201,15 +215,46 @@ impl GameEngine {
         name: &str,
         hull_id: &HullId,
         weapons: &[WeaponId],
+        systems: &[ShipSystemId],
     ) -> Option<ShipDesignPreview> {
-        fleet::preview_ship_design(name, hull_id, weapons, &self.state.empire.research, &self.db)
+        fleet::preview_ship_design(
+            name,
+            hull_id,
+            weapons,
+            systems,
+            &self.state.empire.research,
+            &self.db,
+        )
+    }
+
+    /// Berechnet die Refit-Kosten in Credits für ein Schiff und ein Ziel-Design (gleicher Rumpf).
+    #[must_use]
+    pub fn refit_cost_for_ship(
+        &self,
+        fleet_id: FleetId,
+        ship_id: ShipId,
+        new_design_id: ShipDesignId,
+    ) -> Option<i32> {
+        let fleet = self.state.fleet(fleet_id)?;
+        let ship = fleet.ships.iter().find(|s| s.id == ship_id)?;
+        let new_design = self.state.ship_design(new_design_id)?;
+        if ship.hull_id != new_design.hull_id {
+            return None;
+        }
+        let old_cost = ship
+            .design_id
+            .and_then(|id| self.state.ship_design(id))
+            .map(|d| d.cost)
+            .or_else(|| self.db.hull(&ship.hull_id).map(|h| h.cost))
+            .unwrap_or(0);
+        Some(calculate_refit_cost(old_cost, new_design.cost))
     }
 
     /// Liefert den aktuellen Forschungsstatus einer Technologie.
     #[must_use]
     pub fn tech_status(&self, tech_id: &TechId) -> Option<TechStatus> {
         let def = self.db.tech(tech_id)?;
-        Some(self.state.empire.research.status(def))
+        Some(self.state.empire.research.status(def, &self.db))
     }
 
     /// Schätzt die verbleibenden Runden bis zum Abschluss einer Technologie.
@@ -380,7 +425,13 @@ impl GameEngine {
                 name,
                 hull_id,
                 weapons,
-            } => self.save_ship_design(name, hull_id, weapons),
+                systems,
+            } => self.save_ship_design(name, hull_id, weapons, systems),
+            GameCommand::RefitShip {
+                fleet_id,
+                ship_id,
+                new_design_id,
+            } => self.refit_ship(fleet_id, ship_id, new_design_id),
             GameCommand::MoveFleet {
                 fleet_id,
                 target_system,
@@ -607,12 +658,14 @@ impl GameEngine {
         name: String,
         hull_id: HullId,
         weapons: Vec<WeaponId>,
+        systems: Vec<ShipSystemId>,
     ) -> Result<Vec<GameEvent>, GameError> {
         let trimmed = name.trim().to_string();
         let preview = fleet::validate_ship_design(
             &trimmed,
             &hull_id,
             &weapons,
+            &systems,
             &self.state.empire.research,
             &self.db,
         )?;
@@ -625,9 +678,16 @@ impl GameEngine {
             name: trimmed.clone(),
             hull_id,
             weapons,
+            systems,
             cost: preview.cost,
             max_hp: preview.max_hp,
             attack: preview.attack,
+            shields: preview.shields,
+            armor: preview.armor,
+            hit_chance_bonus: preview.hit_chance_bonus,
+            evasion: preview.evasion,
+            initiative: preview.initiative,
+            fuel_range_bonus: preview.fuel_range_bonus,
             space_used: preview.space_used,
             power_used: preview.power_used,
             speed: preview.speed,
@@ -637,6 +697,85 @@ impl GameEngine {
         Ok(vec![GameEvent::ShipDesignSaved {
             design_id,
             name: trimmed,
+        }])
+    }
+
+    fn refit_ship(
+        &mut self,
+        fleet_id: FleetId,
+        ship_id: ShipId,
+        new_design_id: ShipDesignId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(fleet_idx) = self.state.fleets.iter().position(|f| f.id == fleet_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Flotte {:?} existiert nicht.",
+                fleet_id
+            )));
+        };
+        if self.state.fleets[fleet_idx].owner != player_id {
+            return Err(GameError::InvalidCommand(
+                "Nur eigene Schiffe können umgerüstet werden.".to_string(),
+            ));
+        }
+        let Some(orbit_sys) = self.state.fleets[fleet_idx].orbiting_system() else {
+            return Err(GameError::InvalidCommand(
+                "Refit ist nur im Orbit einer eigenen Kolonie möglich.".to_string(),
+            ));
+        };
+        let has_own_colony = self
+            .state
+            .colonies
+            .iter()
+            .any(|c| c.owner == player_id && c.system_id == orbit_sys);
+        if !has_own_colony {
+            return Err(GameError::InvalidCommand(
+                "Für ein Refit muss die Flotte im Orbit einer eigenen Kolonie stehen.".to_string(),
+            ));
+        }
+
+        let Some(new_design) = self.state.ship_design(new_design_id).cloned() else {
+            return Err(GameError::InvalidCommand(format!(
+                "Unbekanntes Schiffsdesign {:?}.",
+                new_design_id
+            )));
+        };
+
+        let Some(ship_idx) = self.state.fleets[fleet_idx]
+            .ships
+            .iter()
+            .position(|s| s.id == ship_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Schiff {:?} nicht in Flotte {:?} gefunden.",
+                ship_id, fleet_id
+            )));
+        };
+
+        if self.state.fleets[fleet_idx].ships[ship_idx].hull_id != new_design.hull_id {
+            return Err(GameError::InvalidCommand(
+                "Refit ist nur auf ein Design mit demselben Schiffsrumpf möglich.".to_string(),
+            ));
+        }
+
+        let cost = self
+            .refit_cost_for_ship(fleet_id, ship_id, new_design_id)
+            .unwrap_or(15);
+        if self.state.empire.credits < cost {
+            return Err(GameError::InvalidCommand(format!(
+                "Nicht genügend Credits für Refit ({} benötigt, {} vorhanden).",
+                cost, self.state.empire.credits
+            )));
+        }
+
+        self.state.empire.credits -= cost;
+        self.state.fleets[fleet_idx].ships[ship_idx].apply_refit(&new_design);
+
+        Ok(vec![GameEvent::ShipRefitted {
+            fleet_id,
+            ship_id,
+            new_design_id,
+            cost,
         }])
     }
 
@@ -925,11 +1064,14 @@ impl GameEngine {
             ));
         }
 
-        if !self.state.is_system_in_fuel_range(empire_id, target_system) {
+        if !self
+            .state
+            .is_system_in_fleet_fuel_range(fleet_id, target_system)
+        {
             return Err(GameError::InvalidCommand(format!(
                 "Zielsystem '{}' liegt außerhalb der Treibstoff-Reichweite ({:.0}).",
                 dest.name,
-                self.state.empire_fuel_range(empire_id)
+                self.state.fleet_fuel_range(fleet_id)
             )));
         }
 
@@ -1482,17 +1624,19 @@ impl GameEngine {
             if let Some(ai_emp) = self.state.empire_by_id_mut(ai_id) {
                 ai_emp.credits += ai_cr;
                 ai_emp.research_points += ai_rp;
-                ai_emp.research.advance(ai_rp, &self.db);
+                let ai_creative = ai_emp.modifiers.creative;
+                ai_emp.research.advance(ai_rp, &self.db, ai_creative);
             }
         }
 
         // 3. Forschungspunkte in die aktive Technologie investieren.
         let mut tech_completed = false;
-        if let Some(tech_id) = self
-            .state
-            .empire
-            .research
-            .advance(research_delta, &self.db)
+        let player_creative = self.state.empire.modifiers.creative;
+        if let Some(tech_id) =
+            self.state
+                .empire
+                .research
+                .advance(research_delta, &self.db, player_creative)
         {
             tech_completed = true;
             events.push(GameEvent::TechResearched { tech_id });
@@ -1586,9 +1730,8 @@ impl GameEngine {
             }
         }
 
-        let total_techs = self.db.techs.len();
-        if total_techs > 0 {
-            if self.state.empire.research.unlocked_techs.len() >= total_techs {
+        if !self.db.techs.is_empty() {
+            if self.state.empire.research.has_completed_tech_tree(&self.db) {
                 return Some(GameResult {
                     winner: player_id,
                     winner_name: self.state.empire.name.clone(),
@@ -1597,7 +1740,7 @@ impl GameEngine {
                 });
             }
             for ai in &self.state.ai_empires {
-                if ai.research.unlocked_techs.len() >= total_techs {
+                if ai.research.has_completed_tech_tree(&self.db) {
                     return Some(GameResult {
                         winner: ai.id,
                         winner_name: ai.name.clone(),

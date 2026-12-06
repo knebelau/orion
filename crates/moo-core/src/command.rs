@@ -5,7 +5,7 @@ use crate::{
     colony::{ColonyId, EmpireId, EndlessProject},
     combat::{CombatOutcome, CombatReportId},
     config::GameConfig,
-    data::{BuildingId, HullId, TechId, WeaponId},
+    data::{BuildingId, HullId, ShipSystemId, TechId, WeaponId},
     diplomacy::DiplomaticStance,
     events::{ActiveEventId, EventId},
     fleet::{FleetId, ShipDesignId, ShipId},
@@ -65,6 +65,14 @@ pub enum GameCommand {
         name: String,
         hull_id: HullId,
         weapons: Vec<WeaponId>,
+        #[serde(default)]
+        systems: Vec<ShipSystemId>,
+    },
+    /// Rüstet ein bestehendes Schiff im Orbit einer eigenen Kolonie gegen Credits auf ein neues Design um (Refit).
+    RefitShip {
+        fleet_id: FleetId,
+        ship_id: ShipId,
+        new_design_id: ShipDesignId,
     },
     /// Schickt eine im Orbit befindliche Flotte zu einem Zielsystem.
     MoveFleet {
@@ -172,6 +180,13 @@ pub enum GameEvent {
     ShipDesignSaved {
         design_id: ShipDesignId,
         name: String,
+    },
+    /// Ein bestehendes Schiff wurde per Refit auf ein neues Design umgerüstet.
+    ShipRefitted {
+        fleet_id: FleetId,
+        ship_id: ShipId,
+        new_design_id: ShipDesignId,
+        cost: i32,
     },
     /// Ein Raumgefecht wurde ausgewertet und ein Kampfbericht erstellt.
     CombatResolved {

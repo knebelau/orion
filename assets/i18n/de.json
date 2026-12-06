@@ -402,5 +402,32 @@
   "empire.planets.filter_rich": "Nur reich+",
   "empire.planets.uninhabited": "Unbewohnt",
   "empire.planets.focus": "Zeigen",
-  "empire.planets.none": "Keine erkundeten Planeten passen zum Filter."
+  "empire.planets.none": "Keine erkundeten Planeten passen zum Filter.",
+
+  "tech.field.all": "Alle Felder",
+  "tech.tier_label": "Stufe {tier}",
+  "tech.tier_choice_hint": "(1 aus {count} wählbar)",
+  "tech.creative_badge": "Kreativ: Alle Optionen je Stufe erforschbar",
+  "tech.badge.skipped": "Übersprungen (Tausch/Spionage)",
+  "tech.unlock.system": "Subsystem: {name}",
+
+  "designer.equip_systems": "Subsysteme (je 1 pro Slot):",
+  "designer.slot.shield": "Schild",
+  "designer.slot.armor": "Panzerung",
+  "designer.slot.computer": "Computer",
+  "designer.slot.drive": "Antrieb",
+  "designer.slot.fuel_cell": "Treibstoff",
+  "designer.slot.special": "Spezial",
+  "designer.slot.none": "— Keines —",
+  "designer.stat.shields": "Schild: {val}",
+  "designer.stat.armor": "Panzer: {val}",
+  "designer.stat.hit": "Treffer: {val}%",
+  "designer.stat.evasion": "Ausw.: {val}%",
+  "designer.stat.initiative": "Init.: {val}",
+  "designer.stat.fuel": "Reichw.: +{val}",
+  "designer.refit_heading": "Schiffe umrüsten (Refit im Kolonie-Orbit):",
+  "designer.refit_empty": "Keine eigenen Schiffe im Orbit einer eigenen Kolonie.",
+  "designer.refit_button": "Refit → {name} ({cost} Cr)",
+  "app.notice.ship_refitted": "Schiff auf '{name}' umgerüstet (-{cost} Cr).",
+  "events.log.ship_refitted": "[R{turn}] Schiff auf '{name}' umgerüstet (-{cost} Cr)."
 }

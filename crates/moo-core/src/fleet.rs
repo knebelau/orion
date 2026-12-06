@@ -1,9 +1,11 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
     colony::EmpireId,
     command::GameError,
-    data::{GameDatabase, HullId, WeaponId},
+    data::{GameDatabase, HullId, ShipSystemId, WeaponId},
     galaxy::{StarSystem, SystemId},
     tech::ResearchState,
 };
@@ -31,16 +33,30 @@ pub struct ShipId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ShipDesignId(pub u32);
 
-/// Gespeicherter Schiffsentwurf des Spielers (Rumpf + Waffen + berechnete Werte).
+/// Gespeicherter Schiffsentwurf des Spielers (Rumpf + Waffen + Subsysteme + berechnete Werte).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ShipDesign {
     pub id: ShipDesignId,
     pub name: String,
     pub hull_id: HullId,
     pub weapons: Vec<WeaponId>,
+    #[serde(default)]
+    pub systems: Vec<ShipSystemId>,
     pub cost: i32,
     pub max_hp: u32,
     pub attack: u32,
+    #[serde(default)]
+    pub shields: u32,
+    #[serde(default)]
+    pub armor: u32,
+    #[serde(default)]
+    pub hit_chance_bonus: i32,
+    #[serde(default)]
+    pub evasion: i32,
+    #[serde(default)]
+    pub initiative: i32,
+    #[serde(default)]
+    pub fuel_range_bonus: f32,
     pub space_used: u32,
     pub power_used: u32,
     pub speed: f32,
@@ -53,6 +69,12 @@ pub struct ShipDesignPreview {
     pub cost: i32,
     pub max_hp: u32,
     pub attack: u32,
+    pub shields: u32,
+    pub armor: u32,
+    pub hit_chance_bonus: i32,
+    pub evasion: i32,
+    pub initiative: i32,
+    pub fuel_range_bonus: f32,
     pub space_used: u32,
     pub space_max: u32,
     pub power_used: u32,
@@ -62,12 +84,20 @@ pub struct ShipDesignPreview {
     pub validation_error: Option<String>,
 }
 
-/// Validiert ein Schiffsdesign (Rumpf, Waffen, Tech-Freischaltung, Platz & Energie)
+/// Berechnet die Credits-Kosten für das Refit eines bestehenden Schiffs auf ein neues Design.
+#[must_use]
+pub fn calculate_refit_cost(old_design_cost: i32, new_design_cost: i32) -> i32 {
+    let diff = (new_design_cost - old_design_cost).max(0);
+    diff * 2 + 15
+}
+
+/// Validiert ein Schiffsdesign (Rumpf, Waffen, Subsysteme, Tech-Freischaltung, Platz & Energie)
 /// und liefert die berechneten Werte zurück.
 pub fn validate_ship_design(
     name: &str,
     hull_id: &HullId,
     weapons: &[WeaponId],
+    systems: &[ShipSystemId],
     research: &ResearchState,
     db: &GameDatabase,
 ) -> Result<ShipDesignPreview, GameError> {
@@ -97,6 +127,13 @@ pub fn validate_ship_design(
     let mut space_used = 0_u32;
     let mut power_used = 0_u32;
     let mut attack = 0_u32;
+    let mut shields = 0_u32;
+    let mut armor = 0_u32;
+    let mut hit_chance_bonus = 0_i32;
+    let mut evasion = 0_i32;
+    let mut initiative = 0_i32;
+    let mut speed = hull.speed;
+    let mut fuel_range_bonus = 0.0_f32;
     let mut cost = hull.cost;
 
     for weapon_id in weapons {
@@ -121,6 +158,41 @@ pub fn validate_ship_design(
         cost = cost.saturating_add(weapon.cost);
     }
 
+    let mut used_slots = HashSet::new();
+    for sys_id in systems {
+        let Some(sys) = db.ship_system(sys_id) else {
+            return Err(GameError::InvalidCommand(format!(
+                "Unbekanntes Subsystem '{}'.",
+                sys_id.as_str()
+            )));
+        };
+        if !used_slots.insert(sys.slot) {
+            return Err(GameError::InvalidCommand(format!(
+                "Subsystem-Slot {:?} darf nur einmal belegt werden.",
+                sys.slot
+            )));
+        }
+        if let Some(req_tech) = &sys.required_tech {
+            if !research.is_unlocked(req_tech) {
+                return Err(GameError::InvalidCommand(format!(
+                    "Subsystem '{}' benötigt Technologie '{}'.",
+                    sys.name,
+                    req_tech.as_str()
+                )));
+            }
+        }
+        space_used = space_used.saturating_add(sys.space);
+        power_used = power_used.saturating_add(sys.power);
+        cost = cost.saturating_add(sys.cost);
+        shields = shields.saturating_add(sys.shield_bonus);
+        armor = armor.saturating_add(sys.armor_bonus);
+        hit_chance_bonus += sys.hit_chance_bonus;
+        evasion += sys.evasion_bonus;
+        initiative += sys.initiative_bonus;
+        speed += sys.speed_bonus;
+        fuel_range_bonus += sys.fuel_range_bonus;
+    }
+
     if space_used > hull.space {
         return Err(GameError::InvalidCommand(format!(
             "Nicht genügend Platz im Rumpf '{}' ({space_used}/{}).",
@@ -139,11 +211,17 @@ pub fn validate_ship_design(
         cost,
         max_hp: hull.hit_points,
         attack,
+        shields,
+        armor,
+        hit_chance_bonus,
+        evasion,
+        initiative,
+        fuel_range_bonus,
         space_used,
         space_max: hull.space,
         power_used,
         power_max: hull.power,
-        speed: hull.speed,
+        speed,
         can_colonize: hull.can_colonize,
         validation_error: None,
     })
@@ -155,6 +233,7 @@ pub fn preview_ship_design(
     name: &str,
     hull_id: &HullId,
     weapons: &[WeaponId],
+    systems: &[ShipSystemId],
     research: &ResearchState,
     db: &GameDatabase,
 ) -> Option<ShipDesignPreview> {
@@ -162,6 +241,13 @@ pub fn preview_ship_design(
     let mut space_used = 0_u32;
     let mut power_used = 0_u32;
     let mut attack = 0_u32;
+    let mut shields = 0_u32;
+    let mut armor = 0_u32;
+    let mut hit_chance_bonus = 0_i32;
+    let mut evasion = 0_i32;
+    let mut initiative = 0_i32;
+    let mut speed = hull.speed;
+    let mut fuel_range_bonus = 0.0_f32;
     let mut cost = hull.cost;
 
     for weapon_id in weapons {
@@ -173,7 +259,22 @@ pub fn preview_ship_design(
         }
     }
 
-    let validation_error = validate_ship_design(name, hull_id, weapons, research, db)
+    for sys_id in systems {
+        if let Some(sys) = db.ship_system(sys_id) {
+            space_used = space_used.saturating_add(sys.space);
+            power_used = power_used.saturating_add(sys.power);
+            cost = cost.saturating_add(sys.cost);
+            shields = shields.saturating_add(sys.shield_bonus);
+            armor = armor.saturating_add(sys.armor_bonus);
+            hit_chance_bonus += sys.hit_chance_bonus;
+            evasion += sys.evasion_bonus;
+            initiative += sys.initiative_bonus;
+            speed += sys.speed_bonus;
+            fuel_range_bonus += sys.fuel_range_bonus;
+        }
+    }
+
+    let validation_error = validate_ship_design(name, hull_id, weapons, systems, research, db)
         .err()
         .map(|e| e.to_string());
 
@@ -181,11 +282,17 @@ pub fn preview_ship_design(
         cost,
         max_hp: hull.hit_points,
         attack,
+        shields,
+        armor,
+        hit_chance_bonus,
+        evasion,
+        initiative,
+        fuel_range_bonus,
         space_used,
         space_max: hull.space,
         power_used,
         power_max: hull.power,
-        speed: hull.speed,
+        speed,
         can_colonize: hull.can_colonize,
         validation_error,
     })
@@ -200,9 +307,16 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             name: "Aufklärer Mk I".to_string(),
             hull_id: HullId("scout_hull".to_string()),
             weapons: vec![WeaponId("laser_cannon".to_string())],
+            systems: Vec::new(),
             cost: 40,
             max_hp: 10,
             attack: 4,
+            shields: 0,
+            armor: 0,
+            hit_chance_bonus: 0,
+            evasion: 0,
+            initiative: 0,
+            fuel_range_bonus: 0.0,
             space_used: 5,
             power_used: 4,
             speed: SCOUT_SPEED,
@@ -213,9 +327,16 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             name: "Kolonieschiff".to_string(),
             hull_id: HullId("colony_hull".to_string()),
             weapons: Vec::new(),
+            systems: Vec::new(),
             cost: 80,
             max_hp: 15,
             attack: 0,
+            shields: 0,
+            armor: 0,
+            hit_chance_bonus: 0,
+            evasion: 0,
+            initiative: 0,
+            fuel_range_bonus: 0.0,
             space_used: 0,
             power_used: 0,
             speed: COLONY_SHIP_SPEED,
@@ -234,6 +355,18 @@ pub struct Ship {
     pub max_hp: u32,
     pub current_hp: u32,
     pub attack: u32,
+    #[serde(default)]
+    pub shields: u32,
+    #[serde(default)]
+    pub armor: u32,
+    #[serde(default)]
+    pub hit_chance_bonus: i32,
+    #[serde(default)]
+    pub evasion: i32,
+    #[serde(default)]
+    pub initiative: i32,
+    #[serde(default)]
+    pub fuel_range_bonus: f32,
     pub speed: f32,
     pub can_colonize: bool,
 }
@@ -249,6 +382,12 @@ impl Ship {
             max_hp: 10,
             current_hp: 10,
             attack: 4,
+            shields: 0,
+            armor: 0,
+            hit_chance_bonus: 0,
+            evasion: 0,
+            initiative: 0,
+            fuel_range_bonus: 0.0,
             speed: SCOUT_SPEED,
             can_colonize: false,
         }
@@ -264,6 +403,12 @@ impl Ship {
             max_hp: 15,
             current_hp: 15,
             attack: 0,
+            shields: 0,
+            armor: 0,
+            hit_chance_bonus: 0,
+            evasion: 0,
+            initiative: 0,
+            fuel_range_bonus: 0.0,
             speed: COLONY_SHIP_SPEED,
             can_colonize: true,
         }
@@ -280,6 +425,12 @@ impl Ship {
             max_hp: 14,
             current_hp: 14,
             attack: 5,
+            shields: 2,
+            armor: 1,
+            hit_chance_bonus: 5,
+            evasion: 0,
+            initiative: 0,
+            fuel_range_bonus: 0.0,
             speed: 120.0,
             can_colonize: false,
         }
@@ -296,9 +447,32 @@ impl Ship {
             max_hp: design.max_hp,
             current_hp: design.max_hp,
             attack: design.attack,
+            shields: design.shields,
+            armor: design.armor,
+            hit_chance_bonus: design.hit_chance_bonus,
+            evasion: design.evasion,
+            initiative: design.initiative,
+            fuel_range_bonus: design.fuel_range_bonus,
             speed: design.speed,
             can_colonize: design.can_colonize,
         }
+    }
+
+    /// Rüstet das Schiff auf ein neues Design desselben Rumpftyps um (Refit) und repariert die Hülle.
+    pub fn apply_refit(&mut self, design: &ShipDesign) {
+        self.name = design.name.clone();
+        self.design_id = Some(design.id);
+        self.max_hp = design.max_hp;
+        self.current_hp = design.max_hp;
+        self.attack = design.attack;
+        self.shields = design.shields;
+        self.armor = design.armor;
+        self.hit_chance_bonus = design.hit_chance_bonus;
+        self.evasion = design.evasion;
+        self.initiative = design.initiative;
+        self.fuel_range_bonus = design.fuel_range_bonus;
+        self.speed = design.speed;
+        self.can_colonize = design.can_colonize;
     }
 }
 
@@ -353,6 +527,19 @@ impl Fleet {
     #[must_use]
     pub fn can_colonize(&self) -> bool {
         self.ships.iter().any(|s| s.can_colonize)
+    }
+
+    /// Zusätzliche Treibstoff-Reichweite durch installierte Treibstoffzellen (Minimum aller Schiffe der Flotte).
+    #[must_use]
+    pub fn fuel_range_bonus(&self) -> f32 {
+        if self.ships.is_empty() {
+            return 0.0;
+        }
+        self.ships
+            .iter()
+            .map(|s| s.fuel_range_bonus)
+            .fold(f32::INFINITY, f32::min)
+            .max(0.0)
     }
 
     /// Liefert die aktuelle System-ID, falls die Flotte im Orbit ist.
