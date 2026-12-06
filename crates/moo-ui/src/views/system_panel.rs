@@ -1,7 +1,7 @@
 use egui::{Color32, ProgressBar, RichText, Vec2};
 use moo_core::{
-    Biome, BuildTarget, BuildingDef, Colony, FleetId, FleetStatus, GameCommand, GameEngine,
-    SystemId, GROWTH_THRESHOLD,
+    Biome, BuildTarget, BuildingDef, Colony, ColonyId, FleetId, FleetStatus, GameCommand,
+    GameEngine, SystemId, GROWTH_THRESHOLD,
 };
 
 use super::starmap::star_color;
@@ -16,6 +16,7 @@ pub fn draw_system_panel(
     i18n: &I18n,
     selected: Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
+    open_colony: &mut Option<ColonyId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
@@ -125,7 +126,9 @@ pub fn draw_system_panel(
                 if let Some(colony) = state.colony_on_planet(planet.id) {
                     ui.add_space(4.0);
                     ui.separator();
-                    if let Some(cmd) = draw_colony_section(ui, engine, sprites, i18n, colony) {
+                    if let Some(cmd) =
+                        draw_colony_section(ui, engine, sprites, i18n, colony, open_colony)
+                    {
                         pending_cmd = Some(cmd);
                     }
                 } else if let Some(fleet_id) = colonizer_fleet {
@@ -262,15 +265,28 @@ fn draw_colony_section(
     sprites: &SpriteAtlas,
     i18n: &I18n,
     colony: &Colony,
+    open_colony: &mut Option<ColonyId>,
 ) -> Option<GameCommand> {
     let mut cmd = None;
 
     ui.horizontal(|ui| {
-        ui.colored_label(
-            Color32::from_rgb(80, 225, 145),
-            RichText::new(i18n.t("colony.own_colony")).strong(),
-        );
+        if ui
+            .link(
+                RichText::new(i18n.t("colony.own_colony"))
+                    .strong()
+                    .color(Color32::from_rgb(80, 225, 145)),
+            )
+            .clicked()
+        {
+            *open_colony = Some(colony.id);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .small_button(i18n.t("planet_screen.open_button"))
+                .clicked()
+            {
+                *open_colony = Some(colony.id);
+            }
             ui.label(i18n.tf(
                 "colony.population",
                 &[
@@ -460,7 +476,7 @@ fn draw_build_queue_section(
         for (idx, item) in colony.build_queue.iter().enumerate() {
             let (name, cost) = match &item.target {
                 BuildTarget::Building(id) => match engine.db().building(id) {
-                    Some(def) => (def.name.clone(), def.cost),
+                    Some(def) => (i18n.building_name(def).to_string(), def.cost),
                     None => continue,
                 },
                 BuildTarget::Ship(id) => match engine.state().ship_design(*id) {
@@ -521,11 +537,12 @@ fn draw_build_queue_section(
                 None => "∞".to_string(),
             };
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&def.name).small()).on_hover_text(format!(
-                    "{}\n{}",
-                    def.description,
-                    building_bonus_summary(def, i18n)
-                ));
+                ui.label(RichText::new(i18n.building_name(def)).small())
+                    .on_hover_text(format!(
+                        "{}\n{}",
+                        i18n.building_desc(def),
+                        building_bonus_summary(def, i18n)
+                    ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button(i18n.t("colony.buildings.build")).clicked() {
                         cmd = Some(GameCommand::QueueBuilding {
@@ -597,7 +614,7 @@ fn draw_build_queue_section(
                 ui.label(
                     RichText::new(format!(
                         "• {} ({})",
-                        def.name,
+                        i18n.building_name(def),
                         building_bonus_summary(def, i18n)
                     ))
                     .small(),

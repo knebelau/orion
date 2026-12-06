@@ -13,8 +13,8 @@ pub mod tech;
 
 pub use ai::generate_ai_commands;
 pub use colony::{
-    BuildQueueItem, BuildTarget, Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome,
-    GROWTH_THRESHOLD, HOME_START_POPULATION, STARVATION_THRESHOLD, STARTING_CREDITS,
+    BuildQueueItem, BuildTarget, Colony, ColonyId, ColonyOverview, ColonyYields, Empire, EmpireId,
+    EmpireIncome, GROWTH_THRESHOLD, HOME_START_POPULATION, STARVATION_THRESHOLD, STARTING_CREDITS,
 };
 pub use combat::{
     CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, MAX_COMBAT_ROUNDS,
@@ -95,6 +95,39 @@ impl GameEngine {
     #[must_use]
     pub fn colony_yields(&self, colony_id: ColonyId) -> Option<ColonyYields> {
         self.state.colony_yields(colony_id, &self.db)
+    }
+
+    /// Liefert alle Kolonie-IDs des Spieler-Imperiums in stabiler Reihenfolge.
+    #[must_use]
+    pub fn player_colony_ids(&self) -> Vec<ColonyId> {
+        let player_id = self.state.empire.id;
+        self.state
+            .colonies
+            .iter()
+            .filter(|c| c.owner == player_id)
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// Liefert eine vollständige Lese-Übersicht für den dedizierten Planeten-Screen.
+    #[must_use]
+    pub fn colony_overview(&self, colony_id: ColonyId) -> Option<ColonyOverview> {
+        let colony = self.state.colonies.iter().find(|c| c.id == colony_id)?;
+        let system = self.state.galaxy.system(colony.system_id)?;
+        let planet = system.planets.iter().find(|p| p.id == colony.planet_id)?;
+        let yields = self.state.colony_yields(colony_id, &self.db)?;
+        Some(ColonyOverview {
+            colony_id: colony.id,
+            system_id: system.id,
+            system_name: system.name.clone(),
+            planet_id: planet.id,
+            planet_name: planet.name.clone(),
+            orbit_index: planet.orbit_index,
+            biome: planet.biome,
+            size: planet.size,
+            minerals: planet.minerals,
+            yields,
+        })
     }
 
     /// Berechnet das aggregierte Einkommen des Spieler-Imperiums.

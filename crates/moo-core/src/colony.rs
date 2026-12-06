@@ -92,6 +92,21 @@ pub struct EmpireIncome {
     pub total_population: u32,
 }
 
+/// Vollständige Lese-Ansicht einer Kolonie inkl. Planeten- und Systemdaten (für den Planeten-Screen).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColonyOverview {
+    pub colony_id: ColonyId,
+    pub system_id: SystemId,
+    pub system_name: String,
+    pub planet_id: PlanetId,
+    pub planet_name: String,
+    pub orbit_index: u8,
+    pub biome: Biome,
+    pub size: PlanetSize,
+    pub minerals: MineralRichness,
+    pub yields: ColonyYields,
+}
+
 /// Eine besiedelte Kolonie auf einem Planeten.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Colony {
@@ -332,5 +347,66 @@ pub const fn production_per_worker_for_minerals(minerals: MineralRichness) -> i3
         MineralRichness::Abundant => 3,
         MineralRichness::Rich => 4,
         MineralRichness::UltraRich => 5,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{BuildingId, ColonyId, GameCommand, GameEngine};
+
+    #[test]
+    fn colony_overview_returns_planet_details_and_updates_after_building() {
+        let mut engine = GameEngine::new(42).expect("Engine startet");
+        let player_colonies = engine.player_colony_ids();
+        assert_eq!(player_colonies.len(), 1);
+        let home_id = player_colonies[0];
+
+        let overview_before = engine
+            .colony_overview(home_id)
+            .expect("Heimatkolonie-Übersicht vorhanden");
+        assert_eq!(overview_before.colony_id, home_id);
+        assert_eq!(overview_before.yields.maintenance, 0);
+        assert!(engine.colony_overview(ColonyId(9999)).is_none());
+
+        // Automatisierte Fabrik bauen und fertigstellen -> Produktion +3, Unterhalt +1.
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id: home_id,
+                building_id: BuildingId("automated_factory".to_string()),
+            })
+            .expect("Fabrik einreihen");
+
+        for _ in 0..15 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("Event lösen");
+            }
+            engine.execute(GameCommand::EndTurn).expect("Runde");
+            if engine
+                .state()
+                .colonies
+                .iter()
+                .find(|c| c.id == home_id)
+                .is_some_and(|c| c.buildings.contains(&BuildingId("automated_factory".to_string())))
+            {
+                break;
+            }
+        }
+
+        let overview_after = engine
+            .colony_overview(home_id)
+            .expect("Übersicht nach Bau vorhanden");
+        assert!(
+            overview_after.yields.maintenance >= 1,
+            "Unterhalt der fertigen Fabrik muss reflektiert sein"
+        );
+        assert!(
+            overview_after.yields.production >= overview_before.yields.production + 3,
+            "Produktionsbonus der Fabrik muss in ColonyOverview enthalten sein"
+        );
     }
 }

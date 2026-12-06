@@ -2,6 +2,7 @@ pub mod combat_report;
 pub mod events;
 pub mod factions;
 pub mod menu;
+pub mod planet_screen;
 pub mod save_load;
 pub mod ship_designer;
 pub mod starmap;

@@ -1,6 +1,6 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId,
+    ColonyId, CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId,
 };
 
 use crate::{
@@ -16,6 +16,7 @@ use crate::{
         menu::{
             draw_main_menu, draw_new_game_setup, AppScreen, MenuAction, NewGameSetupState,
         },
+        planet_screen::draw_planet_screen,
         save_load::{draw_save_load_window, SaveLoadState},
         ship_designer::{draw_ship_designer_window, ShipDesignerState},
         starmap::{draw_starmap, StarmapCamera},
@@ -38,6 +39,7 @@ pub struct OrionApp {
     camera: StarmapCamera,
     selected_system: Option<SystemId>,
     selected_fleet: Option<FleetId>,
+    open_colony: Option<ColonyId>,
     show_tech_window: bool,
     show_ship_designer: bool,
     show_factions: bool,
@@ -72,6 +74,7 @@ impl OrionApp {
             camera: StarmapCamera::default(),
             selected_system,
             selected_fleet: None,
+            open_colony: None,
             show_tech_window: false,
             show_ship_designer: false,
             show_factions: false,
@@ -101,6 +104,7 @@ impl OrionApp {
                     self.selected_system =
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
                     self.selected_fleet = None;
+                    self.open_colony = None;
                     self.show_tech_window = false;
                     self.show_ship_designer = false;
                     self.show_factions = false;
@@ -372,6 +376,7 @@ impl eframe::App for OrionApp {
                     &self.i18n,
                     self.selected_system,
                     &mut self.selected_fleet,
+                    &mut self.open_colony,
                 );
             });
 
@@ -400,6 +405,16 @@ impl eframe::App for OrionApp {
 
         if let Some(cmd) = map_cmd {
             self.execute_command(cmd);
+        }
+
+        if let Some(planet_cmd) = draw_planet_screen(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.open_colony,
+        ) {
+            self.execute_command(planet_cmd);
         }
 
         let tech_cmd = draw_tech_window(ctx, &self.engine, &self.i18n, &mut self.show_tech_window);

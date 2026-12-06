@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use moo_core::{
-    Biome, CombatOutcome, Difficulty, DiplomaticStance, GalaxySize, MineralRichness, PlanetSize,
-    StarType, VictoryKind,
+    Biome, BuildingDef, CombatOutcome, Difficulty, DiplomaticStance, GalaxySize, MineralRichness,
+    PlanetSize, StarType, VictoryKind,
 };
 
 const DE_JSON: &str = include_str!("../../../assets/i18n/de.json");
@@ -202,6 +202,30 @@ impl I18n {
             Difficulty::Impossible => "difficulty.impossible",
         };
         self.t(key)
+    }
+
+    #[must_use]
+    pub fn building_name<'a>(&'a self, def: &'a BuildingDef) -> &'a str {
+        let key = format!("building.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn building_desc<'a>(&'a self, def: &'a BuildingDef) -> &'a str {
+        let key = format!("building.{}.desc", def.id.as_str());
+        self.lookup_optional(&key)
+            .unwrap_or(def.description.as_str())
+    }
+
+    fn lookup_optional(&self, key: &str) -> Option<&str> {
+        let primary = match self.language {
+            Language::De => &self.de,
+            Language::En => &self.en,
+        };
+        primary
+            .get(key)
+            .or_else(|| self.en.get(key))
+            .map(String::as_str)
     }
 }
 

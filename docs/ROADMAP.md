@@ -193,8 +193,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M13: Dedizierter Planeten-Screen & Gebäude-Ansicht
-**Status:** Offen
+## [x] M13: Dedizierter Planeten-Screen & Gebäude-Ansicht
+**Status:** Erledigt
 **Ziel:** Dedizierte Vollbild-/Modal-Kolonie-Ansicht auf Basis der bestehenden `.ron`-Gebäudedaten aus M4.
 
 - **Data (`assets/data/buildings.ron`):**
