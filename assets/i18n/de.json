@@ -765,5 +765,15 @@
   "colony.auto_build.industry": "Industrie",
   "colony.auto_build.growth": "Wachstum",
   "colony.rally.label": "Sammelpunkt:",
-  "colony.rally.none": "Keiner (Orbit)"
+  "colony.rally.none": "Keiner (Orbit)",
+
+  "stance.defense_pact": "Verteidigungspakt",
+  "stance.alliance": "Allianz",
+  "diplomacy.btn.defense_pact": "Verteidigungspakt (35+ Vertr.)",
+  "diplomacy.btn.alliance": "Allianz & Sichtteilung (55+ Vertr.)",
+  "crisis.top_alert": "! KRISE: LEEREN-NOMADEN !",
+  "crisis.banner_active": "GALAKTISCHE KRISE: Flotten der Leeren-Nomaden aus dem System {system} bedrohen die Galaxie!",
+  "crisis.banner_defeated": "GALAKTISCHE KRISE BESIEGT: Die Leeren-Nomaden wurden zurückgeschlagen!",
+  "events.log.crisis_started": "[R{turn}] GALAKTISCHE KRISE! Leeren-Nomaden sind bei {system} eingetroffen!",
+  "events.log.crisis_defeated": "[R{turn}] Leeren-Nomaden besiegt! +{credits} Credits Galaxie-Prämie!"
 }

@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     colony::EmpireId,
     command::{GameError, GameEvent},
-    data::{GameDatabase, TechId},
+    data::{GameDatabase, HullId, TechId},
+    fleet::{Fleet, FleetId, FleetStatus, Ship, ShipId},
+    galaxy::SystemId,
     state::GameState,
 };
 
@@ -11,6 +13,21 @@ use crate::{
 pub const TRADE_AGREEMENT_CREDITS_BONUS: i32 = 8;
 /// Kosten in Credits, um aus einem Krieg heraus einen Friedensvertrag auszuhandeln.
 pub const PEACE_TREATY_COST: i32 = 30;
+/// Imperiums-ID der außer-galaktischen Endgame-Krise (*Leeren-Nomaden* / *Void Harvesters*).
+pub const CRISIS_EMPIRE_ID: EmpireId = EmpireId(97);
+/// Runde, ab der die galaktische Endgame-Krise ausbricht (M42).
+pub const CRISIS_START_TURN: u32 = 60;
+/// Credits-Belohnung beim vollständigen Sieg über die galaktische Krise.
+pub const CRISIS_REWARD_CREDITS: i32 = 500;
+
+/// Zustand der galaktischen Endgame-Krise (*Leeren-Nomaden*, M42).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CrisisState {
+    pub spawned: bool,
+    pub defeated: bool,
+    pub origin_system: Option<SystemId>,
+    pub waves_spawned: u32,
+}
 
 /// Diplomatischer Vertragsstatus zwischen Spieler und einer KI-Fraktion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +35,8 @@ pub enum DiplomaticStance {
     Neutral,
     NonAggressionPact,
     TradeAgreement,
+    DefensePact,
+    Alliance,
     War,
 }
 
@@ -28,6 +47,8 @@ impl DiplomaticStance {
             Self::Neutral => "Neutral",
             Self::NonAggressionPact => "Nichtangriffspakt",
             Self::TradeAgreement => "Handelsabkommen",
+            Self::DefensePact => "Verteidigungspakt",
+            Self::Alliance => "Allianz",
             Self::War => "Krieg",
         }
     }
@@ -35,7 +56,25 @@ impl DiplomaticStance {
     /// Prüft, ob dieser Status Kämpfe zwischen den Flotten beider Reiche verhindert.
     #[must_use]
     pub const fn prevents_combat(self) -> bool {
-        matches!(self, Self::NonAggressionPact | Self::TradeAgreement)
+        matches!(
+            self,
+            Self::NonAggressionPact | Self::TradeAgreement | Self::DefensePact | Self::Alliance
+        )
+    }
+
+    /// Prüft, ob dieser Status einen Handelsbonus pro Runde gewährt.
+    #[must_use]
+    pub const fn has_trade_bonus(self) -> bool {
+        matches!(
+            self,
+            Self::TradeAgreement | Self::DefensePact | Self::Alliance
+        )
+    }
+
+    /// Prüft, ob dieser Status die Aufklärungssicht (Fog of War) teilt.
+    #[must_use]
+    pub const fn shares_vision(self) -> bool {
+        matches!(self, Self::Alliance)
     }
 }
 
@@ -131,6 +170,37 @@ pub fn propose_treaty(
             }
             rel.stance = DiplomaticStance::TradeAgreement;
             rel.adjust_trust(15);
+        }
+        DiplomaticStance::DefensePact => {
+            if rel.stance == DiplomaticStance::War {
+                return Err(GameError::InvalidCommand(
+                    "Während eines Krieges ist kein Verteidigungspakt möglich.".to_string(),
+                ));
+            }
+            if rel.trust < 35 {
+                return Err(GameError::InvalidCommand(
+                    "Vertrauen muss mindestens 35 betragen für einen Verteidigungspakt.".to_string(),
+                ));
+            }
+            rel.stance = DiplomaticStance::DefensePact;
+            rel.adjust_trust(15);
+        }
+        DiplomaticStance::Alliance => {
+            if rel.stance == DiplomaticStance::War {
+                return Err(GameError::InvalidCommand(
+                    "Während eines Krieges ist keine Allianz möglich.".to_string(),
+                ));
+            }
+            if rel.trust < 55 {
+                return Err(GameError::InvalidCommand(
+                    "Vertrauen muss mindestens 55 betragen für eine Allianz.".to_string(),
+                ));
+            }
+            rel.stance = DiplomaticStance::Alliance;
+            rel.adjust_trust(20);
+            if let Some(ai_seen) = state.ai_explored_systems.get(&target_empire).cloned() {
+                state.explored_systems.extend(ai_seen);
+            }
         }
     }
 
@@ -285,6 +355,7 @@ pub fn advance_diplomacy_turn(state: &mut GameState) -> (i32, Vec<(EmpireId, i32
     let mut player_trade_bonus = 0;
     let mut ai_trade_bonuses = Vec::new();
 
+    let mut alliance_empires = Vec::new();
     for rel in &mut state.relations {
         match rel.stance {
             DiplomaticStance::NonAggressionPact => rel.adjust_trust(1),
@@ -293,12 +364,165 @@ pub fn advance_diplomacy_turn(state: &mut GameState) -> (i32, Vec<(EmpireId, i32
                 player_trade_bonus += TRADE_AGREEMENT_CREDITS_BONUS;
                 ai_trade_bonuses.push((rel.empire_id, TRADE_AGREEMENT_CREDITS_BONUS));
             }
+            DiplomaticStance::DefensePact => {
+                rel.adjust_trust(2);
+                player_trade_bonus += TRADE_AGREEMENT_CREDITS_BONUS;
+                ai_trade_bonuses.push((rel.empire_id, TRADE_AGREEMENT_CREDITS_BONUS));
+            }
+            DiplomaticStance::Alliance => {
+                rel.adjust_trust(3);
+                player_trade_bonus += TRADE_AGREEMENT_CREDITS_BONUS;
+                ai_trade_bonuses.push((rel.empire_id, TRADE_AGREEMENT_CREDITS_BONUS));
+                alliance_empires.push(rel.empire_id);
+            }
             DiplomaticStance::War => rel.adjust_trust(-2),
             DiplomaticStance::Neutral => {}
         }
     }
 
+    // M42: Fog-of-War-Teilung mit alliierten Fraktionen
+    for ally_id in alliance_empires {
+        if let Some(ai_seen) = state.ai_explored_systems.get(&ally_id).cloned() {
+            state.explored_systems.extend(ai_seen);
+        }
+        let player_seen = state.explored_systems.clone();
+        state
+            .ai_explored_systems
+            .entry(ally_id)
+            .or_default()
+            .extend(player_seen);
+    }
+
     (player_trade_bonus, ai_trade_bonuses)
+}
+
+/// Verarbeitet die galaktische Endgame-Krise (*Leeren-Nomaden*) pro Runde (M42).
+pub fn advance_crisis_turn(state: &mut GameState) -> Vec<GameEvent> {
+    let mut events = Vec::new();
+
+    // 1. Ausbruch ab Runde CRISIS_START_TURN am äußersten Galaxierand
+    if !state.crisis.spawned && state.turn >= CRISIS_START_TURN {
+        if let Some(home) = state.galaxy.systems.first() {
+            let hx = home.x;
+            let hy = home.y;
+            let origin_id = state
+                .galaxy
+                .systems
+                .iter()
+                .max_by(|a, b| {
+                    let da = (a.x - hx).hypot(a.y - hy);
+                    let db = (b.x - hx).hypot(b.y - hy);
+                    da.total_cmp(&db)
+                })
+                .map_or(home.id, |s| s.id);
+
+            let fleet_id = FleetId(state.next_fleet_id);
+            state.next_fleet_id += 1;
+            let mut ships = Vec::new();
+            for i in 0..4_u32 {
+                let sid = ShipId(state.next_ship_id);
+                state.next_ship_id += 1;
+                let heavy = i < 2;
+                ships.push(Ship {
+                    id: sid,
+                    name: if heavy {
+                        "Leeren-Dreadnought".to_string()
+                    } else {
+                        "Leeren-Plünderer".to_string()
+                    },
+                    hull_id: HullId(if heavy { "battleship_hull" } else { "destroyer_hull" }.to_string()),
+                    design_id: None,
+                    max_hp: if heavy { 65 } else { 32 },
+                    current_hp: if heavy { 65 } else { 32 },
+                    attack: if heavy { 26 } else { 14 },
+                    shields: if heavy { 14 } else { 6 },
+                    armor: if heavy { 10 } else { 4 },
+                    hit_chance_bonus: 10,
+                    evasion: 5,
+                    initiative: 12,
+                    fuel_range_bonus: 0.0,
+                    speed: 2.5,
+                    can_colonize: false,
+                    troop_capacity: 0,
+                });
+            }
+
+            state.fleets.push(Fleet {
+                id: fleet_id,
+                owner: CRISIS_EMPIRE_ID,
+                name: "Leeren-Nomaden Vanguard".to_string(),
+                ships,
+                status: FleetStatus::Orbiting(origin_id),
+            });
+            state.explored_systems.insert(origin_id);
+            state.crisis.spawned = true;
+            state.crisis.origin_system = Some(origin_id);
+            state.crisis.waves_spawned = 1;
+            events.push(GameEvent::CrisisStarted {
+                system_id: origin_id,
+            });
+        }
+        return events;
+    }
+
+    if !state.crisis.spawned || state.crisis.defeated {
+        return events;
+    }
+
+    // 2. Prüfen, ob alle Krisen-Flotten vernichtet wurden
+    let remaining_crisis = state
+        .fleets
+        .iter()
+        .any(|f| f.owner == CRISIS_EMPIRE_ID && !f.ships.is_empty());
+    if !remaining_crisis {
+        state.crisis.defeated = true;
+        state.empire.credits += CRISIS_REWARD_CREDITS;
+        events.push(GameEvent::CrisisDefeated {
+            bonus_credits: CRISIS_REWARD_CREDITS,
+        });
+        return events;
+    }
+
+    // 3. Orbitierende Krisen-Flotten rücken Richtung nächster besiedelter Kolonie vor
+    let colony_systems: Vec<SystemId> = state.colonies.iter().map(|c| c.system_id).collect();
+    if colony_systems.is_empty() {
+        return events;
+    }
+    let galaxy = &state.galaxy;
+    for fleet in &mut state.fleets {
+        if fleet.owner != CRISIS_EMPIRE_ID {
+            continue;
+        }
+        if let Some(cur_sys) = fleet.orbiting_system() {
+            if colony_systems.contains(&cur_sys) {
+                continue;
+            }
+            if let Some(cur) = galaxy.system(cur_sys) {
+                if let Some(&dst_id) = colony_systems.iter().min_by(|&&a, &&b| {
+                    let da = galaxy
+                        .system(a)
+                        .map_or(f32::MAX, |s| (s.x - cur.x).hypot(s.y - cur.y));
+                    let db = galaxy
+                        .system(b)
+                        .map_or(f32::MAX, |s| (s.x - cur.x).hypot(s.y - cur.y));
+                    da.total_cmp(&db)
+                }) {
+                    if let Some(dst) = galaxy.system(dst_id) {
+                        let dist = (dst.x - cur.x).hypot(dst.y - cur.y);
+                        let turns = (dist / 50.0).ceil().max(1.0) as u32;
+                        fleet.status = FleetStatus::InTransit {
+                            origin: cur_sys,
+                            destination: dst_id,
+                            turns_remaining: turns,
+                            total_turns: turns,
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    events
 }
 
 #[cfg(test)]
@@ -426,5 +650,57 @@ mod tests {
             .expect("KI")
             .research
             .is_unlocked(&offer));
+    }
+
+    #[test]
+    fn alliance_shares_explored_vision_and_prevents_combat() {
+        use super::{propose_treaty, send_gift};
+        use crate::GameState;
+
+        let mut state = GameState::new(42);
+        let ai_seen_sys = state.galaxy.systems.last().expect("System").id;
+        state
+            .ai_explored_systems
+            .entry(AI_EMPIRE_ID)
+            .or_default()
+            .insert(ai_seen_sys);
+        assert!(!state.is_explored(ai_seen_sys));
+
+        state.empire.credits = 500;
+        send_gift(&mut state, AI_EMPIRE_ID, 50).expect("Gift 1");
+        send_gift(&mut state, AI_EMPIRE_ID, 50).expect("Gift 2");
+        propose_treaty(&mut state, AI_EMPIRE_ID, DiplomaticStance::TradeAgreement).expect("Trade");
+        propose_treaty(&mut state, AI_EMPIRE_ID, DiplomaticStance::DefensePact).expect("Defense");
+        propose_treaty(&mut state, AI_EMPIRE_ID, DiplomaticStance::Alliance).expect("Allianz");
+
+        assert!(DiplomaticStance::Alliance.prevents_combat());
+        assert!(DiplomaticStance::Alliance.shares_vision());
+        assert!(state.is_explored(ai_seen_sys));
+    }
+
+    #[test]
+    fn void_harvesters_crisis_spawns_at_turn_60_and_awards_reward_when_defeated() {
+        use super::{advance_crisis_turn, CRISIS_EMPIRE_ID, CRISIS_REWARD_CREDITS, CRISIS_START_TURN};
+        use crate::GameState;
+
+        let mut state = GameState::new(42);
+        state.turn = CRISIS_START_TURN;
+        let evs = advance_crisis_turn(&mut state);
+        assert!(state.crisis.spawned);
+        assert!(!state.crisis.defeated);
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, GameEvent::CrisisStarted { .. })));
+        assert!(state.fleets.iter().any(|f| f.owner == CRISIS_EMPIRE_ID));
+
+        let credits_before = state.empire.credits;
+        state.fleets.retain(|f| f.owner != CRISIS_EMPIRE_ID);
+        let evs_done = advance_crisis_turn(&mut state);
+        assert!(state.crisis.defeated);
+        assert_eq!(state.empire.credits, credits_before + CRISIS_REWARD_CREDITS);
+        assert!(evs_done.iter().any(|e| matches!(
+            e,
+            GameEvent::CrisisDefeated { bonus_credits } if *bonus_credits == CRISIS_REWARD_CREDITS
+        )));
     }
 }

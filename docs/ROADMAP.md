@@ -628,8 +628,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M42: Erweiterte Diplomatie, Allianzen & Galaktische Krise (Endgame)
-**Status:** Offen
+## [x] M42: Erweiterte Diplomatie, Allianzen & Galaktische Krise (Endgame)
+**Status:** Erledigt
 **Ziel:** Tiefere Diplomatie und ein spannendes Endgame-Ereignis mit eigener Sci-Fi-IP.
 
 - **Allianzen & Verteidigungspakte (`moo-core` & `moo-ui`):**

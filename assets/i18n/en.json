@@ -765,5 +765,15 @@
   "colony.auto_build.industry": "Industry",
   "colony.auto_build.growth": "Growth",
   "colony.rally.label": "Rally Point:",
-  "colony.rally.none": "None (Orbit)"
+  "colony.rally.none": "None (Orbit)",
+
+  "stance.defense_pact": "Defense Pact",
+  "stance.alliance": "Alliance",
+  "diplomacy.btn.defense_pact": "Defense Pact (35+ Trust)",
+  "diplomacy.btn.alliance": "Alliance & Shared Vision (55+ Trust)",
+  "crisis.top_alert": "! CRISIS: VOID HARVESTERS !",
+  "crisis.banner_active": "GALACTIC CRISIS: Void Harvester fleets emerging from {system} threaten the galaxy!",
+  "crisis.banner_defeated": "GALACTIC CRISIS DEFEATED: The Void Harvesters have been repelled!",
+  "events.log.crisis_started": "[T{turn}] GALACTIC CRISIS! Void Harvesters have arrived at {system}!",
+  "events.log.crisis_defeated": "[T{turn}] Void Harvesters defeated! +{credits} Credits galactic bounty!"
 }

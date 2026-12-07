@@ -33,6 +33,34 @@ pub fn draw_factions_window(
                 draw_player_card(ui, engine, i18n, &state.empire, total_techs);
                 ui.add_space(6.0);
 
+                // M42: Galaktische Krise Status-Banner
+                if state.crisis.spawned {
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        if state.crisis.defeated {
+                            ui.colored_label(
+                                Color32::from_rgb(110, 235, 145),
+                                RichText::new(i18n.t("crisis.banner_defeated")).strong(),
+                            );
+                        } else {
+                            let origin_name = state
+                                .crisis
+                                .origin_system
+                                .and_then(|sid| state.galaxy.system(sid))
+                                .map_or_else(|| "?".to_string(), |s| s.name.clone());
+                            ui.colored_label(
+                                Color32::from_rgb(255, 100, 100),
+                                RichText::new(i18n.tf(
+                                    "crisis.banner_active",
+                                    &[("system", &origin_name)],
+                                ))
+                                .strong(),
+                            );
+                        }
+                    });
+                    ui.add_space(6.0);
+                }
+
                 // Spionage-Übersicht (M20)
                 egui::Frame::group(ui.style()).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -140,6 +168,8 @@ fn draw_ai_diplomacy_card(
         DiplomaticStance::Neutral => Color32::from_rgb(200, 205, 220),
         DiplomaticStance::NonAggressionPact => Color32::from_rgb(120, 210, 255),
         DiplomaticStance::TradeAgreement => Color32::from_rgb(120, 235, 155),
+        DiplomaticStance::DefensePact => Color32::from_rgb(110, 225, 255),
+        DiplomaticStance::Alliance => Color32::from_rgb(255, 220, 95),
         DiplomaticStance::War => Color32::from_rgb(255, 110, 110),
     };
 
@@ -209,6 +239,8 @@ fn draw_ai_diplomacy_card(
                 }
 
                 if stance != DiplomaticStance::TradeAgreement
+                    && stance != DiplomaticStance::DefensePact
+                    && stance != DiplomaticStance::Alliance
                     && ui
                         .button(i18n.tf(
                             "diplomacy.btn.trade",
@@ -219,6 +251,25 @@ fn draw_ai_diplomacy_card(
                     command = Some(GameCommand::ProposeTreaty {
                         target_empire: ai.id,
                         stance: DiplomaticStance::TradeAgreement,
+                    });
+                }
+
+                if stance != DiplomaticStance::DefensePact
+                    && stance != DiplomaticStance::Alliance
+                    && ui.button(i18n.t("diplomacy.btn.defense_pact")).clicked()
+                {
+                    command = Some(GameCommand::ProposeTreaty {
+                        target_empire: ai.id,
+                        stance: DiplomaticStance::DefensePact,
+                    });
+                }
+
+                if stance != DiplomaticStance::Alliance
+                    && ui.button(i18n.t("diplomacy.btn.alliance")).clicked()
+                {
+                    command = Some(GameCommand::ProposeTreaty {
+                        target_empire: ai.id,
+                        stance: DiplomaticStance::Alliance,
                     });
                 }
 

@@ -476,6 +476,22 @@ impl EventLog {
                 | GameEvent::CouncilResult { winner: Some(_), .. }
                 | GameEvent::ColonyAutoBuildUpdated { .. }
                 | GameEvent::RallyPointUpdated { .. } => None,
+                GameEvent::CrisisStarted { system_id } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.crisis_started",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
+                }
+                GameEvent::CrisisDefeated { bonus_credits } => Some(LogEntry::Keyed {
+                    key: "events.log.crisis_defeated",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("credits", bonus_credits.to_string()),
+                    ],
+                }),
             };
 
             if let Some(entry) = entry {

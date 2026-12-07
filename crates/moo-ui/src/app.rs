@@ -558,6 +558,14 @@ impl eframe::App for OrionApp {
                     }
                 }
 
+                if self.engine.state().crisis.spawned && !self.engine.state().crisis.defeated {
+                    ui.separator();
+                    ui.colored_label(
+                        Color32::from_rgb(255, 95, 95),
+                        RichText::new(self.i18n.t("crisis.top_alert")).strong(),
+                    );
+                }
+
                 if let Some(notice) = &self.status_notice {
                     ui.separator();
                     ui.colored_label(Color32::from_rgb(120, 230, 145), notice);

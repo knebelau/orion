@@ -159,6 +159,8 @@ impl I18n {
             DiplomaticStance::Neutral => "stance.neutral",
             DiplomaticStance::NonAggressionPact => "stance.non_aggression_pact",
             DiplomaticStance::TradeAgreement => "stance.trade_agreement",
+            DiplomaticStance::DefensePact => "stance.defense_pact",
+            DiplomaticStance::Alliance => "stance.alliance",
             DiplomaticStance::War => "stance.war",
         };
         self.t(key)

@@ -39,7 +39,8 @@ pub use data::{
     ShipSystemSlot, TechDef, TechId, WeaponDef, WeaponId,
 };
 pub use diplomacy::{
-    DiplomaticRelation, DiplomaticStance, PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
+    CrisisState, DiplomaticRelation, DiplomaticStance, CRISIS_EMPIRE_ID, CRISIS_REWARD_CREDITS,
+    CRISIS_START_TURN, PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
 };
 pub use espionage::{
     CouncilSession, EspionageState, SpyMission, COUNCIL_INTERVAL_TURNS, SPY_RECRUIT_COST,
@@ -1936,8 +1937,10 @@ impl GameEngine {
             events.extend(combat::resolve_system_combats(&mut self.state));
         }
 
-        // 2c. Diplomatie & Handelsabkommen fortschreiben.
+        // 2c. Diplomatie & Handelsabkommen + Endgame-Krise (M42) fortschreiben.
         let (trade_bonus, ai_trade_bonuses) = diplomacy::advance_diplomacy_turn(&mut self.state);
+        let crisis_events = diplomacy::advance_crisis_turn(&mut self.state);
+        events.extend(crisis_events);
         credits_delta += trade_bonus;
         for (ai_id, bonus) in ai_trade_bonuses {
             if let Some((_, cr, _)) = ai_deltas.iter_mut().find(|(id, _, _)| *id == ai_id) {

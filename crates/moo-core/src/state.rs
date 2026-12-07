@@ -7,7 +7,7 @@ use crate::{
     combat::{CombatReport, CombatReportId, GUARDIAN_EMPIRE_ID, PIRATE_EMPIRE_ID},
     config::{Difficulty, GameConfig},
     data::{GameDatabase, TechId},
-    diplomacy::{DiplomaticRelation, DiplomaticStance, TRADE_AGREEMENT_CREDITS_BONUS},
+    diplomacy::{CrisisState, DiplomaticRelation, TRADE_AGREEMENT_CREDITS_BONUS},
     espionage::{CouncilSession, EspionageState, SPY_UPKEEP},
     events::{ActiveEvent, EventId},
     fleet::{
@@ -93,6 +93,8 @@ pub struct GameState {
     pub megastructures: BTreeMap<SystemId, MegastructureInstance>,
     #[serde(default)]
     pub rally_fleets: BTreeSet<FleetId>,
+    #[serde(default)]
+    pub crisis: CrisisState,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -398,6 +400,7 @@ impl GameState {
             market: MarketState::default(),
             megastructures: BTreeMap::new(),
             rally_fleets: BTreeSet::new(),
+            crisis: CrisisState::default(),
             relations,
             game_result: None,
             next_colony_id,
@@ -659,7 +662,7 @@ impl GameState {
         income.freighters_used = needed_freighters.min(self.empire.freighters);
 
         for rel in &self.relations {
-            if rel.stance == DiplomaticStance::TradeAgreement {
+            if rel.stance.has_trade_bonus() {
                 income.credits_per_turn += TRADE_AGREEMENT_CREDITS_BONUS;
             }
         }

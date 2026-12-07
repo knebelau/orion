@@ -454,6 +454,10 @@ pub enum GameEvent {
         colony_id: ColonyId,
         target_system: Option<SystemId>,
     },
+    /// Die galaktische Endgame-Krise (*Leeren-Nomaden*) ist ausgebrochen (M42).
+    CrisisStarted { system_id: SystemId },
+    /// Die galaktische Endgame-Krise wurde vollständig besiegt (M42).
+    CrisisDefeated { bonus_credits: i32 },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.
