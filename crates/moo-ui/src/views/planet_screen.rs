@@ -74,16 +74,26 @@ pub fn draw_planet_screen(
                     .strong()
                     .color(Color32::from_rgb(130, 225, 175)),
                 );
-                ui.label(format!(
-                    "{} · {} · {} · {}",
-                    i18n.tf(
-                        "planet_screen.orbit_badge",
-                        &[("index", &overview.orbit_index.to_string())]
-                    ),
-                    i18n.biome(overview.biome),
-                    i18n.planet_size(overview.size),
-                    i18n.minerals(overview.minerals)
-                ));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!(
+                        "{} · {} · {} · {}",
+                        i18n.tf(
+                            "planet_screen.orbit_badge",
+                            &[("index", &overview.orbit_index.to_string())]
+                        ),
+                        i18n.biome(overview.biome),
+                        i18n.planet_size(overview.size),
+                        i18n.minerals(overview.minerals)
+                    ));
+                    if let Some(special) = overview.special {
+                        ui.colored_label(
+                            Color32::from_rgb(255, 215, 95),
+                            RichText::new(format!("[{}]", i18n.planet_special_name(special)))
+                                .strong(),
+                        )
+                        .on_hover_text(i18n.planet_special_desc(special));
+                    }
+                });
                 ui.horizontal_wrapped(|ui| {
                     let yields = overview.yields;
                     let food_color = if yields.food_net > 0 {

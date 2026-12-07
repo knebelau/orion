@@ -159,6 +159,18 @@ pub fn draw_system_panel(
                             i18n.planet_size(planet.size),
                             i18n.minerals(planet.minerals)
                         ));
+                        if let Some(special) = planet.special {
+                            ui.colored_label(
+                                Color32::from_rgb(255, 215, 95),
+                                RichText::new(format!(
+                                    "{} ({})",
+                                    i18n.planet_special_name(special),
+                                    i18n.planet_special_desc(special)
+                                ))
+                                .small()
+                                .strong(),
+                            );
+                        }
                     });
                 });
 

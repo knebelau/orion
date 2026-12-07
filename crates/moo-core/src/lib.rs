@@ -57,9 +57,9 @@ pub use fleet::{
     FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
 };
 pub use galaxy::{
-    Biome, Galaxy, MineralRichness, Nebula, Planet, PlanetId, PlanetSize, StarSystem, StarType,
-    SystemId, Wormhole, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE,
-    MIN_SYSTEM_COUNT,
+    Biome, Galaxy, MineralRichness, Nebula, Planet, PlanetId, PlanetSize, PlanetSpecial,
+    StarSystem, StarType, SystemId, Wormhole, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT,
+    MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
 };
 pub use leaders::{
     HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole, LEADER_XP_PER_TURN,
@@ -161,6 +161,7 @@ impl GameEngine {
             biome: planet.biome,
             size: planet.size,
             minerals: planet.minerals,
+            special: planet.special,
             yields,
         })
     }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     data::{BuildingId, GameDatabase},
     fleet::{ShipDesign, ShipDesignId},
-    galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, SystemId},
+    galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, PlanetSpecial, SystemId},
     race::{RaceId, RaceModifiers, TraitId},
     tech::ResearchState,
 };
@@ -186,6 +186,7 @@ pub struct ColonyOverview {
     pub biome: Biome,
     pub size: PlanetSize,
     pub minerals: MineralRichness,
+    pub special: Option<PlanetSpecial>,
     pub yields: ColonyYields,
 }
 
@@ -329,6 +330,20 @@ impl Colony {
                 research_bonus += def.research_bonus;
                 credits_bonus += def.credits_bonus;
                 maintenance += def.maintenance;
+            }
+        }
+
+        // M57: Einzigartige Planeten-Besonderheiten auf Erträge anrechnen.
+        if let Some(special) = planet.special {
+            match special {
+                PlanetSpecial::AncientArtifacts => research_bonus += 2,
+                PlanetSpecial::PreciousCore => credits_bonus += 3,
+                PlanetSpecial::LushBiosphere => food_bonus += 2,
+                PlanetSpecial::GravityAnomaly => production_bonus += 2,
+                PlanetSpecial::OrbitalDebris => {
+                    production_bonus += 1;
+                    research_bonus += 1;
+                }
             }
         }
 
@@ -963,5 +978,62 @@ mod tests {
             e,
             GameEvent::PlanetTerraformed { new_biome, .. } if *new_biome == expected_biome
         )));
+    }
+
+    #[test]
+    fn planetary_specials_boost_colony_yields_and_generate_deterministically() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("db");
+        let base_planet = Planet {
+            id: PlanetId(900),
+            orbit_index: 2,
+            name: "Test II".to_string(),
+            size: PlanetSize::Medium,
+            biome: Biome::Terran,
+            minerals: MineralRichness::Abundant,
+            special: None,
+        };
+        let colony = Colony::new_home(ColonyId(99), SystemId(0), &base_planet, EmpireId(0));
+        let base_y = colony.yields(&base_planet, &db);
+
+        let mut p_art = base_planet.clone();
+        p_art.special = Some(PlanetSpecial::AncientArtifacts);
+        assert_eq!(colony.yields(&p_art, &db).research, base_y.research + 2);
+
+        let mut p_core = base_planet.clone();
+        p_core.special = Some(PlanetSpecial::PreciousCore);
+        assert_eq!(colony.yields(&p_core, &db).credits, base_y.credits + 3);
+
+        let mut p_bio = base_planet.clone();
+        p_bio.special = Some(PlanetSpecial::LushBiosphere);
+        assert_eq!(colony.yields(&p_bio, &db).food_produced, base_y.food_produced + 2);
+
+        let mut p_grav = base_planet.clone();
+        p_grav.special = Some(PlanetSpecial::GravityAnomaly);
+        assert_eq!(colony.yields(&p_grav, &db).production, base_y.production + 2);
+
+        let mut p_deb = base_planet.clone();
+        p_deb.special = Some(PlanetSpecial::OrbitalDebris);
+        let deb_y = colony.yields(&p_deb, &db);
+        assert_eq!(deb_y.production, base_y.production + 1);
+        assert_eq!(deb_y.research, base_y.research + 1);
+
+        // Deterministische Verteilung in der Galaxie & Orion Prime Garantie
+        let g1 = crate::Galaxy::generate(42, 24);
+        let g2 = crate::Galaxy::generate(42, 24);
+        assert_eq!(g1, g2);
+        let specials_count = g1
+            .systems
+            .iter()
+            .flat_map(|s| &s.planets)
+            .filter(|p| p.special.is_some())
+            .count();
+        assert!(specials_count >= 2, "Galaxy should contain planetary specials");
+
+        let orion_sys = g1.systems.iter().find(|s| s.is_orion).expect("Orion system");
+        assert_eq!(
+            orion_sys.planets[0].special,
+            Some(PlanetSpecial::AncientArtifacts)
+        );
     }
 }

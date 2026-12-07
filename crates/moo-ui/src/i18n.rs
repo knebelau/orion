@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use moo_core::{
     Biome, BuildingDef, CombatOutcome, Difficulty, DiplomaticStance, EventDef, GalaxySize, HullDef,
-    LeaderDef, MineralRichness, PlanetSize, RaceDef, ShipSystemDef, StarType, TechDef, TraitDef,
-    VictoryKind, WeaponDef,
+    LeaderDef, MineralRichness, PlanetSize, PlanetSpecial, RaceDef, ShipSystemDef, StarType,
+    TechDef, TraitDef, VictoryKind, WeaponDef,
 };
 
 const DE_JSON: &str = include_str!("../../../assets/i18n/de.json");
@@ -149,6 +149,30 @@ impl I18n {
             MineralRichness::Abundant => "minerals.abundant",
             MineralRichness::Rich => "minerals.rich",
             MineralRichness::UltraRich => "minerals.ultra_rich",
+        };
+        self.t(key)
+    }
+
+    #[must_use]
+    pub fn planet_special_name(&self, special: PlanetSpecial) -> &str {
+        let key = match special {
+            PlanetSpecial::AncientArtifacts => "special.ancient_artifacts.name",
+            PlanetSpecial::PreciousCore => "special.precious_core.name",
+            PlanetSpecial::LushBiosphere => "special.lush_biosphere.name",
+            PlanetSpecial::GravityAnomaly => "special.gravity_anomaly.name",
+            PlanetSpecial::OrbitalDebris => "special.orbital_debris.name",
+        };
+        self.t(key)
+    }
+
+    #[must_use]
+    pub fn planet_special_desc(&self, special: PlanetSpecial) -> &str {
+        let key = match special {
+            PlanetSpecial::AncientArtifacts => "special.ancient_artifacts.desc",
+            PlanetSpecial::PreciousCore => "special.precious_core.desc",
+            PlanetSpecial::LushBiosphere => "special.lush_biosphere.desc",
+            PlanetSpecial::GravityAnomaly => "special.gravity_anomaly.desc",
+            PlanetSpecial::OrbitalDebris => "special.orbital_debris.desc",
         };
         self.t(key)
     }

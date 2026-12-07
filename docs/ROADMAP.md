@@ -837,8 +837,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M57: Einzigartige Planeten-Besonderheiten (Planetary Specials)
-**Status:** Offen
+## [x] M57: Einzigartige Planeten-Besonderheiten (Planetary Specials)
+**Status:** Erledigt
 **Ziel:** Ausgewählte Planeten erhalten bei der Galaxie-Generierung einzigartige Merkmale, die jeden Planeten individuell machen und gezielte Erkundung sowie Kolonisierung belohnen.
 
 - **Core (`crates/moo-core`):**

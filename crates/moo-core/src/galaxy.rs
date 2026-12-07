@@ -184,6 +184,34 @@ impl MineralRichness {
     }
 }
 
+/// Einzigartige Besonderheit eines Planeten (M57: Planetary Specials).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PlanetSpecial {
+    /// Antike Artefakte: +2 Forschung/Runde.
+    AncientArtifacts,
+    /// Edelmetall-Kern: +3 Credits/Runde.
+    PreciousCore,
+    /// Üppige Biosphäre: +2 Nahrung/Runde.
+    LushBiosphere,
+    /// Schwerkraft-Anomalie: +2 Produktion/Runde.
+    GravityAnomaly,
+    /// Orbitales Trümmerfeld: +1 Produktion & +1 Forschung/Runde.
+    OrbitalDebris,
+}
+
+impl PlanetSpecial {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AncientArtifacts => "Antike Artefakte",
+            Self::PreciousCore => "Edelmetall-Kern",
+            Self::LushBiosphere => "Üppige Biosphäre",
+            Self::GravityAnomaly => "Schwerkraft-Anomalie",
+            Self::OrbitalDebris => "Orbitales Trümmerfeld",
+        }
+    }
+}
+
 /// Ein einzelner Planet im Orbit eines Sternensystems.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Planet {
@@ -193,6 +221,8 @@ pub struct Planet {
     pub size: PlanetSize,
     pub biome: Biome,
     pub minerals: MineralRichness,
+    #[serde(default)]
+    pub special: Option<PlanetSpecial>,
 }
 
 /// Ein interstellarer Nebel auf der Sternenkarte (deaktiviert Schilde im Kampf).
@@ -334,6 +364,7 @@ impl Galaxy {
                         size: PlanetSize::Huge,
                         biome: Biome::Gaia,
                         minerals: MineralRichness::UltraRich,
+                        special: Some(PlanetSpecial::AncientArtifacts),
                     });
                 } else {
                     let p = &mut orion.planets[0];
@@ -341,6 +372,7 @@ impl Galaxy {
                     p.size = PlanetSize::Huge;
                     p.biome = Biome::Gaia;
                     p.minerals = MineralRichness::UltraRich;
+                    p.special = Some(PlanetSpecial::AncientArtifacts);
                 }
             }
         }
@@ -527,6 +559,12 @@ fn generate_planets(
             )
         };
 
+        let special = if is_home_system && orbit == 1 {
+            None
+        } else {
+            roll_planet_special(rng, biome)
+        };
+
         planets.push(Planet {
             id,
             orbit_index: (orbit + 1) as u8,
@@ -534,10 +572,32 @@ fn generate_planets(
             size,
             biome,
             minerals,
+            special,
         });
     }
 
     planets
+}
+
+fn roll_planet_special(rng: &mut StdRng, biome: Biome) -> Option<PlanetSpecial> {
+    // ~22 % der Nicht-Heimatplaneten erhalten eine einzigartige Besonderheit (M57).
+    let roll = rng.gen_range(0..100);
+    if roll >= 22 {
+        return None;
+    }
+    match roll {
+        0..=4 => Some(PlanetSpecial::AncientArtifacts),
+        5..=9 => Some(PlanetSpecial::PreciousCore),
+        10..=13 => {
+            if matches!(biome, Biome::Gaia | Biome::Terran | Biome::Ocean | Biome::Swamp) {
+                Some(PlanetSpecial::LushBiosphere)
+            } else {
+                Some(PlanetSpecial::GravityAnomaly)
+            }
+        }
+        14..=17 => Some(PlanetSpecial::GravityAnomaly),
+        _ => Some(PlanetSpecial::OrbitalDebris),
+    }
 }
 
 fn roll_planet_size(rng: &mut StdRng) -> PlanetSize {
