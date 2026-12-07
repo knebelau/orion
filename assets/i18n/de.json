@@ -1177,5 +1177,7 @@
   "save.slot.save": "Speichern",
   "save.slot.load": "Laden",
 
+  "tactical.initiative_bar": "Zugreihenfolge:",
+
   "system.unknown_name": "Unbekanntes System"
 }

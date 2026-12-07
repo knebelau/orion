@@ -1129,8 +1129,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M97: Taktikkampf 2.0 (Schild-Quadranten, Ausrichtung, Flankieren & Terrain)
-**Status:** Offen
+## [x] M97: Taktikkampf 2.0 (Schild-Quadranten, Ausrichtung, Flankieren & Terrain)
+**Status:** Erledigt
 **Ziel:** Erweiterung des 2D-Taktikkampfs um **4 Schild-Quadranten** (Front/Heck/Backbord/Steuerbord), Schiffs-Ausrichtung (`Facing` / `CombatRotate`) mit Flankier-Schaden, **Asteroidenfelder** (Deckung / Sichtlinie), Distanzabfall für Strahlenwaffen und eine Zugreihenfolge-Leiste oben im Gefechtsfenster.
 
 ---
@@ -1168,3 +1168,57 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 ## [ ] M103: Audio-Lautstärke-Slider & persistente Audio-Einstellungen
 **Status:** Offen
 **Ziel:** Ergänzung des bestehenden WebAudio-Systems um einen **Lautstärke-Slider** in der Topbar sowie dauerhafte Persistierung von Mute-Status, Ambient-Status und Lautstärke im `eframe::Storage` / `localStorage`.
+
+---
+
+## [ ] M104: Eigene Völker-Presets (Speichern/Laden/Löschen & Portrait-Wahl)
+**Status:** Offen
+**Ziel:** Ausbau des „Eigenes Volk“-Tabs um Portrait-Auswahl (`assets/sprites/races/`) sowie dauerhaftes Speichern, Laden und Löschen eigener Spezies-Presets im `eframe::Storage` / `localStorage`.
+
+---
+
+## [ ] M105: Außenposten-Bau (`BuildOutpost`) & Treibstoff-Reichweiten-Overlay
+**Status:** Offen
+**Ziel:** Neues Kommando `BuildOutpost { fleet_id, system_id }` zum Errichten von Versorgungs-Außenposten an unbesiedelten Systemen (erweitert die Treibstoff-Reichweite) sowie ein umschaltbares Reichweiten-Kreis-Overlay auf der Sternenkarte.
+
+---
+
+## [ ] M106: Strategische Ressourcen-Anforderungen & Karten-Icons
+**Status:** Offen
+**Ziel:** Verknüpfung von High-End-Waffen, Top-Gebäuden und Megastrukturen mit strategischen Ressourcen-Beständen (*Exotische Kristalle*, *Helium-3*, *Erz*, *Biomasse*) sowie kompakte Ressourcen-Icons direkt an erkundeten Systemen auf der Sternenkarte.
+
+---
+
+## [ ] M107: Animierte Handelsrouten-Linien & Frachter-Konvois auf der Galaxiekarte
+**Status:** Offen
+**Ziel:** Umschaltbare Handelsrouten-Linien und animierte kleine Frachter-Konvoi-Icons entlang aktiver Handelsrouten auf der Sternenkarte inkl. Piraten-Warn-Indikator.
+
+---
+
+## [ ] M108: Planeten-Cracker (`CrackPlanet`) & Zerbrochene Welten
+**Status:** Offen
+**Ziel:** Neues Kommando `CrackPlanet { system_id, planet_id }`, um unbewohnte tote Planeten permanent in ein extrem ergiebiges Asteroiden-Minenfeld (+Credits/+Erz pro Runde) zu zerlegen, inkl. eigener Darstellung in der System-Ansicht.
+
+---
+
+## [ ] M109: Materie-Dekompressor (Schwarzes Loch) & Direkt-Sternentor-Routing
+**Status:** Offen
+**Ziel:** Neue Megastruktur **Materie-Dekompressor** (nur an Schwarzen Löchern baubar, liefert massive Legierungen/Erz) sowie direktes 1-Runden-Routing zwischen zwei eigenen aktiven Sprungtoren auf der Galaxiekarte.
+
+---
+
+## [ ] M110: Pixelart-Megastrukturen in allen Baustufen (System-Ansicht & Karten-Badge)
+**Status:** Offen
+**Ziel:** Detaillierte `128×128`-Pixelart-Sprites für alle Megastrukturen in allen Baustufen (`<structure_id>_stage_<1..4>.png`), direkt und interaktiv geschichtet in der System-Ansicht gerendert, plus `16×16`-Badge auf der Galaxiekarte und 100-%-Abdeckungstest.
+
+---
+
+## [ ] M111: 3-Stufige Exklusive Aufstiegspfade (Genetisch, Synthetisch, Psionisch)
+**Status:** Offen
+**Ziel:** Drei gegenseitig exklusive 3-Stufen-Aufstiegspfade (`ChooseAscensionPath`, `UnlockAscensionTier`): *Genetisch* (Bio-Wachstum & Pop), *Synthetisch* (Maschinen-Umwandlung ohne Nahrungsbedarf, +Produktion), *Psionisch* (+Spionage, +Initiative & Schleier-Boni) mit eigenem UI-Tab.
+
+---
+
+## [ ] M112: Erfolge & Meilenstein-Archiv (Achievements)
+**Status:** Offen
+**Ziel:** 15+ dauerhaft im `localStorage` gespeicherte Erfolge (`assets/data/achievements.ron`, `evaluate_achievements`), dezentes Toast-Popup bei Freischaltung sowie eine Erfolgs-Übersicht im Hauptmenü.

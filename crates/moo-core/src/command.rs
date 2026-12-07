@@ -17,6 +17,7 @@ use crate::{
     megastructures::MegastructureId,
     politics::{AscensionPerk, EmpireEdict, GalacticResolution, TraditionTree},
     state::GameResult,
+    tactical::TacticalFacing,
     tech::RepeatableTech,
 };
 
@@ -135,6 +136,11 @@ pub enum GameCommand {
         unit_id: u32,
         target_x: i32,
         target_y: i32,
+    },
+    /// Dreht eine eigene Einheit in der laufenden 2D-Taktikschlacht (M97).
+    TacticalRotate {
+        unit_id: u32,
+        facing: TacticalFacing,
     },
     /// Feuert mit einer eigenen Einheit auf ein feindliches Ziel in der 2D-Taktikschlacht.
     TacticalFire {

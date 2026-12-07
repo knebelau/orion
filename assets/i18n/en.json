@@ -1177,5 +1177,7 @@
   "save.slot.save": "Save",
   "save.slot.load": "Load",
 
+  "tactical.initiative_bar": "Initiative:",
+
   "system.unknown_name": "Unknown System"
 }

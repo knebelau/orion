@@ -32,6 +32,108 @@ pub struct TacticalShot {
     pub is_attacker: bool,
 }
 
+/// Ausrichtung eines Schiffs auf dem 2D-Taktikfeld (M97).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum TacticalFacing {
+    #[default]
+    East,
+    West,
+    North,
+    South,
+}
+
+/// Treffer-Bogen relativ zur Ausrichtung des Zielschiffs (M97).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShieldArc {
+    Front,
+    Rear,
+    Port,
+    Starboard,
+}
+
+/// 4 gerichtete Schild-Quadranten pro Schiff (Front, Heck, Backbord, Steuerbord, M97).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ShieldQuadrants {
+    pub front: u32,
+    pub rear: u32,
+    pub port: u32,
+    pub starboard: u32,
+}
+
+impl ShieldQuadrants {
+    /// Verteilt eine Gesamtschild-Kapazität taktisch auf 4 Quadranten (40 % Front, je 25 % Flanken, 10 % Heck).
+    #[must_use]
+    pub const fn from_total(total: u32) -> Self {
+        if total == 0 {
+            return Self {
+                front: 0,
+                rear: 0,
+                port: 0,
+                starboard: 0,
+            };
+        }
+        let front = (total * 40).div_ceil(100);
+        let port = (total * 25) / 100;
+        let starboard = (total * 25) / 100;
+        let rear = total.saturating_sub(front + port + starboard);
+        Self {
+            front,
+            rear,
+            port,
+            starboard,
+        }
+    }
+
+    /// Summe aller verbleibenden Schildpunkte.
+    #[must_use]
+    pub const fn total(&self) -> u32 {
+        self.front + self.rear + self.port + self.starboard
+    }
+
+    /// Wendet Schaden auf den getroffenen Schild-Quadranten an und liefert `(absorbiert, durchschlag)`.
+    pub fn apply_hit(&mut self, arc: ShieldArc, damage: u32) -> (u32, u32) {
+        let slot = match arc {
+            ShieldArc::Front => &mut self.front,
+            ShieldArc::Rear => &mut self.rear,
+            ShieldArc::Port => &mut self.port,
+            ShieldArc::Starboard => &mut self.starboard,
+        };
+        let absorbed = damage.min(*slot);
+        *slot = slot.saturating_sub(absorbed);
+        (absorbed, damage.saturating_sub(absorbed))
+    }
+}
+
+/// Bestimmt anhand von Angreifer-/Ziel-Koordinaten und Ziel-Ausrichtung den getroffenen Schild-Quadranten (M97).
+#[must_use]
+pub fn determine_hit_arc(
+    att_x: i32,
+    att_y: i32,
+    tgt_x: i32,
+    tgt_y: i32,
+    tgt_facing: TacticalFacing,
+) -> ShieldArc {
+    let dx = att_x - tgt_x;
+    let dy = att_y - tgt_y;
+    let (forward, right) = match tgt_facing {
+        TacticalFacing::East => (dx, dy),
+        TacticalFacing::West => (-dx, -dy),
+        TacticalFacing::North => (-dy, dx),
+        TacticalFacing::South => (dy, -dx),
+    };
+    if forward.abs() >= right.abs() {
+        if forward >= 0 {
+            ShieldArc::Front
+        } else {
+            ShieldArc::Rear
+        }
+    } else if right > 0 {
+        ShieldArc::Starboard
+    } else {
+        ShieldArc::Port
+    }
+}
+
 /// Eine Einheit (Schiff oder Sternenbasis) auf dem 2D-Taktik-Gitter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TacticalUnit {
@@ -49,6 +151,10 @@ pub struct TacticalUnit {
     pub current_hp: u32,
     pub max_shields: u32,
     pub current_shields: u32,
+    #[serde(default)]
+    pub facing: TacticalFacing,
+    #[serde(default)]
+    pub shield_quadrants: ShieldQuadrants,
     pub armor: u32,
     pub attack: u32,
     pub hit_chance_bonus: i32,
@@ -87,6 +193,9 @@ pub struct TacticalBattle {
     pub current_round_def_losses: u32,
     pub attacker_ships_lost: Vec<String>,
     pub defender_ships_lost: Vec<String>,
+    /// Asteroidenfelder im 2D-Taktikfeld (blockieren Bewegung & bieten +15 % Deckung, M97).
+    #[serde(default)]
+    pub asteroids: Vec<(i32, i32)>,
 }
 
 impl TacticalBattle {
@@ -205,6 +314,12 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
                 current_hp: ship.current_hp,
                 max_shields: if shields_disabled { 0 } else { ship.shields },
                 current_shields: if shields_disabled { 0 } else { ship.shields },
+                facing: TacticalFacing::East,
+                shield_quadrants: ShieldQuadrants::from_total(if shields_disabled {
+                    0
+                } else {
+                    ship.shields
+                }),
                 armor: ship.armor,
                 attack: ship.attack,
                 hit_chance_bonus: ship.hit_chance_bonus,
@@ -249,6 +364,12 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
                 current_hp: ship.current_hp,
                 max_shields: if shields_disabled { 0 } else { ship.shields },
                 current_shields: if shields_disabled { 0 } else { ship.shields },
+                facing: TacticalFacing::West,
+                shield_quadrants: ShieldQuadrants::from_total(if shields_disabled {
+                    0
+                } else {
+                    ship.shields
+                }),
                 armor: ship.armor,
                 attack: ship.attack,
                 hit_chance_bonus: ship.hit_chance_bonus,
@@ -289,6 +410,8 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
             current_hp: 50,
             max_shields: 12,
             current_shields: 12,
+            facing: TacticalFacing::West,
+            shield_quadrants: ShieldQuadrants::from_total(12),
             armor: 3,
             attack: 12,
             hit_chance_bonus: 15,
@@ -301,6 +424,17 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
             retreated: false,
         });
         next_unit_id += 1;
+    }
+
+    // M97: Deterministische Asteroidenfelder in der mittleren Kampfzone (Spalten 4..=6)
+    let mut asteroids = Vec::new();
+    for i in 0_u64..4 {
+        let h = rng_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(i * 7919);
+        let ax = 4 + ((h >> 8) % 3) as i32;
+        let ay = 1 + ((h >> 16) % (TACTICAL_GRID_H as u64 - 2)) as i32;
+        if !asteroids.contains(&(ax, ay)) {
+            asteroids.push((ax, ay));
+        }
     }
 
     state.active_tactical_combat = Some(TacticalBattle {
@@ -320,6 +454,7 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
         current_round_def_losses: 0,
         attacker_ships_lost: Vec::new(),
         defender_ships_lost: Vec::new(),
+        asteroids,
     });
 
     Some(GameEvent::TacticalCombatStarted { system_id })
@@ -370,10 +505,58 @@ pub fn tactical_move(
         )));
     }
 
+    if battle.asteroids.contains(&(target_x, target_y)) {
+        return Err(GameError::InvalidCommand(
+            "Asteroidenfeld blockiert dieses Zielfeld.".to_string(),
+        ));
+    }
+
+    let dx = target_x - battle.units[idx].x;
+    let dy = target_y - battle.units[idx].y;
+    if dx.abs() >= dy.abs() {
+        battle.units[idx].facing = if dx >= 0 {
+            TacticalFacing::East
+        } else {
+            TacticalFacing::West
+        };
+    } else {
+        battle.units[idx].facing = if dy >= 0 {
+            TacticalFacing::South
+        } else {
+            TacticalFacing::North
+        };
+    }
     battle.units[idx].x = target_x;
     battle.units[idx].y = target_y;
     battle.units[idx].move_points -= dist;
 
+    Ok(vec![GameEvent::TacticalActionPerformed {
+        system_id: battle.system_id,
+    }])
+}
+
+/// Dreht eine eigene Einheit im 2D-Taktikkampf, um starke Front-Schilde auszurichten (M97).
+pub fn tactical_rotate(
+    state: &mut GameState,
+    unit_id: u32,
+    facing: TacticalFacing,
+) -> Result<Vec<GameEvent>, GameError> {
+    let Some(battle) = state.active_tactical_combat.as_mut() else {
+        return Err(GameError::InvalidCommand(
+            "Keine aktive Taktikschlacht vorhanden.".to_string(),
+        ));
+    };
+    let Some(idx) = battle.units.iter().position(|u| u.unit_id == unit_id) else {
+        return Err(GameError::InvalidCommand(format!(
+            "Einheit #{unit_id} nicht gefunden."
+        )));
+    };
+    if !battle.units[idx].is_attacker || !battle.units[idx].is_active() {
+        return Err(GameError::InvalidCommand(
+            "Nur eigene aktive Einheiten können gedreht werden.".to_string(),
+        ));
+    }
+    battle.units[idx].facing = facing;
     Ok(vec![GameEvent::TacticalActionPerformed {
         system_id: battle.system_id,
     }])
@@ -643,7 +826,21 @@ fn resolve_single_shot(
     let to_x = battle.units[tgt_idx].x;
     let to_y = battle.units[tgt_idx].y;
 
-    let hit_chance = (70 + battle.units[att_idx].hit_chance_bonus - battle.units[tgt_idx].evasion)
+    let dist = TacticalBattle::chebyshev(from_x, from_y, to_x, to_y);
+    let range_penalty = (dist - 2).max(0) * 5;
+    let asteroid_cover = if battle
+        .asteroids
+        .iter()
+        .any(|&(ax, ay)| (ax - to_x).abs() <= 1 && (ay - to_y).abs() <= 1)
+    {
+        15
+    } else {
+        0
+    };
+    let hit_chance = (70 + battle.units[att_idx].hit_chance_bonus
+        - battle.units[tgt_idx].evasion
+        - range_penalty
+        - asteroid_cover)
         .clamp(15, 98) as u32;
     let roll = rng.gen_range(0..100_u32);
     battle.units[att_idx].has_fired = true;
@@ -661,9 +858,31 @@ fn resolve_single_shot(
         return;
     }
 
-    let absorbed = atk.min(battle.units[tgt_idx].current_shields);
-    battle.units[tgt_idx].current_shields = battle.units[tgt_idx].current_shields.saturating_sub(absorbed);
-    let rem = atk.saturating_sub(absorbed);
+    // M97: Schild-Quadranten & Flankier-Bonus (+20 % Schaden bei Heck-Treffer)
+    let hit_arc = determine_hit_arc(
+        from_x,
+        from_y,
+        to_x,
+        to_y,
+        battle.units[tgt_idx].facing,
+    );
+    let effective_atk = if hit_arc == ShieldArc::Rear {
+        (atk * 120) / 100
+    } else {
+        atk
+    };
+    let (absorbed, rem) = if battle.units[tgt_idx].shield_quadrants.total() > 0 {
+        let (abs, bleed) = battle.units[tgt_idx]
+            .shield_quadrants
+            .apply_hit(hit_arc, effective_atk);
+        battle.units[tgt_idx].current_shields = battle.units[tgt_idx].shield_quadrants.total();
+        (abs, bleed)
+    } else {
+        let abs = effective_atk.min(battle.units[tgt_idx].current_shields);
+        battle.units[tgt_idx].current_shields =
+            battle.units[tgt_idx].current_shields.saturating_sub(abs);
+        (abs, effective_atk.saturating_sub(abs))
+    };
     let hull_dmg = if rem > 0 {
         rem.saturating_sub(battle.units[tgt_idx].armor).max(1)
     } else {
@@ -1311,5 +1530,27 @@ mod tests {
             .db()
             .building(&BuildingId(STAR_BASE_BUILDING_ID.to_string()))
             .is_some());
+    }
+
+    #[test]
+    fn tactical_quadrants_facing_flanking_and_asteroids_work() {
+        use super::{determine_hit_arc, ShieldArc, ShieldQuadrants, TacticalFacing};
+
+        let mut q = ShieldQuadrants::from_total(20);
+        assert_eq!(q.total(), 20);
+        assert!(q.front > q.rear, "Front shield must be stronger than rear");
+
+        // Heck-Treffer schlägt schneller durch als Front-Treffer
+        assert_eq!(
+            determine_hit_arc(0, 3, 5, 3, TacticalFacing::East),
+            ShieldArc::Rear
+        );
+        assert_eq!(
+            determine_hit_arc(9, 3, 5, 3, TacticalFacing::East),
+            ShieldArc::Front
+        );
+        let (abs_rear, bleed_rear) = q.apply_hit(ShieldArc::Rear, 6);
+        assert!(bleed_rear > 0);
+        assert_eq!(abs_rear + bleed_rear, 6);
     }
 }

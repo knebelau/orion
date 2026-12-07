@@ -63,23 +63,63 @@ pub fn draw_tactical_combat_modal(
             });
             ui.small(i18n.t("tactical.instructions"));
 
+            // M97: Zugreihenfolge-Leiste (Initiative) am oberen Rand
+            let mut order: Vec<_> = battle.units.iter().filter(|u| u.is_active()).collect();
+            order.sort_by_key(|a| std::cmp::Reverse(a.initiative));
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(i18n.t("tactical.initiative_bar"));
+                for u in order.iter().take(6) {
+                    let col = if u.is_attacker {
+                        Color32::from_rgb(110, 215, 255)
+                    } else {
+                        Color32::from_rgb(255, 130, 120)
+                    };
+                    ui.colored_label(
+                        col,
+                        format!("{}({})", i18n.display_ship_name(&u.name), u.initiative),
+                    );
+                }
+            });
+
             if let Some(sel_id) = ui_state.selected_unit_id {
                 if let Some(u) = battle.units.iter().find(|u| u.unit_id == sel_id) {
-                    ui.label(
-                        RichText::new(i18n.tf(
-                            "tactical.selected_unit",
-                            &[
-                                ("name", &i18n.display_ship_name(&u.name)),
-                                ("hp", &u.current_hp.to_string()),
-                                ("max_hp", &u.max_hp.to_string()),
-                                ("sh", &u.current_shields.to_string()),
-                                ("max_sh", &u.max_shields.to_string()),
-                                ("mp", &u.move_points.to_string()),
-                                ("atk", &u.attack.to_string()),
-                            ],
-                        ))
-                        .color(Color32::from_rgb(150, 235, 175)),
-                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(i18n.tf(
+                                "tactical.selected_unit",
+                                &[
+                                    ("name", &i18n.display_ship_name(&u.name)),
+                                    ("hp", &u.current_hp.to_string()),
+                                    ("max_hp", &u.max_hp.to_string()),
+                                    ("sh", &u.current_shields.to_string()),
+                                    ("max_sh", &u.max_shields.to_string()),
+                                    ("mp", &u.move_points.to_string()),
+                                    ("atk", &u.attack.to_string()),
+                                ],
+                            ))
+                            .color(Color32::from_rgb(150, 235, 175)),
+                        );
+                        let q = u.shield_quadrants;
+                        ui.small(format!(
+                            "[F:{} P:{} S:{} R:{}]",
+                            q.front, q.port, q.starboard, q.rear
+                        ));
+                        if u.is_attacker && u.is_active() {
+                            for (lbl, f) in [
+                                ("←", moo_core::TacticalFacing::West),
+                                ("↑", moo_core::TacticalFacing::North),
+                                ("↓", moo_core::TacticalFacing::South),
+                                ("→", moo_core::TacticalFacing::East),
+                            ] {
+                                if ui.selectable_label(u.facing == f, lbl).clicked() {
+                                    command = Some(GameCommand::TacticalRotate {
+                                        unit_id: u.unit_id,
+                                        facing: f,
+                                    });
+                                }
+                            }
+                        }
+                    });
                 }
             }
 
@@ -97,6 +137,18 @@ pub fn draw_tactical_combat_modal(
 
             // Weltraum-Hintergrund + feines Sternenfeld (M44)
             painter.rect_filled(rect, 4.0, Color32::from_rgb(8, 12, 24));
+            // M97: Asteroidenfelder (Deckung & Hindernis)
+            for &(ax, ay) in &battle.asteroids {
+                let cx = rect.min.x + (ax as f32 + 0.5) * cell_size;
+                let cy = rect.min.y + (ay as f32 + 0.5) * cell_size;
+                let r = cell_size * 0.34;
+                painter.circle_filled(Pos2::new(cx, cy), r, Color32::from_rgb(98, 92, 86));
+                painter.circle_stroke(
+                    Pos2::new(cx, cy),
+                    r,
+                    Stroke::new(1.5_f32, Color32::from_rgb(155, 145, 132)),
+                );
+            }
             for si in 0..36_u32 {
                 let h = si.wrapping_mul(2_654_435_761);
                 let sx = rect.min.x + ((h & 0xFFFF) as f32 / 65535.0) * rect.width();

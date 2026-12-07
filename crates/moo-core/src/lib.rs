@@ -108,8 +108,9 @@ pub use state::{
     VictoryKind, AI_EMPIRE_ID, BASE_DETECTION_RADIUS, BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
 };
 pub use tactical::{
-    TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
-    TACTICAL_GRID_H, TACTICAL_GRID_W,
+    determine_hit_arc, ShieldArc, ShieldQuadrants, TacticalBattle, TacticalFacing, TacticalShot,
+    TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID, TACTICAL_GRID_H,
+    TACTICAL_GRID_W,
 };
 pub use tech::{
     compute_tech_path, RepeatableTech, ResearchBreakthrough, ResearchDiscipline, ResearchState,
@@ -571,6 +572,9 @@ impl GameEngine {
                 target_x,
                 target_y,
             } => tactical::tactical_move(&mut self.state, unit_id, target_x, target_y),
+            GameCommand::TacticalRotate { unit_id, facing } => {
+                tactical::tactical_rotate(&mut self.state, unit_id, facing)
+            }
             GameCommand::TacticalFire {
                 attacker_unit_id,
                 target_unit_id,
