@@ -64,7 +64,12 @@ fn clear_turn_blockers(engine: &mut GameEngine) {
             progressed = true;
         }
         if let Some(council) = engine.state().active_council.clone() {
-            let candidate = council.candidates.first().map(|(id, _)| *id);
+            let player_id = engine.state().empire.id;
+            let candidate = council
+                .candidates
+                .iter()
+                .find(|(id, _)| *id == player_id)
+                .map(|(id, _)| *id);
             if engine.execute(GameCommand::VoteCouncil { candidate }).is_ok()
                 || engine
                     .execute(GameCommand::VoteCouncil { candidate: None })

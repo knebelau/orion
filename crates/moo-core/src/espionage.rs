@@ -14,6 +14,8 @@ use crate::{
 pub const SPY_RECRUIT_COST: i32 = 30;
 /// Unterhaltskosten pro Spion und Runde.
 pub const SPY_UPKEEP: i32 = 1;
+/// Erster Einberufungs-Zeitpunkt des Galaktischen Rats (ab Runde 200 für epische Mehr-Hundert-Runden-Partien).
+pub const COUNCIL_FIRST_TURN: u32 = 200;
 /// Intervall in Runden für den Galaktischen Rat.
 pub const COUNCIL_INTERVAL_TURNS: u32 = 50;
 
@@ -255,7 +257,7 @@ pub fn maybe_convene_council(state: &mut GameState) -> Option<GameEvent> {
     if state.active_council.is_some()
         || state.game_result.is_some()
         || state.ai_empires.is_empty()
-        || state.turn < COUNCIL_INTERVAL_TURNS
+        || state.turn < COUNCIL_FIRST_TURN
         || !state.turn.is_multiple_of(COUNCIL_INTERVAL_TURNS)
     {
         return None;
@@ -358,12 +360,12 @@ pub fn vote_council(
         }
     }
 
-    // 2/3-Mehrheit erforderlich (votes * 3 >= total_votes * 2)
+    // 3/4-Supermehrheit (75 %) erforderlich (votes * 4 >= total_votes * 3)
     let winner = tally
         .iter()
         .max_by_key(|(_, &v)| v)
         .and_then(|(&cid, &votes)| {
-            if total_votes > 0 && votes * 3 >= total_votes * 2 {
+            if total_votes > 0 && votes * 4 >= total_votes * 3 {
                 Some((cid, votes))
             } else {
                 None
@@ -409,7 +411,7 @@ mod tests {
         GameCommand, GameEngine, GameEvent, TechId, VictoryKind, AI_EMPIRE_ID,
     };
 
-    use super::{SpyMission, COUNCIL_INTERVAL_TURNS};
+    use super::{SpyMission, COUNCIL_FIRST_TURN};
 
     #[test]
     fn hiring_assigning_and_leveling_leader_boosts_colony_yields() {
@@ -522,11 +524,11 @@ mod tests {
     fn galactic_council_convenes_and_awards_diplomatic_victory_on_supermajority() {
         let mut engine = GameEngine::new(42).expect("Engine");
         let mut state = engine.state().clone();
-        state.turn = COUNCIL_INTERVAL_TURNS - 1;
-        // Spieler-Heimatkolonie sehr bevölkerungsreich machen (> 2/3 aller Stimmen)
-        state.colonies[0].population = 20;
-        state.colonies[0].max_population = 20;
-        state.colonies[0].farmers = 20;
+        state.turn = COUNCIL_FIRST_TURN - 1;
+        // Spieler-Heimatkolonie sehr bevölkerungsreich machen (>= 3/4 aller Stimmen)
+        state.colonies[0].population = 30;
+        state.colonies[0].max_population = 30;
+        state.colonies[0].farmers = 30;
         state.colonies[0].workers = 0;
         state.colonies[0].scientists = 0;
 

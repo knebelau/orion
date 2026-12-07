@@ -146,8 +146,11 @@ pub fn generate_ai_commands(
     let personality = AiPersonality::for_empire(empire_id, ai_empire.race_id.as_ref());
     let pref_disc = personality.preferred_discipline();
 
-    // 1. Forschung: Bevorzugte Disziplin der Persönlichkeit priorisieren, dann günstigste Tech.
+    // 1. Forschung: Bevorzugte Disziplin der Persönlichkeit priorisieren, dann günstigste Tech
+    //    mit deterministischem Tie-Breaker über (Seed, EmpireId, TechId), damit Geschwister-Techs
+    //    über verschiedene Partien und Imperien hinweg ausgewogen genutzt werden.
     if ai_empire.research.active_tech.is_none() {
+        let seed_mix = state.seed ^ (u64::from(empire_id.0).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         if let Some(best_tech) = db
             .techs
             .iter()
@@ -156,9 +159,13 @@ pub fn generate_ai_commands(
                 let disc_penalty = if ResearchDiscipline::for_category(&t.category) == pref_disc {
                     0
                 } else {
-                    50
+                    120
                 };
-                t.cost + disc_penalty
+                let mut h = seed_mix;
+                for b in t.id.as_str().bytes() {
+                    h = h.wrapping_mul(0x1000_0000_01B3) ^ u64::from(b);
+                }
+                (t.cost + disc_penalty, h)
             })
         {
             commands.push(GameCommand::SelectResearch {
@@ -283,6 +290,29 @@ pub fn generate_ai_commands(
                 });
             }
         } else {
+            // Kampfschiffe im Orbit einer feindlichen Kolonie bombardieren / erobern direkt.
+            let has_combat_ships = fleet.ships.iter().any(|s| s.attack >= 4);
+            if has_combat_ships {
+                if let Some(enemy_col) = state
+                    .colonies
+                    .iter()
+                    .find(|c| c.system_id == origin_id && c.owner != empire_id)
+                {
+                    if enemy_col.population <= 2 {
+                        commands.push(GameCommand::InvadeColony {
+                            fleet_id: fleet.id,
+                            colony_id: enemy_col.id,
+                        });
+                    } else {
+                        commands.push(GameCommand::BombardColony {
+                            fleet_id: fleet.id,
+                            colony_id: enemy_col.id,
+                        });
+                    }
+                    continue;
+                }
+            }
+
             // Aufklärer / Kampfschiffe erkunden das nächste noch unerforschte System.
             let target = state
                 .galaxy
@@ -306,6 +336,28 @@ pub fn generate_ai_commands(
                     fleet_id: fleet.id,
                     target_system: dest.id,
                 });
+            } else if has_combat_ships && state.turn >= 60 {
+                // Wenn Erkundung abgeschlossen (ab Runde 60): Kampfflotten rücken gegen erreichbare feindliche Kolonien vor.
+                let enemy_sys = state
+                    .colonies
+                    .iter()
+                    .filter(|c| {
+                        c.owner != empire_id
+                            && c.system_id != origin_id
+                            && state.is_system_in_fuel_range(fleet.owner, c.system_id)
+                    })
+                    .filter_map(|c| state.galaxy.system(c.system_id))
+                    .min_by(|a, b| {
+                        let da = (a.x - origin_sys.x).hypot(a.y - origin_sys.y);
+                        let db = (b.x - origin_sys.x).hypot(b.y - origin_sys.y);
+                        da.total_cmp(&db)
+                    });
+                if let Some(dest) = enemy_sys {
+                    commands.push(GameCommand::MoveFleet {
+                        fleet_id: fleet.id,
+                        target_system: dest.id,
+                    });
+                }
             }
         }
     }

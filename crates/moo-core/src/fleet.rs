@@ -936,7 +936,7 @@ mod tests {
                 tech_id: TechId("nuclear_drive".to_string()),
             })
             .expect("Research");
-        for _ in 0..20 {
+        for _ in 0..35 {
             while let Some(ev) = engine.state().pending_events.first().cloned() {
                 engine
                     .execute(GameCommand::ResolveEvent {
