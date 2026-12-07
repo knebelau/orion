@@ -42,7 +42,7 @@ const fn default_starting_freighters() -> u32 {
 pub struct EmpireId(pub u32);
 
 /// Eindeutige ID einer Kolonie.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ColonyId(pub u32);
 
 /// Spieler- oder KI-Imperium mit globalen Ressourcen, Spezies-Traits & Forschungsstand.

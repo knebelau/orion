@@ -767,6 +767,12 @@
   "market.tag_raw": "[Rohstoff]",
   "market.tag_processed": "[Verarbeitet]",
   "market.chain_info": "Kette: {inputs} -> 1× {output} (Gebäude: {building})",
+  "market.routes.heading": "Interstellare Handelsrouten",
+  "market.routes.freighters": "Frachter: {free} frei / {total} gesamt",
+  "market.routes.need_two_colonies": "Gründe mindestens 2 eigene Kolonien, um Handelsrouten einzurichten.",
+  "market.routes.empty": "Noch keine aktiven Handelsrouten.",
+  "market.routes.create": "Route anlegen",
+  "market.routes.cancel": "Beenden",
   "events.log.trader_arrived": "[R{turn}] Wanderhändler eingetroffen: -{discount}% auf {good}!",
 
   "mega.heading": "Megastruktur",

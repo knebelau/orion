@@ -154,6 +154,149 @@ pub fn draw_market_window(
                     });
                     ui.add_space(4.0);
                 }
+
+                // M63: Interstellare Handelsrouten & Frachter-Konvois
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(4.0);
+                let total_fr = state.empire.freighters;
+                let used_fr = state.market.assigned_route_freighters();
+                let free_fr = total_fr.saturating_sub(used_fr);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(i18n.t("market.routes.heading"))
+                            .strong()
+                            .color(theme::ACCENT_CYAN),
+                    );
+                    ui.separator();
+                    ui.weak(i18n.tf(
+                        "market.routes.freighters",
+                        &[
+                            ("free", &free_fr.to_string()),
+                            ("total", &total_fr.to_string()),
+                        ],
+                    ));
+                });
+                ui.add_space(4.0);
+
+                let own_colonies: Vec<(moo_core::ColonyId, String)> = state
+                    .colonies
+                    .iter()
+                    .filter(|c| c.owner == state.empire.id)
+                    .map(|c| {
+                        let name = state
+                            .galaxy
+                            .planet(c.planet_id)
+                            .map_or_else(|| format!("#{}", c.id.0), |p| p.name.clone());
+                        (c.id, name)
+                    })
+                    .collect();
+
+                if state.market.trade_routes.is_empty() {
+                    ui.weak(i18n.t("market.routes.empty"));
+                } else {
+                    for route in &state.market.trade_routes {
+                        let from_name = own_colonies
+                            .iter()
+                            .find(|(id, _)| *id == route.from_colony)
+                            .map_or_else(|| format!("#{}", route.from_colony.0), |(_, n)| n.clone());
+                        let to_name = own_colonies
+                            .iter()
+                            .find(|(id, _)| *id == route.to_colony)
+                            .map_or_else(|| format!("#{}", route.to_colony.0), |(_, n)| n.clone());
+                        let good_name = db
+                            .good(&route.good_id)
+                            .map_or_else(|| route.good_id.as_str().to_string(), |g| g.name.clone());
+                        let cr_gain = (route.freighters_assigned as i32)
+                            * moo_core::TRADE_ROUTE_CREDITS_PER_FREIGHTER;
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.colored_label(
+                                    Color32::from_rgb(255, 215, 95),
+                                    RichText::new(format!("{from_name} -> {to_name}")).strong(),
+                                );
+                                ui.label(format!(
+                                    "· {} (+{}/R., +{} Cr/R.)",
+                                    good_name, route.freighters_assigned, cr_gain
+                                ));
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .small_button(i18n.t("market.routes.cancel"))
+                                            .clicked()
+                                        {
+                                            command = Some(GameCommand::CancelTradeRoute {
+                                                route_id: route.id,
+                                            });
+                                        }
+                                    },
+                                );
+                            });
+                        });
+                    }
+                }
+
+                ui.add_space(6.0);
+                if own_colonies.len() < 2 {
+                    ui.weak(i18n.t("market.routes.need_two_colonies"));
+                } else if !db.goods.is_empty() {
+                    let draft_key = egui::Id::new("market_trade_route_draft");
+                    let mut draft: (usize, usize, usize, u32) = ui
+                        .ctx()
+                        .data(|d| d.get_temp(draft_key))
+                        .unwrap_or((0, 1, 0, 1));
+                    draft.0 = draft.0.min(own_colonies.len() - 1);
+                    draft.1 = draft.1.min(own_colonies.len() - 1);
+                    if draft.0 == draft.1 {
+                        draft.1 = (draft.0 + 1) % own_colonies.len();
+                    }
+                    draft.2 = draft.2.min(db.goods.len() - 1);
+                    draft.3 = draft.3.clamp(1, free_fr.clamp(1, 3));
+
+                    ui.horizontal_wrapped(|ui| {
+                        egui::ComboBox::from_id_salt("route_from_col")
+                            .selected_text(&own_colonies[draft.0].1)
+                            .width(110.0)
+                            .show_ui(ui, |ui| {
+                                for (i, (_, n)) in own_colonies.iter().enumerate() {
+                                    ui.selectable_value(&mut draft.0, i, n);
+                                }
+                            });
+                        ui.label("->");
+                        egui::ComboBox::from_id_salt("route_to_col")
+                            .selected_text(&own_colonies[draft.1].1)
+                            .width(110.0)
+                            .show_ui(ui, |ui| {
+                                for (i, (_, n)) in own_colonies.iter().enumerate() {
+                                    ui.selectable_value(&mut draft.1, i, n);
+                                }
+                            });
+                        egui::ComboBox::from_id_salt("route_good")
+                            .selected_text(&db.goods[draft.2].name)
+                            .width(110.0)
+                            .show_ui(ui, |ui| {
+                                for (i, g) in db.goods.iter().enumerate() {
+                                    ui.selectable_value(&mut draft.2, i, &g.name);
+                                }
+                            });
+                        if ui
+                            .add_enabled(
+                                free_fr >= draft.3 && draft.0 != draft.1,
+                                theme::primary_button(i18n.t("market.routes.create"), 12.5),
+                            )
+                            .clicked()
+                        {
+                            command = Some(GameCommand::CreateTradeRoute {
+                                from_colony: own_colonies[draft.0].0,
+                                to_colony: own_colonies[draft.1].0,
+                                good_id: db.goods[draft.2].id.clone(),
+                                freighters: draft.3,
+                            });
+                        }
+                    });
+                    ui.ctx().data_mut(|d| d.insert_temp(draft_key, draft));
+                }
             });
         });
 

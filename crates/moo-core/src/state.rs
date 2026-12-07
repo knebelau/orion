@@ -978,6 +978,7 @@ impl GameState {
                 income.research_per_turn += rp;
             }
         }
+        income.credits_per_turn += self.market.trade_route_credits_per_turn();
         income
     }
 

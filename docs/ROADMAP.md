@@ -910,8 +910,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M63: Interstellare Handelsrouten & Frachter-Konvois
-**Status:** Offen
+## [x] M63: Interstellare Handelsrouten & Frachter-Konvois
+**Status:** Erledigt
 **Ziel:** Eigener Handelsrouten-Manager, mit dem Spieler feste Warenrouten zwischen eigenen Kolonien (z. B. Minenwelt -> Industriewelt -> Kernwelt) inkl. zugewiesener Frachter, sichtbarer Konvois auf der Sternenkarte und automatischer Lagerbalance einrichten.
 
 ---

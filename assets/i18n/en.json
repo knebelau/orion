@@ -767,6 +767,12 @@
   "market.tag_raw": "[Raw]",
   "market.tag_processed": "[Processed]",
   "market.chain_info": "Chain: {inputs} -> 1× {output} (Building: {building})",
+  "market.routes.heading": "Interstellar Trade Routes",
+  "market.routes.freighters": "Freighters: {free} free / {total} total",
+  "market.routes.need_two_colonies": "Found at least 2 own colonies to establish trade routes.",
+  "market.routes.empty": "No active trade routes yet.",
+  "market.routes.create": "Create Route",
+  "market.routes.cancel": "Cancel",
   "events.log.trader_arrived": "[T{turn}] Wandering Trader arrived: -{discount}% off {good}!",
 
   "mega.heading": "Megastructure",

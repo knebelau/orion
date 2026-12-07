@@ -12,7 +12,7 @@ use crate::{
     fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{Biome, PlanetId, SystemId},
     leaders::{LeaderAssignment, LeaderId},
-    market::GoodId,
+    market::{GoodId, TradeRouteId},
     megastructures::MegastructureId,
     state::GameResult,
 };
@@ -180,6 +180,15 @@ pub enum GameCommand {
         amount: u32,
         is_buy: bool,
     },
+    /// Legt eine feste interstellare Handelsroute zwischen zwei eigenen Kolonien an (M63).
+    CreateTradeRoute {
+        from_colony: ColonyId,
+        to_colony: ColonyId,
+        good_id: GoodId,
+        freighters: u32,
+    },
+    /// Beendet eine bestehende interstellare Handelsroute und gibt Frachter frei (M63).
+    CancelTradeRoute { route_id: TradeRouteId },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -472,6 +481,15 @@ pub enum GameEvent {
     },
     /// Der Auto-Erkunden-Modus einer Flotte wurde umgeschaltet (M55).
     AutoExploreToggled { fleet_id: FleetId, enabled: bool },
+    /// Eine neue interstellare Handelsroute wurde eingerichtet (M63).
+    TradeRouteCreated {
+        route_id: TradeRouteId,
+        from_colony: ColonyId,
+        to_colony: ColonyId,
+        good_id: GoodId,
+    },
+    /// Eine interstellare Handelsroute wurde beendet (M63).
+    TradeRouteCancelled { route_id: TradeRouteId },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

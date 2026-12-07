@@ -4,6 +4,7 @@ use rand::{rngs::StdRng, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    colony::ColonyId,
     command::{GameError, GameEvent},
     data::{BuildingId, GameDatabase},
     galaxy::{Biome, MineralRichness, SystemId},
@@ -12,6 +13,26 @@ use crate::{
 
 /// Maximales Lagerlimit pro Gut im Reichslager.
 pub const MAX_GOOD_STORAGE: u32 = 200;
+/// Credits-Ertrag pro Runde und zugewiesenem Frachter auf einer Handelsroute (M63).
+pub const TRADE_ROUTE_CREDITS_PER_FREIGHTER: i32 = 3;
+
+const fn default_next_route_id() -> u32 {
+    1
+}
+
+/// Eindeutige ID einer interstellaren Handelsroute (M63).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct TradeRouteId(pub u32);
+
+/// Feste interstellare Warenroute zwischen zwei eigenen Kolonien (M63).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TradeRoute {
+    pub id: TradeRouteId,
+    pub from_colony: ColonyId,
+    pub to_colony: ColonyId,
+    pub good_id: GoodId,
+    pub freighters_assigned: u32,
+}
 
 /// Typisierte Güter-ID aus `assets/data/goods.json`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -49,15 +70,43 @@ pub struct WanderingTrader {
 }
 
 /// Lager- und Markt-Zustand des Spieler-Imperiums.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MarketState {
     pub stockpile: BTreeMap<GoodId, u32>,
     /// Prozentualer Preis-Modifikator (100 = Basispreis, Bereich 50..=200).
     pub price_pct: BTreeMap<GoodId, i32>,
     pub wandering_trader: Option<WanderingTrader>,
+    /// Aktive interstellare Handelsrouten zwischen eigenen Kolonien (M63).
+    #[serde(default)]
+    pub trade_routes: Vec<TradeRoute>,
+    #[serde(default = "default_next_route_id")]
+    pub next_route_id: u32,
+}
+
+impl Default for MarketState {
+    fn default() -> Self {
+        Self {
+            stockpile: BTreeMap::new(),
+            price_pct: BTreeMap::new(),
+            wandering_trader: None,
+            trade_routes: Vec::new(),
+            next_route_id: 1,
+        }
+    }
 }
 
 impl MarketState {
+    /// Anzahl der aktuell auf Handelsrouten gebundenen Frachter (M63).
+    #[must_use]
+    pub fn assigned_route_freighters(&self) -> u32 {
+        self.trade_routes.iter().map(|r| r.freighters_assigned).sum()
+    }
+
+    /// Pro-Runde-Credits-Ertrag aller aktiven Handelsrouten (M63).
+    #[must_use]
+    pub fn trade_route_credits_per_turn(&self) -> i32 {
+        (self.assigned_route_freighters() as i32) * TRADE_ROUTE_CREDITS_PER_FREIGHTER
+    }
     /// Aktueller Lagerbestand eines Gutes.
     #[must_use]
     pub fn stock(&self, id: &GoodId) -> u32 {
@@ -159,8 +208,94 @@ pub fn trade_good(
     }
 }
 
-/// Führt am Rundenende Rohstoff-Förderung, Produktionsketten (Input → Output) und Wanderhändler-Logik aus.
-pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> Vec<GameEvent> {
+/// Legt eine neue interstellare Handelsroute zwischen zwei eigenen Kolonien an (M63).
+pub fn create_trade_route(
+    state: &mut GameState,
+    db: &GameDatabase,
+    from_colony: ColonyId,
+    to_colony: ColonyId,
+    good_id: GoodId,
+    freighters: u32,
+) -> Result<Vec<GameEvent>, GameError> {
+    if from_colony == to_colony {
+        return Err(GameError::InvalidCommand(
+            "Start- und Zielkolonie einer Handelsroute müssen verschieden sein.".to_string(),
+        ));
+    }
+    if freighters == 0 {
+        return Err(GameError::InvalidCommand(
+            "Mindestens 1 Frachter muss der Handelsroute zugewiesen werden.".to_string(),
+        ));
+    }
+    if db.good(&good_id).is_none() {
+        return Err(GameError::InvalidCommand(format!(
+            "Unbekanntes Gut '{}'.",
+            good_id.as_str()
+        )));
+    }
+    let player_id = state.empire.id;
+    let from_ok = state
+        .colonies
+        .iter()
+        .any(|c| c.id == from_colony && c.owner == player_id);
+    let to_ok = state
+        .colonies
+        .iter()
+        .any(|c| c.id == to_colony && c.owner == player_id);
+    if !from_ok || !to_ok {
+        return Err(GameError::InvalidCommand(
+            "Beide Kolonien müssen dem Spieler gehören.".to_string(),
+        ));
+    }
+    let used = state.market.assigned_route_freighters();
+    if used.saturating_add(freighters) > state.empire.freighters {
+        return Err(GameError::InvalidCommand(format!(
+            "Nicht genügend freie Frachter ({} frei, {freighters} benötigt).",
+            state.empire.freighters.saturating_sub(used)
+        )));
+    }
+
+    let route_id = TradeRouteId(state.market.next_route_id.max(1));
+    state.market.next_route_id = route_id.0.saturating_add(1);
+    state.market.trade_routes.push(TradeRoute {
+        id: route_id,
+        from_colony,
+        to_colony,
+        good_id: good_id.clone(),
+        freighters_assigned: freighters,
+    });
+
+    Ok(vec![GameEvent::TradeRouteCreated {
+        route_id,
+        from_colony,
+        to_colony,
+        good_id,
+    }])
+}
+
+/// Beendet eine bestehende interstellare Handelsroute und gibt ihre Frachter frei (M63).
+pub fn cancel_trade_route(
+    state: &mut GameState,
+    route_id: TradeRouteId,
+) -> Result<Vec<GameEvent>, GameError> {
+    let Some(pos) = state
+        .market
+        .trade_routes
+        .iter()
+        .position(|r| r.id == route_id)
+    else {
+        return Err(GameError::InvalidCommand(format!(
+            "Handelsroute {:?} nicht gefunden.",
+            route_id
+        )));
+    };
+    state.market.trade_routes.remove(pos);
+    Ok(vec![GameEvent::TradeRouteCancelled { route_id }])
+}
+
+/// Führt am Rundenende Rohstoff-Förderung, Produktionsketten, Handelsrouten & Wanderhändler aus.
+/// Gibt `(trade_route_credits, events)` zurück.
+pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> (i32, Vec<GameEvent>) {
     let player_id = state.empire.id;
     let mut events = Vec::new();
 
@@ -226,6 +361,28 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> Vec<Game
             add_capped(&mut state.market.stockpile, &good.id, 1);
         }
     }
+
+    // 2a. Interstellare Handelsrouten (M63): Waren liefern & Zolleinnahmen berechnen.
+    let owned_colonies: std::collections::BTreeSet<ColonyId> = state
+        .colonies
+        .iter()
+        .filter(|c| c.owner == player_id)
+        .map(|c| c.id)
+        .collect();
+    state
+        .market
+        .trade_routes
+        .retain(|r| owned_colonies.contains(&r.from_colony) && owned_colonies.contains(&r.to_colony));
+    let route_deliveries: Vec<(GoodId, u32)> = state
+        .market
+        .trade_routes
+        .iter()
+        .map(|r| (r.good_id.clone(), r.freighters_assigned))
+        .collect();
+    for (gid, qty) in route_deliveries {
+        add_capped(&mut state.market.stockpile, &gid, qty);
+    }
+    let trade_route_credits = state.market.trade_route_credits_per_turn();
 
     // 2b. Bevölkerungsstufen & Konsumgüter-Bedürfnisse der Spieler-Kolonien versorgen (M62).
     // Spezialisten (Pop >= 6) verbrauchen Bio-Masse + Luxusgüter; Elite (Pop >= 10) Luxusgüter + Mikrochips.
@@ -309,7 +466,7 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> Vec<Game
         }
     }
 
-    events
+    (trade_route_credits, events)
 }
 
 fn add_capped(map: &mut BTreeMap<GoodId, u32>, id: &GoodId, amount: u32) {
@@ -440,5 +597,85 @@ mod tests {
         advance_market_turn(&mut state, &db);
         assert_eq!(state.colonies[0].citizen_tier, crate::CitizenTier::Pioneers);
         assert!(!state.colonies[0].goods_supplied);
+    }
+
+    #[test]
+    fn trade_route_validates_freighters_delivers_goods_and_earns_credits() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("db");
+        let mut state = GameState::new(42);
+        let player_id = state.empire.id;
+        let col_a = state.colonies[0].id;
+
+        // Zweite Spieler-Kolonie auf einem anderen Planeten anlegen
+        let second_planet = state
+            .galaxy
+            .systems
+            .iter()
+            .skip(1)
+            .find_map(|s| s.planets.first().map(|p| (s.id, p.clone())))
+            .expect("second planet");
+        let col_b = ColonyId(state.next_colony_id);
+        state.next_colony_id += 1;
+        state.colonies.push(crate::Colony::new_outpost(
+            col_b,
+            second_planet.0,
+            &second_planet.1,
+            player_id,
+        ));
+        state.empire.freighters = 4;
+
+        // Gleiche Kolonie -> Fehler
+        assert!(create_trade_route(
+            &mut state,
+            &db,
+            col_a,
+            col_a,
+            GoodId("alloys".to_string()),
+            1
+        )
+        .is_err());
+
+        // Zu viele Frachter -> Fehler
+        assert!(create_trade_route(
+            &mut state,
+            &db,
+            col_a,
+            col_b,
+            GoodId("alloys".to_string()),
+            5
+        )
+        .is_err());
+
+        // Gültige Route mit 2 Frachtern für Legierungen anlegen
+        let evs = create_trade_route(
+            &mut state,
+            &db,
+            col_a,
+            col_b,
+            GoodId("alloys".to_string()),
+            2,
+        )
+        .expect("create route");
+        let route_id = evs
+            .iter()
+            .find_map(|e| match e {
+                GameEvent::TradeRouteCreated { route_id, .. } => Some(*route_id),
+                _ => None,
+            })
+            .expect("TradeRouteCreated event");
+        assert_eq!(state.market.assigned_route_freighters(), 2);
+        assert_eq!(
+            state.market.trade_route_credits_per_turn(),
+            2 * TRADE_ROUTE_CREDITS_PER_FREIGHTER
+        );
+
+        let (route_cr, _) = advance_market_turn(&mut state, &db);
+        assert_eq!(route_cr, 2 * TRADE_ROUTE_CREDITS_PER_FREIGHTER);
+        assert!(state.market.stock(&GoodId("alloys".to_string())) >= 2);
+
+        // Route beenden -> Frachter wieder frei
+        cancel_trade_route(&mut state, route_id).expect("cancel route");
+        assert_eq!(state.market.assigned_route_freighters(), 0);
     }
 }

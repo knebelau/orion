@@ -477,7 +477,9 @@ impl EventLog {
                 | GameEvent::ColonyAutoBuildUpdated { .. }
                 | GameEvent::RallyPointUpdated { .. }
                 | GameEvent::TerraformQueued { .. }
-                | GameEvent::AutoExploreToggled { .. } => None,
+                | GameEvent::AutoExploreToggled { .. }
+                | GameEvent::TradeRouteCreated { .. }
+                | GameEvent::TradeRouteCancelled { .. } => None,
                 GameEvent::PlanetTerraformed {
                     planet_id,
                     new_biome,

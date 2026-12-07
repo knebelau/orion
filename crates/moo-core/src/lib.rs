@@ -66,7 +66,10 @@ pub use leaders::{
     HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole, LEADER_XP_PER_TURN,
     MAX_LEADER_LEVEL,
 };
-pub use market::{GoodDef, GoodId, MarketState, WanderingTrader, MAX_GOOD_STORAGE};
+pub use market::{
+    GoodDef, GoodId, MarketState, TradeRoute, TradeRouteId, WanderingTrader, MAX_GOOD_STORAGE,
+    TRADE_ROUTE_CREDITS_PER_FREIGHTER,
+};
 pub use megastructures::{
     MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
 };
@@ -582,6 +585,22 @@ impl GameEngine {
                 amount,
                 is_buy,
             } => market::trade_good(&mut self.state, &self.db, good_id, amount, is_buy),
+            GameCommand::CreateTradeRoute {
+                from_colony,
+                to_colony,
+                good_id,
+                freighters,
+            } => market::create_trade_route(
+                &mut self.state,
+                &self.db,
+                from_colony,
+                to_colony,
+                good_id,
+                freighters,
+            ),
+            GameCommand::CancelTradeRoute { route_id } => {
+                market::cancel_trade_route(&mut self.state, route_id)
+            }
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,
@@ -2340,10 +2359,10 @@ impl GameEngine {
         }
         let (leader_upkeep, leader_events) = leaders::advance_leaders_turn(&mut self.state);
         let (spy_upkeep, spy_events) = espionage::advance_espionage_turn(&mut self.state, &self.db);
-        let market_events = market::advance_market_turn(&mut self.state, &self.db);
+        let (route_cr, market_events) = market::advance_market_turn(&mut self.state, &self.db);
         let (mega_cr, mega_rp, mega_events) =
             megastructures::advance_megastructures_turn(&mut self.state, &self.db);
-        credits_delta += gov_credits + mega_cr - leader_upkeep - spy_upkeep;
+        credits_delta += gov_credits + mega_cr + route_cr - leader_upkeep - spy_upkeep;
         research_delta += gov_research + mega_rp;
         events.extend(leader_events);
         events.extend(spy_events);
