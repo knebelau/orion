@@ -1117,8 +1117,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M95: KI-Persönlichkeiten, Adaptiver Schiffsbau & Balance-Pass
-**Status:** Offen
+## [x] M95: KI-Persönlichkeiten, Adaptiver Schiffsbau & Balance-Pass
+**Status:** Erledigt
 **Ziel:** Ausgeprägte KI-Archetypen (*Expansionist*, *Technokrat*, *Handelsgilde*, *Eroberer*, *Diplomat*) mit eigenem Forschungs-, Flottenbau- und Diplomatie-Verhalten, **adaptiver Konter-Logik** (KI passt Schiffsdesigns an erkannte Gegner-Waffen/Schilde an), Anzeige der KI-Persönlichkeit im Diplomatie-Screen sowie Balance-/Performance-Check für 1.000-Systeme-Galaxien.
 
 ---

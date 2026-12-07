@@ -192,6 +192,14 @@ fn draw_ai_diplomacy_card(
             if let Some(tex) = sprites.race_portrait(rid) {
                 ui.add(egui::Image::new((tex.id(), egui::Vec2::splat(48.0))));
             }
+            let pers = moo_core::AiPersonality::for_empire(ai.id, ai.race_id.as_ref());
+            let pers_key = format!("ai.personality.{}", pers.key());
+            ui.vertical(|ui| {
+                ui.colored_label(
+                    Color32::from_rgb(245, 200, 120),
+                    RichText::new(i18n.t(&pers_key)).small(),
+                );
+            });
             ui.colored_label(
                 Color32::from_rgb(255, 165, 110),
                 RichText::new(&ai.name).strong(),

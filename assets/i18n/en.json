@@ -1162,5 +1162,11 @@
   "common.rename": "Rename",
   "events.log.entity_renamed": "[T{turn}] Renamed to '{name}'.",
 
+  "ai.personality.expansionist": "Expansionist",
+  "ai.personality.technocrat": "Technocrat",
+  "ai.personality.merchant_guild": "Merchant Guild",
+  "ai.personality.conqueror": "Conqueror",
+  "ai.personality.diplomat": "Diplomat",
+
   "system.unknown_name": "Unknown System"
 }

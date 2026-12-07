@@ -1,13 +1,135 @@
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     colony::{BuildTarget, EmpireId},
     command::GameCommand,
     data::GameDatabase,
     fleet::ShipDesignId,
     galaxy::SystemId,
+    race::RaceId,
     state::GameState,
+    tech::ResearchDiscipline,
 };
+
+/// KI-Persönlichkeits-Archetyp mit eigenen Forschungs-, Bau- und Flotten-Prioritäten (M95).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AiPersonality {
+    #[default]
+    Expansionist,
+    Technocrat,
+    MerchantGuild,
+    Conqueror,
+    Diplomat,
+}
+
+impl AiPersonality {
+    /// Deterministische Zuordnung einer Persönlichkeit anhand von Volk und Reichs-ID.
+    #[must_use]
+    pub fn for_empire(empire_id: EmpireId, race_id: Option<&RaceId>) -> Self {
+        if let Some(rid) = race_id {
+            match rid.as_str() {
+                "aetherians" | "nyxari" => return Self::Technocrat,
+                "torvaks" => return Self::Conqueror,
+                "virex" => return Self::Expansionist,
+                "xylar" => return Self::MerchantGuild,
+                "terrans" | "umbrans" => return Self::Diplomat,
+                _ => {}
+            }
+        }
+        match empire_id.0 % 5 {
+            0 => Self::Expansionist,
+            1 => Self::Technocrat,
+            2 => Self::MerchantGuild,
+            3 => Self::Conqueror,
+            _ => Self::Diplomat,
+        }
+    }
+
+    /// i18n-Schlüssel-Suffix für die Anzeige im Diplomatie-Screen.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Expansionist => "expansionist",
+            Self::Technocrat => "technocrat",
+            Self::MerchantGuild => "merchant_guild",
+            Self::Conqueror => "conqueror",
+            Self::Diplomat => "diplomat",
+        }
+    }
+
+    /// Bevorzugte Forschungsdisziplin dieser KI-Persönlichkeit.
+    #[must_use]
+    pub const fn preferred_discipline(self) -> ResearchDiscipline {
+        match self {
+            Self::Technocrat | Self::Conqueror => ResearchDiscipline::Physics,
+            Self::Expansionist => ResearchDiscipline::Engineering,
+            Self::MerchantGuild | Self::Diplomat => ResearchDiscipline::Society,
+        }
+    }
+
+    /// Ziel-Flottengröße dieser KI-Persönlichkeit.
+    #[must_use]
+    pub const fn target_fleet_count(self) -> usize {
+        match self {
+            Self::Conqueror => 7,
+            Self::Expansionist => 5,
+            Self::Technocrat | Self::MerchantGuild | Self::Diplomat => 4,
+        }
+    }
+}
+
+/// Adaptives Konter-Profil für den KI-Schiffsbau basierend auf erkannten Gegner-Flotten (M95).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CounterDoctrine {
+    /// Gegner nutzt starke Schilde → KI setzt auf schilddurchdringende Waffen (+Angriff, +Treffer).
+    ShieldBreaker,
+    /// Gegner nutzt hohen Rohschaden/Raketen → KI verstärkt Panzerung & Ausweichen (PD-Fokus).
+    PointDefenseArmor,
+    /// Ausgeglichener Schild-Ausbau.
+    BalancedShields,
+}
+
+/// Analysiert gegnerische Flotten und bestimmt die optimale Konter-Doktrin (M95).
+#[must_use]
+pub fn analyze_enemy_counter_doctrine(state: &GameState, ai_id: EmpireId) -> CounterDoctrine {
+    let mut ship_count = 0_u32;
+    let mut total_shields = 0_u32;
+    let mut total_attack = 0_u32;
+    for fleet in state.fleets.iter().filter(|f| {
+        f.owner != ai_id
+            && (f.owner == state.empire.id || state.ai_empires.iter().any(|a| a.id == f.owner))
+    }) {
+        for ship in &fleet.ships {
+            ship_count += 1;
+            total_shields += ship.shields;
+            total_attack += ship.attack;
+        }
+    }
+    if ship_count == 0 {
+        return CounterDoctrine::BalancedShields;
+    }
+    let avg_shields = total_shields / ship_count;
+    let avg_attack = total_attack / ship_count;
+    if avg_shields >= 12 {
+        CounterDoctrine::ShieldBreaker
+    } else if avg_attack >= 14 {
+        CounterDoctrine::PointDefenseArmor
+    } else {
+        CounterDoctrine::BalancedShields
+    }
+}
+
+/// Berechnet Konter-Stat-Boni `(attack_bonus, shields_bonus, armor_bonus, evasion_bonus)` für KI-Schiffe (M95).
+#[must_use]
+pub const fn counter_ship_bonuses(doctrine: CounterDoctrine) -> (u32, u32, u32, i32) {
+    match doctrine {
+        CounterDoctrine::ShieldBreaker => (4, 0, 0, 5),
+        CounterDoctrine::PointDefenseArmor => (0, 0, 5, 12),
+        CounterDoctrine::BalancedShields => (1, 6, 1, 0),
+    }
+}
 
 /// Generiert pro Runde gültige, deterministische `GameCommand`s für eine KI-Fraktion
 /// (Forschung, Kolonie-Bau, Schiffsbau, Erkundung & Kolonisierung).
@@ -21,14 +143,23 @@ pub fn generate_ai_commands(
     let Some(ai_empire) = state.empire_by_id(empire_id) else {
         return commands;
     };
+    let personality = AiPersonality::for_empire(empire_id, ai_empire.race_id.as_ref());
+    let pref_disc = personality.preferred_discipline();
 
-    // 1. Forschung: Günstigste verfügbare Technologie wählen, falls keine aktiv ist.
+    // 1. Forschung: Bevorzugte Disziplin der Persönlichkeit priorisieren, dann günstigste Tech.
     if ai_empire.research.active_tech.is_none() {
         if let Some(best_tech) = db
             .techs
             .iter()
             .filter(|t| ai_empire.research.can_research(t, db))
-            .min_by_key(|t| t.cost)
+            .min_by_key(|t| {
+                let disc_penalty = if ResearchDiscipline::for_category(&t.category) == pref_disc {
+                    0
+                } else {
+                    50
+                };
+                t.cost + disc_penalty
+            })
         {
             commands.push(GameCommand::SelectResearch {
                 tech_id: best_tech.id.clone(),
@@ -71,8 +202,13 @@ pub fn generate_ai_commands(
                 colony_id: colony.id,
                 building_id: building.id.clone(),
             });
-        } else if ai_fleets_count + queued_ships < 4 {
-            let design_id = if ai_colonies_count < 3 {
+        } else if ai_fleets_count + queued_ships < personality.target_fleet_count() {
+            let colony_target = if personality == AiPersonality::Expansionist {
+                5
+            } else {
+                3
+            };
+            let design_id = if ai_colonies_count < colony_target {
                 ShipDesignId(2)
             } else {
                 ShipDesignId(1)
@@ -306,5 +442,54 @@ mod tests {
             engine.execute(GameCommand::EndTurn),
             Err(GameError::InvalidCommand(_))
         ));
+    }
+
+    #[test]
+    fn ai_personalities_and_adaptive_counter_shipbuilding_work() {
+        use super::{
+            analyze_enemy_counter_doctrine, counter_ship_bonuses, AiPersonality, CounterDoctrine,
+        };
+        use crate::{EmpireId, RaceId};
+
+        assert_eq!(
+            AiPersonality::for_empire(EmpireId(1), Some(&RaceId("aetherians".to_string()))),
+            AiPersonality::Technocrat
+        );
+        assert_eq!(
+            AiPersonality::for_empire(EmpireId(2), Some(&RaceId("torvaks".to_string()))),
+            AiPersonality::Conqueror
+        );
+        assert!(
+            AiPersonality::Conqueror.target_fleet_count()
+                > AiPersonality::Technocrat.target_fleet_count()
+        );
+
+        let engine = GameEngine::new(42).expect("engine");
+        let mut st = engine.state().clone();
+        // Hohe Schilde beim Spieler -> KI wählt ShieldBreaker
+        for f in &mut st.fleets {
+            if f.owner == st.empire.id {
+                for s in &mut f.ships {
+                    s.shields = 24;
+                    s.attack = 6;
+                }
+            }
+        }
+        let doc = analyze_enemy_counter_doctrine(&st, EmpireId(1));
+        assert_eq!(doc, CounterDoctrine::ShieldBreaker);
+        assert!(counter_ship_bonuses(doc).0 >= 4);
+
+        // Hoher Angriff beim Spieler -> KI wählt PointDefenseArmor
+        for f in &mut st.fleets {
+            if f.owner == st.empire.id {
+                for s in &mut f.ships {
+                    s.shields = 2;
+                    s.attack = 28;
+                }
+            }
+        }
+        let doc2 = analyze_enemy_counter_doctrine(&st, EmpireId(1));
+        assert_eq!(doc2, CounterDoctrine::PointDefenseArmor);
+        assert!(counter_ship_bonuses(doc2).2 >= 5);
     }
 }

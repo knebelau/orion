@@ -21,6 +21,9 @@ pub mod tactical;
 pub mod tech;
 
 pub use ai::generate_ai_commands;
+pub use ai::{
+    analyze_enemy_counter_doctrine, counter_ship_bonuses, AiPersonality, CounterDoctrine,
+};
 pub use archaeology::{
     player_has_science_vessel_in_system, DebrisField, ExcavationSite, OwnedRelic, RelicId,
     DEBRIS_FIELD_DURATION_TURNS, MAX_EXCAVATION_CHAPTERS, RELIC_ACTIVATION_COST,
