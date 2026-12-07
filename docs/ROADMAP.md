@@ -705,3 +705,18 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Echte isometrische Architektur-Details (Dachterrassen, Rohrleitungen, Kuppeln, Antennen, Landebuchten, Beleuchtung & Bodenschatten) für alle 16 Gebäude.
 - **Lebendige Kolonie-Komposition (`crates/moo-ui/src/views/planet_screen.rs`):**
   - Organische isometrische Bau-Parzellen entlang von Terrassen/Straßen statt linearer Reihen, echte Vorder-/Mittel-/Hintergrund-Tiefenstaffelung (inkl. Verdeckung), größere Panorama-Fläche im Planeten-Screen und fließendere Integration von Stadt-Skyline und Gebäuden.
+
+---
+
+## [ ] M48: Pixelart-Porträts für alle Völker & Fraktionen (via Nano Banana)
+**Status:** Offen
+**Ziel:** Jede der 7 spielbaren Fraktionen aus `assets/data/races.ron` erhält ein eigenes, ausdrucksstarkes Retro-Sci-Fi-Pixelart-Porträt (erzeugt via Nano Banana / `image-generator` + Pixelart-Downscaling/Quantisierung).
+
+- **Porträt-Assets (`assets/sprites/races/<race_id>.png`):**
+  - Feste Basis-Auflösung: `96×96` px (oder `64×64` px), einheitlicher 16-Bit-Sci-Fi-Stil mit atmosphärischem Hintergrund (Kommandobrücke, Kristallhalle, Schatten-Kammer etc.).
+  - 1:1-Abdeckung aller 7 Fraktionen: `terrans`, `aetherians`, `torvaks`, `virex`, `xylar`, `umbrans`, `nyxari` (streng IP-konform nach `AGENTS.md`).
+- **UI-Integration (`crates/moo-ui/src/sprites.rs` & Views):**
+  - Einbettung via `include_bytes!` mit `TextureOptions::NEAREST` im `SpriteAtlas` (`sprites.race_portrait(&race_id)`).
+  - Anzeige im **„Neues Spiel“-Setup** (Fraktionswahl), im **Diplomatie-Screen** (Gesprächspartner-Porträt pro Reich), im **Galaktischen Rat** und in der **Imperiums-Übersicht**.
+- **Tests:**
+  - Automatisierter Test im `SpriteAtlas` prüft 100 % Abdeckung und Maße für jede Fraktion aus `assets/data/races.ron`.
