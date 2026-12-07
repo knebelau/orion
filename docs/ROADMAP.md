@@ -407,8 +407,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M27: Erweiterter Schiffsdesigner (Großkampfschiffe bis Doom Star)
-**Status:** Offen
+## [x] M27: Erweiterter Schiffsdesigner (Großkampfschiffe bis Doom Star)
+**Status:** Erledigt
 **Ziel:** Eigene Schiffsklassen aus allen MoO2-Rümpfen, Waffen und Systemen zusammenbauen.
 
 - **Core (`moo-core`):**

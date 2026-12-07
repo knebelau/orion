@@ -779,4 +779,59 @@ mod tests {
         assert!(engine.state().orion_defeated);
         assert!(engine.state().empire.credits >= credits_before + 250);
     }
+
+    #[test]
+    fn capital_ships_and_doom_star_design_validate_space_power_and_cost() {
+        use crate::{ShipSystemId, TechId};
+
+        let mut engine = test_engine(42);
+        let mut state = engine.state().clone();
+        state
+            .empire
+            .research
+            .unlock_external(TechId("zero_point_cells".to_string()));
+        state
+            .empire
+            .research
+            .unlock_external(TechId("phase_shields".to_string()));
+        let ron = ron::to_string(&state).expect("Ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("Load");
+
+        let weapons = vec![
+            WeaponId("stellar_converter".to_string()),
+            WeaponId("stellar_converter".to_string()),
+        ];
+        let systems = vec![
+            ShipSystemId("phase_barrier".to_string()),
+            ShipSystemId("damper_field".to_string()),
+        ];
+
+        let preview = engine
+            .preview_ship_design(
+                "Todesstern Alpha",
+                &HullId("doom_star_hull".to_string()),
+                &weapons,
+                &systems,
+            )
+            .expect("Preview");
+        assert!(preview.validation_error.is_none());
+        assert_eq!(preview.max_hp, 400);
+        assert_eq!(preview.attack, 130);
+        assert_eq!(preview.shields, 38);
+        assert_eq!(preview.armor, 8);
+        assert!(preview.space_used <= preview.space_max);
+
+        engine
+            .execute(GameCommand::SaveShipDesign {
+                name: "Todesstern Alpha".to_string(),
+                hull_id: HullId("doom_star_hull".to_string()),
+                weapons,
+                systems,
+            })
+            .expect("Doom Star speichern");
+    }
 }

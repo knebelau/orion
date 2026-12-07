@@ -500,6 +500,10 @@
   "hull.frigate_hull.name": "Fregatte",
   "hull.cruiser_hull.name": "Kreuzer",
   "hull.troop_transport_hull.name": "Truppentransporter",
+  "hull.destroyer_hull.name": "Zerstörer",
+  "hull.battleship_hull.name": "Schlachtschiff",
+  "hull.titan_hull.name": "Titan",
+  "hull.doom_star_hull.name": "Todesstern",
 
   "weapon.laser_cannon.name": "Laserkanone",
   "weapon.missile_rack.name": "Raketenwerfer",

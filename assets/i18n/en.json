@@ -500,6 +500,10 @@
   "hull.frigate_hull.name": "Frigate",
   "hull.cruiser_hull.name": "Cruiser",
   "hull.troop_transport_hull.name": "Troop Transport",
+  "hull.destroyer_hull.name": "Destroyer",
+  "hull.battleship_hull.name": "Battleship",
+  "hull.titan_hull.name": "Titan",
+  "hull.doom_star_hull.name": "Doom Star",
 
   "weapon.laser_cannon.name": "Laser Cannon",
   "weapon.missile_rack.name": "Missile Rack",
