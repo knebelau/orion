@@ -8,6 +8,15 @@ use crate::{
     state::GameState,
 };
 
+/// ID des Orbital-Habitats (auch ohne Kolonie über unbewohnbaren Systemen baubar, M75).
+pub const ORBITAL_HABITAT_ID: &str = "orbital_habitat";
+/// ID des Sprungtor-Netzwerks (+250 Treibstoff-Reichweite ab Stufe 1, M75).
+pub const JUMP_GATE_ID: &str = "jump_gate_network";
+/// ID des Ringwelt-Sektors (+6 max. Bevölkerung im System ab Stufe 3, M75).
+pub const RINGWORLD_ID: &str = "ringworld_sector";
+/// Reichweiten-Bonus je fertiggestelltem Sprungtor-Netzwerk (M75).
+pub const JUMP_GATE_RANGE_BONUS: f32 = 250.0;
+
 /// Typisierte Megastruktur-ID aus `assets/data/megastructures.json`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -100,9 +109,14 @@ pub fn start_megastructure(
         }
     }
 
-    if !state.system_has_colony(system_id) {
+    let is_habitat = structure_id.as_str() == ORBITAL_HABITAT_ID;
+    let has_orbiting_fleet = state.is_explored(system_id)
+        && state.fleets.iter().any(|f| {
+            f.owner == player_id && f.orbiting_system() == Some(system_id)
+        });
+    if !state.system_has_colony(system_id) && !(is_habitat && has_orbiting_fleet) {
         return Err(GameError::InvalidCommand(
-            "Megastrukturen können nur in Systemen mit eigener Kolonie gebaut werden.".to_string(),
+            "Megastrukturen können nur in Systemen mit eigener Kolonie (oder Orbital-Habitat mit Flotte im Orbit) gebaut werden.".to_string(),
         ));
     }
 
@@ -200,12 +214,19 @@ pub fn advance_megastructures_turn(
     let mut research_bonus = 0_i32;
     let mut events = Vec::new();
 
+    let mut ringworld_completed_systems = Vec::new();
     for (&system_id, inst) in &mut state.megastructures {
         if inst.upgrading {
             if inst.turns_remaining <= 1 {
                 inst.turns_remaining = 0;
                 inst.upgrading = false;
                 inst.completed_stage += 1;
+                if inst.owner == player_id
+                    && inst.structure_id.as_str() == RINGWORLD_ID
+                    && inst.completed_stage == 3
+                {
+                    ringworld_completed_systems.push(system_id);
+                }
                 events.push(GameEvent::MegastructureStageCompleted {
                     system_id,
                     structure_id: inst.structure_id.clone(),
@@ -219,6 +240,16 @@ pub fn advance_megastructures_turn(
             let (cr, rp) = inst.current_yields(db);
             credits_bonus += cr;
             research_bonus += rp;
+        }
+    }
+
+    for sys_id in ringworld_completed_systems {
+        for col in state
+            .colonies
+            .iter_mut()
+            .filter(|c| c.owner == player_id && c.system_id == sys_id)
+        {
+            col.max_population = col.max_population.saturating_add(6);
         }
     }
 
@@ -322,6 +353,86 @@ mod tests {
         assert!(
             boosted.credits_per_turn >= base_income.credits_per_turn + 20,
             "Dyson-Sphäre Stufe 2 muss globales Credits-Einkommen deutlich steigern"
+        );
+    }
+
+    #[test]
+    fn extended_megastructures_orbital_habitat_and_jump_gate_work() {
+        use crate::{FleetStatus, SystemId, JUMP_GATE_ID, JUMP_GATE_RANGE_BONUS, ORBITAL_HABITAT_ID};
+
+        let mut engine = GameEngine::new(42).expect("Engine");
+        assert!(engine.db().megastructures.len() >= 5);
+
+        let home_sys = engine.state().colonies[0].system_id;
+        let uncolonized_sys = engine
+            .state()
+            .galaxy
+            .systems
+            .iter()
+            .find(|s| s.id != home_sys)
+            .map(|s| s.id)
+            .unwrap_or(SystemId(1));
+
+        // Techs + Credits + Flotte im unbesiedelten System setzen
+        let mut st = engine.state().clone();
+        st.empire
+            .research
+            .unlock_external(TechId("orbital_construction".to_string()));
+        st.empire
+            .research
+            .unlock_external(TechId("nuclear_drive".to_string()));
+        st.empire.credits = 1000;
+        st.explored_systems.insert(uncolonized_sys);
+        st.fleets[0].status = FleetStatus::Orbiting(uncolonized_sys);
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        // Orbital-Habitat im unbesiedelten System mit Flotte im Orbit bauen (2 Runden)
+        engine
+            .execute(GameCommand::StartMegastructure {
+                system_id: uncolonized_sys,
+                structure_id: MegastructureId(ORBITAL_HABITAT_ID.to_string()),
+            })
+            .expect("start orbital habitat");
+
+        // Sprungtor-Netzwerk im Heimatsystem bauen (2 Runden)
+        let range_before = engine.state().empire_fuel_range(engine.state().empire.id);
+        engine
+            .execute(GameCommand::StartMegastructure {
+                system_id: home_sys,
+                structure_id: MegastructureId(JUMP_GATE_ID.to_string()),
+            })
+            .expect("start jump gate");
+
+        for _ in 0..2 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("turn");
+        }
+
+        let range_after = engine.state().empire_fuel_range(engine.state().empire.id);
+        assert!(
+            (range_after - (range_before + JUMP_GATE_RANGE_BONUS)).abs() < 0.01,
+            "Completed Jump Gate must boost empire fuel range by +250"
+        );
+        assert_eq!(
+            engine
+                .state()
+                .megastructures
+                .get(&uncolonized_sys)
+                .expect("habitat")
+                .completed_stage,
+            1
         );
     }
 }

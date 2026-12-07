@@ -101,8 +101,17 @@ pub fn draw_system_panel(
         pending_cmd = Some(f_cmd);
     }
 
-    // Megastruktur-Sektion (M29: Dyson-Sphäre) in eigenen Systemen.
-    if state.system_has_colony(system_id) {
+    // Megastruktur-Sektion (M29/M75): in eigenen Kolonie-Systemen, bei bestehender Megastruktur
+    // oder mit eigener Flotte im Orbit (für Orbital-Habitate).
+    let has_own_fleet_here = explored
+        && state
+            .fleets
+            .iter()
+            .any(|f| f.owner == state.empire.id && f.orbiting_system() == Some(system_id));
+    if state.system_has_colony(system_id)
+        || state.megastructures.contains_key(&system_id)
+        || has_own_fleet_here
+    {
         if let Some(m_cmd) = draw_megastructure_section(ui, engine, i18n, system_id) {
             pending_cmd = Some(m_cmd);
         }
@@ -488,7 +497,11 @@ fn draw_megastructure_section(
                 }
             }
         } else {
+            let has_colony = state.system_has_colony(system_id);
             for def in &db.megastructures {
+                if !has_colony && def.id.as_str() != moo_core::ORBITAL_HABITAT_ID {
+                    continue;
+                }
                 let tech_ok = def
                     .required_tech
                     .as_ref()

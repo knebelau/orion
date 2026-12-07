@@ -716,6 +716,23 @@ fn draw_nebulae_and_wormholes(
             );
         }
     }
+
+    // M75: Eigene Megastrukturen auf der Sternenkarte mit goldenem [M] markieren
+    for (&sid, inst) in &state.megastructures {
+        if inst.owner != state.empire.id {
+            continue;
+        }
+        if let Some(sys) = galaxy.system(sid) {
+            let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
+            painter.text(
+                p + Vec2::new(-15.0, 11.0),
+                Align2::RIGHT_CENTER,
+                "[M]",
+                FontId::proportional(10.0),
+                Color32::from_rgb(255, 215, 95),
+            );
+        }
+    }
 }
 
 fn draw_minimap(

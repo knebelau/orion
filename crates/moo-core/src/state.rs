@@ -894,6 +894,17 @@ impl GameState {
                 range += FUSION_POWER_RANGE_BONUS;
             }
         }
+        // M75: Fertiggestellte Sprungtor-Netzwerke erweitern die Reichweite um +250 je Tor
+        let jump_gates = self
+            .megastructures
+            .values()
+            .filter(|m| {
+                m.owner == empire_id
+                    && m.completed_stage >= 1
+                    && m.structure_id.as_str() == crate::megastructures::JUMP_GATE_ID
+            })
+            .count();
+        range += (jump_gates as f32) * crate::megastructures::JUMP_GATE_RANGE_BONUS;
         range
     }
 

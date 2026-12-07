@@ -38,5 +38,117 @@
         "research_per_turn": 35
       }
     ]
+  },
+  {
+    "id": "ringworld_sector",
+    "name": "Ringwelt-Sektor",
+    "description": "Künstliche Habitationsringe rund um den Stern mit enormer Bevölkerungskapazität und Wohlstand.",
+    "required_tech": "fusion_power",
+    "stages": [
+      {
+        "stage": 1,
+        "name": "Ring-Rahmen",
+        "cost_credits": 140,
+        "build_turns": 3,
+        "credits_per_turn": 45,
+        "research_per_turn": 20
+      },
+      {
+        "stage": 2,
+        "name": "Biosphären-Segment",
+        "cost_credits": 240,
+        "build_turns": 4,
+        "credits_per_turn": 110,
+        "research_per_turn": 45
+      },
+      {
+        "stage": 3,
+        "name": "Vollendeter Ring-Sektor",
+        "cost_credits": 380,
+        "build_turns": 5,
+        "credits_per_turn": 180,
+        "research_per_turn": 75
+      }
+    ]
+  },
+  {
+    "id": "science_nexus",
+    "name": "Forschungs-Nexus",
+    "description": "Orbitaler Supercomputer-Komplex für beispiellosen galaktischen Forschungsfortschritt.",
+    "required_tech": "fusion_power",
+    "stages": [
+      {
+        "stage": 1,
+        "name": "Sensorknoten",
+        "cost_credits": 110,
+        "build_turns": 3,
+        "credits_per_turn": 0,
+        "research_per_turn": 35
+      },
+      {
+        "stage": 2,
+        "name": "Quanten-Kern",
+        "cost_credits": 190,
+        "build_turns": 4,
+        "credits_per_turn": 0,
+        "research_per_turn": 75
+      },
+      {
+        "stage": 3,
+        "name": "Galaktischer Denk-Nexus",
+        "cost_credits": 300,
+        "build_turns": 5,
+        "credits_per_turn": 0,
+        "research_per_turn": 130
+      }
+    ]
+  },
+  {
+    "id": "jump_gate_network",
+    "name": "Sprungtor-Netzwerk",
+    "description": "Subraum-Sprungtor, das die Reichweite aller eigenen Flotten um +250 erhöht.",
+    "required_tech": "nuclear_drive",
+    "stages": [
+      {
+        "stage": 1,
+        "name": "Sprungtor-Anker",
+        "cost_credits": 100,
+        "build_turns": 2,
+        "credits_per_turn": 15,
+        "research_per_turn": 10
+      },
+      {
+        "stage": 2,
+        "name": "Hyperraum-Relais",
+        "cost_credits": 180,
+        "build_turns": 3,
+        "credits_per_turn": 35,
+        "research_per_turn": 20
+      }
+    ]
+  },
+  {
+    "id": "orbital_habitat",
+    "name": "Orbital-Habitat",
+    "description": "Autarke Raumstation über unbewohnbaren Welten – auch ohne eigene Kolonie mit Flotte im Orbit baubar.",
+    "required_tech": "orbital_construction",
+    "stages": [
+      {
+        "stage": 1,
+        "name": "Habitat-Modul",
+        "cost_credits": 80,
+        "build_turns": 2,
+        "credits_per_turn": 18,
+        "research_per_turn": 12
+      },
+      {
+        "stage": 2,
+        "name": "Erweiterte Orbital-Arko",
+        "cost_credits": 140,
+        "build_turns": 3,
+        "credits_per_turn": 40,
+        "research_per_turn": 25
+      }
+    ]
   }
 ]

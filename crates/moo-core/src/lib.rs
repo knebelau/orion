@@ -84,7 +84,8 @@ pub use market::{
     WAR_RAID_CHANCE_PCT,
 };
 pub use megastructures::{
-    MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
+    MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef, JUMP_GATE_ID,
+    JUMP_GATE_RANGE_BONUS, ORBITAL_HABITAT_ID, RINGWORLD_ID,
 };
 pub use politics::{
     can_call_federation_fleet, evaluate_domestic_factions, influence_per_turn_for_colonies,

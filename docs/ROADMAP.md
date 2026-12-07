@@ -982,8 +982,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M75: Erweiterte Megastrukturen & Orbital-Habitate
-**Status:** Offen
+## [x] M75: Erweiterte Megastrukturen & Orbital-Habitate
+**Status:** Erledigt
 **Ziel:** Weitere Großprojekte neben der Dyson-Sphäre (*Ringwelt-Sektor*, *Forschungs-Nexus*, *Sprungtor-Netzwerk*, *Orbital-Habitat* über unbewohnbaren Planeten).
 
 ---
