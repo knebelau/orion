@@ -475,7 +475,25 @@ impl EventLog {
                 | GameEvent::SpyAssigned { .. }
                 | GameEvent::CouncilResult { winner: Some(_), .. }
                 | GameEvent::ColonyAutoBuildUpdated { .. }
-                | GameEvent::RallyPointUpdated { .. } => None,
+                | GameEvent::RallyPointUpdated { .. }
+                | GameEvent::TerraformQueued { .. } => None,
+                GameEvent::PlanetTerraformed {
+                    planet_id,
+                    new_biome,
+                    ..
+                } => {
+                    let planet_name = galaxy
+                        .planet(*planet_id)
+                        .map_or_else(|| format!("#{}", planet_id.0), |p| p.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.planet_terraformed",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("planet", planet_name),
+                            ("biome", format!("{new_biome:?}")),
+                        ],
+                    })
+                }
                 GameEvent::CrisisStarted { system_id } => {
                     let sys = galaxy
                         .system(*system_id)

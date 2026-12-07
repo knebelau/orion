@@ -2,7 +2,7 @@ use egui::{Color32, ProgressBar, RichText, Vec2};
 use moo_core::{
     Biome, BuildTarget, BuildingDef, BuildingId, Colony, ColonyId, EndlessProject, FleetId,
     FleetStatus, GameCommand, GameEngine, SystemId, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
-    MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
+    MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID, TERRAFORM_BUILD_COST,
 };
 
 use super::starmap::star_color;
@@ -724,6 +724,10 @@ fn draw_build_queue_section(
                 BuildTarget::Freighter => (
                     i18n.t("planet_screen.freighter_build").to_string(),
                     FREIGHTER_BUILD_COST,
+                ),
+                BuildTarget::Terraform => (
+                    i18n.t("planet_screen.terraform_build").to_string(),
+                    TERRAFORM_BUILD_COST,
                 ),
                 BuildTarget::Endless(EndlessProject::Housing) => {
                     (i18n.t("planet_screen.endless.housing").to_string(), 0)

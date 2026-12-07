@@ -245,6 +245,9 @@ fn draw_colonies_tab(
                         Some(BuildTarget::Freighter) => {
                             i18n.t("planet_screen.freighter_build").to_string()
                         }
+                        Some(BuildTarget::Terraform) => {
+                            i18n.t("planet_screen.terraform_build").to_string()
+                        }
                         Some(BuildTarget::Endless(EndlessProject::Housing)) => {
                             i18n.t("planet_screen.endless.housing").to_string()
                         }

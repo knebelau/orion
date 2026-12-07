@@ -775,5 +775,10 @@
   "crisis.banner_active": "GALACTIC CRISIS: Void Harvester fleets emerging from {system} threaten the galaxy!",
   "crisis.banner_defeated": "GALACTIC CRISIS DEFEATED: The Void Harvesters have been repelled!",
   "events.log.crisis_started": "[T{turn}] GALACTIC CRISIS! Void Harvesters have arrived at {system}!",
-  "events.log.crisis_defeated": "[T{turn}] Void Harvesters defeated! +{credits} Credits galactic bounty!"
+  "events.log.crisis_defeated": "[T{turn}] Void Harvesters defeated! +{credits} Credits galactic bounty!",
+
+  "tech.planetary_terraforming.name": "Planetary Terraforming",
+  "tech.planetary_terraforming.desc": "Enables stepwise climate transformation of hostile worlds all the way to Gaia biomes.",
+  "planet_screen.terraform_build": "Terraforming",
+  "events.log.planet_terraformed": "[T{turn}] {planet} has been terraformed into {biome} (+2 Max Pop)!"
 }

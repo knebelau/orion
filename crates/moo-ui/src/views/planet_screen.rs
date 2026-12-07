@@ -1,7 +1,8 @@
 use egui::{Align2, Color32, ProgressBar, RichText, ScrollArea, Vec2};
 use moo_core::{
-    BuildTarget, BuildingDef, Colony, ColonyAutoBuild, ColonyId, EndlessProject, GameCommand,
-    GameEngine, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
+    next_terraform_biome, BuildTarget, BuildingDef, Colony, ColonyAutoBuild, ColonyId,
+    EndlessProject, GameCommand, GameEngine, TechId, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
+    TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
@@ -1011,6 +1012,10 @@ fn draw_queue_card(
                         i18n.t("planet_screen.freighter_build").to_string(),
                         FREIGHTER_BUILD_COST,
                     ),
+                    BuildTarget::Terraform => (
+                        i18n.t("planet_screen.terraform_build").to_string(),
+                        TERRAFORM_BUILD_COST,
+                    ),
                     BuildTarget::Endless(EndlessProject::Housing) => {
                         (i18n.t("planet_screen.endless.housing").to_string(), 0)
                     }
@@ -1116,6 +1121,38 @@ fn draw_queue_card(
                 cmd = Some(GameCommand::QueueFreighter {
                     colony_id: colony.id,
                 });
+            }
+            let terraform_unlocked = engine
+                .state()
+                .empire
+                .research
+                .is_unlocked(&TechId(TERRAFORM_TECH_ID.to_string()));
+            let next_biome = engine
+                .state()
+                .galaxy
+                .planet(colony.planet_id)
+                .and_then(|p| next_terraform_biome(p.biome));
+            let already_terraforming = colony
+                .build_queue
+                .iter()
+                .any(|q| matches!(q.target, BuildTarget::Terraform));
+            if let Some(target_biome) = next_biome {
+                let label = format!(
+                    "{} -> {} ({TERRAFORM_BUILD_COST} P)",
+                    i18n.t("planet_screen.terraform_build"),
+                    i18n.biome(target_biome)
+                );
+                if ui
+                    .add_enabled(
+                        terraform_unlocked && !already_terraforming,
+                        egui::Button::new(label),
+                    )
+                    .clicked()
+                {
+                    cmd = Some(GameCommand::QueueTerraform {
+                        colony_id: colony.id,
+                    });
+                }
             }
         });
     });

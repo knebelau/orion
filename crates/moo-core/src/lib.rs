@@ -20,10 +20,11 @@ pub mod tech;
 
 pub use ai::generate_ai_commands;
 pub use colony::{
-    BuildQueueItem, BuildTarget, Colony, ColonyAutoBuild, ColonyId, ColonyOverview, ColonyYields,
-    Empire, EmpireId, EmpireIncome, EndlessProject, BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD,
-    FREIGHTER_BUILD_COST, GROWTH_THRESHOLD, HOME_START_POPULATION, MAX_TAX_RATE,
-    POLLUTION_TOLERANCE, STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
+    next_terraform_biome, BuildQueueItem, BuildTarget, Colony, ColonyAutoBuild, ColonyId,
+    ColonyOverview, ColonyYields, Empire, EmpireId, EmpireIncome, EndlessProject,
+    BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
+    HOME_START_POPULATION, MAX_TAX_RATE, POLLUTION_TOLERANCE, STARTING_CREDITS,
+    STARTING_FREIGHTERS, STARVATION_THRESHOLD, TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
 };
 pub use combat::{
     CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, GUARDIAN_EMPIRE_ID,
@@ -339,6 +340,7 @@ impl GameEngine {
             BuildTarget::Building(id) => self.db.building(id)?.cost,
             BuildTarget::Ship(id) => self.state.ship_design(*id)?.cost,
             BuildTarget::Freighter => FREIGHTER_BUILD_COST,
+            BuildTarget::Terraform => TERRAFORM_BUILD_COST,
             BuildTarget::Endless(_) => return None,
         };
         let remaining = (total_cost - front.progress).max(1);
@@ -575,6 +577,7 @@ impl GameEngine {
                 colony_id,
                 target_system,
             } => self.set_rally_point(colony_id, target_system),
+            GameCommand::QueueTerraform { colony_id } => self.queue_terraform(colony_id),
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -960,7 +963,7 @@ impl GameEngine {
                 colony_id,
                 design_id,
             }]),
-            BuildTarget::Freighter | BuildTarget::Endless(_) => {
+            BuildTarget::Freighter | BuildTarget::Terraform | BuildTarget::Endless(_) => {
                 Ok(vec![GameEvent::OtherBuildCancelled { colony_id }])
             }
         }
@@ -1094,6 +1097,76 @@ impl GameEngine {
         }])
     }
 
+    fn queue_terraform(&mut self, colony_id: ColonyId) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let tech_id = TechId(TERRAFORM_TECH_ID.to_string());
+        if !self.state.empire.research.is_unlocked(&tech_id) {
+            return Err(GameError::InvalidCommand(
+                "Planetares Terraforming wurde noch nicht erforscht.".to_string(),
+            ));
+        }
+        let Some(colony_idx) = self
+            .state
+            .colonies
+            .iter()
+            .position(|c| c.id == colony_id && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+        let planet_id = self.state.colonies[colony_idx].planet_id;
+        let Some(biome) = self.state.galaxy.planet(planet_id).map(|p| p.biome) else {
+            return Err(GameError::InvalidCommand(
+                "Planet existiert nicht.".to_string(),
+            ));
+        };
+        if next_terraform_biome(biome).is_none() {
+            return Err(GameError::InvalidCommand(
+                "Planet hat bereits das maximale Gaia-Biom erreicht.".to_string(),
+            ));
+        }
+        if self.state.colonies[colony_idx]
+            .build_queue
+            .iter()
+            .any(|q| matches!(q.target, BuildTarget::Terraform))
+        {
+            return Err(GameError::InvalidCommand(
+                "Terraforming befindet sich bereits in der Bauqueue.".to_string(),
+            ));
+        }
+        self.state.colonies[colony_idx]
+            .build_queue
+            .push(BuildQueueItem {
+                target: BuildTarget::Terraform,
+                progress: 0,
+            });
+        Ok(vec![GameEvent::TerraformQueued { colony_id }])
+    }
+
+    fn apply_terraform(&mut self, colony_id: ColonyId) -> Option<GameEvent> {
+        let idx = self.state.colonies.iter().position(|c| c.id == colony_id)?;
+        let planet_id = self.state.colonies[idx].planet_id;
+        let mut upgraded = None;
+        for sys in &mut self.state.galaxy.systems {
+            if let Some(planet) = sys.planets.iter_mut().find(|p| p.id == planet_id) {
+                if let Some(next) = next_terraform_biome(planet.biome) {
+                    planet.biome = next;
+                    upgraded = Some(next);
+                }
+                break;
+            }
+        }
+        let new_biome = upgraded?;
+        self.state.colonies[idx].max_population += 2;
+        Some(GameEvent::PlanetTerraformed {
+            colony_id,
+            planet_id,
+            new_biome,
+        })
+    }
+
     fn buyout_build_item(&mut self, colony_id: ColonyId) -> Result<Vec<GameEvent>, GameError> {
         let player_id = self.state.empire.id;
         let Some(cost) = self.buyout_cost_for_colony(colony_id) else {
@@ -1162,6 +1235,11 @@ impl GameEngine {
                     colony_id,
                     count: FREIGHTERS_PER_BUILD,
                 });
+            }
+            BuildTarget::Terraform => {
+                if let Some(ev) = self.apply_terraform(colony_id) {
+                    events.push(ev);
+                }
             }
             BuildTarget::Endless(_) => {}
         }
@@ -1715,6 +1793,7 @@ impl GameEngine {
         }
 
         // 1b. Kolonien verarbeiten (Erträge, Bauqueue, Housing & Wachstum).
+        let mut terraformed_colonies = Vec::new();
         for (idx, colony) in self.state.colonies.iter_mut().enumerate() {
             let Some((yields, owner_modifiers)) = computed_yields[idx] else {
                 continue;
@@ -1746,6 +1825,9 @@ impl GameEngine {
                     }
                     BuildTarget::Freighter => {
                         built_freighters.push((colony.id, colony.owner));
+                    }
+                    BuildTarget::Terraform => {
+                        terraformed_colonies.push(colony.id);
                     }
                     BuildTarget::Endless(_) => {}
                 }
@@ -1792,6 +1874,12 @@ impl GameEngine {
                 colony_id,
                 count: FREIGHTERS_PER_BUILD,
             });
+        }
+
+        for colony_id in terraformed_colonies {
+            if let Some(ev) = self.apply_terraform(colony_id) {
+                events.push(ev);
+            }
         }
 
         // Fertiggestellte Schiffe als neue Flotten im Orbit der jeweiligen Kolonie spawnen

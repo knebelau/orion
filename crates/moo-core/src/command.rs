@@ -10,7 +10,7 @@ use crate::{
     espionage::SpyMission,
     events::{ActiveEventId, EventId},
     fleet::{FleetId, ShipDesignId, ShipId},
-    galaxy::{PlanetId, SystemId},
+    galaxy::{Biome, PlanetId, SystemId},
     leaders::{LeaderAssignment, LeaderId},
     market::GoodId,
     megastructures::MegastructureId,
@@ -197,6 +197,8 @@ pub enum GameCommand {
         colony_id: ColonyId,
         target_system: Option<SystemId>,
     },
+    /// Reiht ein Planeten-Terraforming-Projekt in die Bauqueue ein (M43).
+    QueueTerraform { colony_id: ColonyId },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -458,6 +460,14 @@ pub enum GameEvent {
     CrisisStarted { system_id: SystemId },
     /// Die galaktische Endgame-Krise wurde vollständig besiegt (M42).
     CrisisDefeated { bonus_credits: i32 },
+    /// Ein Planeten-Terraforming-Projekt wurde eingereiht (M43).
+    TerraformQueued { colony_id: ColonyId },
+    /// Ein Planet wurde erfolgreich auf ein besseres Biom terraformiert (M43).
+    PlanetTerraformed {
+        colony_id: ColonyId,
+        planet_id: PlanetId,
+        new_biome: Biome,
+    },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

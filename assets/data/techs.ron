@@ -233,6 +233,16 @@
         tier_group: Some("biology_t1"),
         prerequisites: [],
     ),
+    (
+        id: "planetary_terraforming",
+        name: "Planetares Terraforming",
+        category: "Biologie",
+        description: "Ermöglicht den schrittweisen Klima-Umbau feindlicher Welten bis hin zu Gaia-Biomen.",
+        cost: 110,
+        tier: 2,
+        required_tier_group: Some("biology_t1"),
+        prerequisites: [],
+    ),
 
     // =========================================================================
     // 5. ENERGIE (Power)

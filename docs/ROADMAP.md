@@ -639,8 +639,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M43: Planeten-Terraforming & Klima-Umbau
-**Status:** Offen
+## [x] M43: Planeten-Terraforming & Klima-Umbau
+**Status:** Erledigt
 **Ziel:** Unwirtliche Planeten schrittweise in blühende Welten verwandeln – live sichtbar im Planeten-Panorama.
 
 - **Core (`moo-core`):**

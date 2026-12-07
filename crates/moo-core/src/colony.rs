@@ -24,6 +24,10 @@ pub const POLLUTION_TOLERANCE: i32 = 12;
 pub const BUYOUT_COST_PER_PROD: i32 = 3;
 /// Produktionskosten für den Bau einer Frachter-Flottille (+5 Frachter).
 pub const FREIGHTER_BUILD_COST: i32 = 30;
+/// Produktionskosten für eine Terraforming-Stufe (M43).
+pub const TERRAFORM_BUILD_COST: i32 = 80;
+/// Technologie-ID zum Freischalten von Planeten-Terraforming (M43).
+pub const TERRAFORM_TECH_ID: &str = "planetary_terraforming";
 /// Anzahl der Frachter, die ein Frachter-Bauauftrag liefert.
 pub const FREIGHTERS_PER_BUILD: u32 = 5;
 /// Start-Frachter jedes Imperiums.
@@ -134,6 +138,7 @@ pub enum BuildTarget {
     Building(BuildingId),
     Ship(ShipDesignId),
     Freighter,
+    Terraform,
     Endless(EndlessProject),
 }
 
@@ -408,6 +413,7 @@ impl Colony {
                 BuildTarget::Building(id) => db.building(id).map(|b| b.cost),
                 BuildTarget::Ship(id) => ship_designs.iter().find(|d| d.id == *id).map(|d| d.cost),
                 BuildTarget::Freighter => Some(FREIGHTER_BUILD_COST),
+                BuildTarget::Terraform => Some(TERRAFORM_BUILD_COST),
                 BuildTarget::Endless(_) => break,
             };
             let Some(item_cost) = cost else {
@@ -534,6 +540,21 @@ impl Colony {
             }
         }
         best.map(|(_, _, id)| id.clone())
+    }
+}
+
+/// Liefert die nächste verbesserte Biom-Stufe für Planeten-Terraforming (M43).
+#[must_use]
+pub const fn next_terraform_biome(biome: Biome) -> Option<Biome> {
+    match biome {
+        Biome::Radiated | Biome::Toxic => Some(Biome::Barren),
+        Biome::Barren => Some(Biome::Desert),
+        Biome::Desert => Some(Biome::Arid),
+        Biome::Arid => Some(Biome::Tundra),
+        Biome::Tundra => Some(Biome::Swamp),
+        Biome::Swamp | Biome::Ocean => Some(Biome::Terran),
+        Biome::Terran => Some(Biome::Gaia),
+        Biome::Gaia => None,
     }
 }
 
@@ -878,5 +899,69 @@ mod tests {
             "Neu gebautes Schiff hätte sich am Sammelpunkt mit der Flotte vereinen müssen (aktuell: {})",
             merged.ships.len()
         );
+    }
+
+    #[test]
+    fn terraforming_upgrades_planet_biome_and_increases_max_population() {
+        use super::{next_terraform_biome, TERRAFORM_TECH_ID};
+        use crate::{Biome, GameEvent, TechId};
+
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let colony_id = engine.state().colonies[0].id;
+
+        // Ohne Tech abgelehnt
+        assert!(engine
+            .execute(GameCommand::QueueTerraform { colony_id })
+            .is_err());
+
+        // Schneller direkter Unit-Check der Biom-Kette
+        assert_eq!(next_terraform_biome(Biome::Barren), Some(Biome::Desert));
+        assert_eq!(next_terraform_biome(Biome::Terran), Some(Biome::Gaia));
+        assert_eq!(next_terraform_biome(Biome::Gaia), None);
+
+        // Terraforming-Tech via Save/Load-State freischalten und Buyout testen
+        let mut state = engine.state().clone();
+        state
+            .empire
+            .research
+            .unlocked_techs
+            .insert(TechId(TERRAFORM_TECH_ID.to_string()));
+        state.empire.credits = 500;
+        let serialized = ron::to_string(&state).expect("Serialize");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: serialized,
+            })
+            .expect("Load");
+
+        let planet_id = engine.state().colonies[0].planet_id;
+        let old_biome = engine
+            .state()
+            .galaxy
+            .planet(planet_id)
+            .expect("Planet")
+            .biome;
+        let expected_biome = next_terraform_biome(old_biome).expect("Nicht Gaia");
+        let old_max_pop = engine.state().colonies[0].max_population;
+
+        engine
+            .execute(GameCommand::QueueTerraform { colony_id })
+            .expect("Queue Terraform");
+        let evs = engine
+            .execute(GameCommand::BuyoutBuildItem { colony_id })
+            .expect("Buyout Terraform");
+
+        let new_biome = engine
+            .state()
+            .galaxy
+            .planet(planet_id)
+            .expect("Planet")
+            .biome;
+        assert_eq!(new_biome, expected_biome);
+        assert_eq!(engine.state().colonies[0].max_population, old_max_pop + 2);
+        assert!(evs.iter().any(|e| matches!(
+            e,
+            GameEvent::PlanetTerraformed { new_biome, .. } if *new_biome == expected_biome
+        )));
     }
 }

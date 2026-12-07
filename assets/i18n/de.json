@@ -775,5 +775,10 @@
   "crisis.banner_active": "GALAKTISCHE KRISE: Flotten der Leeren-Nomaden aus dem System {system} bedrohen die Galaxie!",
   "crisis.banner_defeated": "GALAKTISCHE KRISE BESIEGT: Die Leeren-Nomaden wurden zurückgeschlagen!",
   "events.log.crisis_started": "[R{turn}] GALAKTISCHE KRISE! Leeren-Nomaden sind bei {system} eingetroffen!",
-  "events.log.crisis_defeated": "[R{turn}] Leeren-Nomaden besiegt! +{credits} Credits Galaxie-Prämie!"
+  "events.log.crisis_defeated": "[R{turn}] Leeren-Nomaden besiegt! +{credits} Credits Galaxie-Prämie!",
+
+  "tech.planetary_terraforming.name": "Planetares Terraforming",
+  "tech.planetary_terraforming.desc": "Ermöglicht den schrittweisen Klima-Umbau feindlicher Welten bis hin zu Gaia-Biomen.",
+  "planet_screen.terraform_build": "Terraforming",
+  "events.log.planet_terraformed": "[R{turn}] {planet} wurde erfolgreich zu {biome} terraformiert (+2 Max-Pop)!"
 }
