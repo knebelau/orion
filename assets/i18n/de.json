@@ -446,5 +446,39 @@
   "colony.defense_missile": "Raketenbasis",
   "events.log.colony_bombarded": "[R{turn}] Kolonie bombardiert (-{pop} Bev., Flottenschaden {dmg}).",
   "events.log.colony_invaded_win": "[R{turn}] Bodeninvasion erfolgreich! Kolonie erobert.",
-  "events.log.colony_invaded_loss": "[R{turn}] Bodeninvasion abgewehrt (Verluste: {att})."
+  "events.log.colony_invaded_loss": "[R{turn}] Bodeninvasion abgewehrt (Verluste: {att}).",
+
+  "victory.diplomatic": "Galaktischer Rat (Diplomatiesieg)",
+  "app.nav.leaders": "Anführer",
+  "leaders.window_title": "Anführer (Kolonie-Verwalter & Flotten-Kommandanten)",
+  "leaders.hired_heading": "Angeheuerte Anführer",
+  "leaders.hired_empty": "Noch keine Anführer angeheuert.",
+  "leaders.pool_heading": "Verfügbare Bewerber",
+  "leaders.role.governor": "Verwalter",
+  "leaders.role.commander": "Kommandant",
+  "leaders.unassigned": "Nicht zugewiesen",
+  "leaders.btn_hire": "Anheuern ({cost} Cr)",
+  "leaders.btn_dismiss": "Entlassen",
+  "leaders.level_xp": "Lv.{level} (XP {xp}/{next}) · Unterhalt -{upkeep} Cr/R",
+
+  "espionage.heading": "Spionage",
+  "espionage.counter_spies": "Abwehrspione: {count}",
+  "espionage.btn_recruit": "Spion rekrutieren ({cost} Cr)",
+  "espionage.assigned_count": "Spione vor Ort: {count}",
+  "espionage.btn_steal_tech": "Tech stehlen",
+  "espionage.btn_sabotage": "Sabotage",
+  "espionage.btn_recall": "Zurückrufen",
+
+  "council.window_title": "Galaktischer Rat – Runde {turn}",
+  "council.description": "Die Großmächte der Galaxie wählen den Galaktischen Imperator (2/3-Mehrheit erforderlich).",
+  "council.votes_heading": "Stimmgewichte nach Bevölkerung:",
+  "council.btn_vote": "Stimmen für {name}",
+  "council.btn_abstain": "Enthalten",
+
+  "events.log.leader_hired": "[R{turn}] Anführer angeheuert (-{cost} Cr).",
+  "events.log.leader_leveled": "[R{turn}] Anführer erreichte Level {level}!",
+  "events.log.spy_success": "[R{turn}] Spionage erfolgreich: {detail}.",
+  "events.log.spy_failed": "[R{turn}] Spionage gescheitert: {detail}.",
+  "events.log.council_convened": "[R{turn}] Der Galaktische Rat wurde einberufen!",
+  "events.log.council_no_winner": "[R{turn}] Galaktischer Rat: Keine 2/3-Mehrheit ({votes}/{total})."
 }

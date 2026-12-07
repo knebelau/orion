@@ -359,6 +359,43 @@ impl EventLog {
                         ("credits", credits_gained.to_string()),
                     ],
                 }),
+                GameEvent::LeaderHired { cost, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.leader_hired",
+                    args: vec![("turn", turn.to_string()), ("cost", cost.to_string())],
+                }),
+                GameEvent::LeaderLeveledUp { new_level, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.leader_leveled",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("level", new_level.to_string()),
+                    ],
+                }),
+                GameEvent::SpyMissionResult {
+                    success, detail, ..
+                } => Some(LogEntry::Keyed {
+                    key: if *success {
+                        "events.log.spy_success"
+                    } else {
+                        "events.log.spy_failed"
+                    },
+                    args: vec![("turn", turn.to_string()), ("detail", detail.clone())],
+                }),
+                GameEvent::CouncilConvened { .. } => Some(LogEntry::Keyed {
+                    key: "events.log.council_convened",
+                    args: vec![("turn", turn.to_string())],
+                }),
+                GameEvent::CouncilResult {
+                    winner: None,
+                    winner_votes,
+                    total_votes,
+                } => Some(LogEntry::Keyed {
+                    key: "events.log.council_no_winner",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("votes", winner_votes.to_string()),
+                        ("total", total_votes.to_string()),
+                    ],
+                }),
                 GameEvent::NoOpExecuted
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
@@ -373,7 +410,12 @@ impl EventLog {
                 | GameEvent::FleetsMerged { .. }
                 | GameEvent::ResearchSelected { .. }
                 | GameEvent::TacticalCombatStarted { .. }
-                | GameEvent::TacticalActionPerformed { .. } => None,
+                | GameEvent::TacticalActionPerformed { .. }
+                | GameEvent::LeaderDismissed { .. }
+                | GameEvent::LeaderAssigned { .. }
+                | GameEvent::SpyRecruited { .. }
+                | GameEvent::SpyAssigned { .. }
+                | GameEvent::CouncilResult { winner: Some(_), .. } => None,
             };
 
             if let Some(entry) = entry {

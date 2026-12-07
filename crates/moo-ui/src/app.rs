@@ -16,6 +16,7 @@ use crate::{
         empire_screens::{draw_empire_screens_window, EmpireScreensState},
         events::{draw_event_modal, EventLog},
         factions::{draw_factions_window, draw_game_over_modal},
+        leaders::{draw_council_modal, draw_leaders_window},
         menu::{
             draw_main_menu, draw_new_game_setup, AppScreen, MenuAction, NewGameSetupState,
         },
@@ -54,6 +55,7 @@ pub struct OrionApp {
     show_tech_window: bool,
     show_empire_screens: bool,
     show_ship_designer: bool,
+    show_leaders: bool,
     show_factions: bool,
     show_save_load: bool,
     show_mobile_menu: bool,
@@ -94,6 +96,7 @@ impl OrionApp {
             show_tech_window: false,
             show_empire_screens: false,
             show_ship_designer: false,
+            show_leaders: false,
             show_factions: false,
             show_save_load: false,
             show_mobile_menu: false,
@@ -129,6 +132,7 @@ impl OrionApp {
                     self.show_tech_window = false;
                     self.show_empire_screens = false;
                     self.show_ship_designer = false;
+                    self.show_leaders = false;
                     self.show_factions = false;
                     self.active_combat_report = None;
                     if is_new_game {
@@ -303,7 +307,8 @@ impl eframe::App for OrionApp {
 
                 let has_blocking = self.engine.has_blocking_events()
                     || self.engine.state().game_result.is_some()
-                    || self.engine.state().active_tactical_combat.is_some();
+                    || self.engine.state().active_tactical_combat.is_some()
+                    || self.engine.state().active_council.is_some();
                 let end_turn_resp = ui.add_enabled(
                     !has_blocking,
                     egui::Button::new(RichText::new(self.i18n.t("app.end_turn")).strong()),
@@ -376,6 +381,12 @@ impl eframe::App for OrionApp {
                         .clicked()
                     {
                         self.show_empire_screens = !self.show_empire_screens;
+                    }
+                    if ui
+                        .selectable_label(self.show_leaders, self.i18n.t("app.nav.leaders"))
+                        .clicked()
+                    {
+                        self.show_leaders = !self.show_leaders;
                     }
                     let mut tac_enabled = self.engine.state().tactical_combat_enabled;
                     if ui
@@ -706,6 +717,16 @@ impl eframe::App for OrionApp {
         );
         if let Some(cmd) = design_cmd {
             self.execute_command(cmd);
+        }
+
+        if let Some(council_cmd) = draw_council_modal(ctx, &self.engine, &self.i18n) {
+            self.execute_command(council_cmd);
+        }
+
+        if let Some(leader_cmd) =
+            draw_leaders_window(ctx, &self.engine, &self.i18n, &mut self.show_leaders)
+        {
+            self.execute_command(leader_cmd);
         }
 
         if let Some(diplo_cmd) =

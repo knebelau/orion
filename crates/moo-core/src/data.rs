@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use crate::{
     events::{EventCondition, EventDef, EventEffect, EventId},
+    leaders::{LeaderDef, LeaderId},
     race::{validate_trait_selection, RaceDef, RaceId, TraitDef, TraitId},
 };
 
@@ -16,6 +17,7 @@ const EMBEDDED_SYSTEMS_RON: &str = include_str!("../../../assets/data/systems.ro
 const EMBEDDED_EVENTS_RON: &str = include_str!("../../../assets/data/events.ron");
 const EMBEDDED_TRAITS_RON: &str = include_str!("../../../assets/data/traits.ron");
 const EMBEDDED_RACES_RON: &str = include_str!("../../../assets/data/races.ron");
+const EMBEDDED_LEADERS_RON: &str = include_str!("../../../assets/data/leaders.ron");
 
 /// Typisierte Gebäude-ID aus `assets/data/buildings.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -255,12 +257,13 @@ pub struct GameDatabase {
     pub events: Vec<EventDef>,
     pub traits: Vec<TraitDef>,
     pub races: Vec<RaceDef>,
+    pub leaders: Vec<LeaderDef>,
 }
 
 impl GameDatabase {
     /// Lädt und validiert die per `include_str!` eingebetteten Spieldaten.
     pub fn load_embedded() -> Result<Self, DataError> {
-        Self::from_all_ron_sources_with_systems(
+        let mut db = Self::from_all_ron_sources_with_systems(
             EMBEDDED_BUILDINGS_RON,
             EMBEDDED_TECHS_RON,
             EMBEDDED_HULLS_RON,
@@ -269,7 +272,13 @@ impl GameDatabase {
             EMBEDDED_EVENTS_RON,
             EMBEDDED_TRAITS_RON,
             EMBEDDED_RACES_RON,
-        )
+        )?;
+        db.leaders = ron::from_str(EMBEDDED_LEADERS_RON).map_err(|e| DataError::ParseError {
+            file: "leaders.ron",
+            message: e.to_string(),
+        })?;
+        db.validate_leaders()?;
+        Ok(db)
     }
 
     /// Parst und validiert Spieldaten aus RON-Strings (ohne Events, kompatibel mit Basis-Tests).
@@ -392,6 +401,7 @@ impl GameDatabase {
             events,
             traits,
             races,
+            leaders: Vec::new(),
         };
         db.validate()?;
         Ok(db)
@@ -407,6 +417,32 @@ impl GameDatabase {
     #[must_use]
     pub fn race(&self, id: &RaceId) -> Option<&RaceDef> {
         self.races.iter().find(|r| &r.id == id)
+    }
+
+    /// Sucht eine Anführer-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn leader(&self, id: &LeaderId) -> Option<&LeaderDef> {
+        self.leaders.iter().find(|l| &l.id == id)
+    }
+
+    fn validate_leaders(&self) -> Result<(), DataError> {
+        let mut leader_ids = HashSet::new();
+        for leader in &self.leaders {
+            if leader.hire_cost <= 0 {
+                return Err(DataError::InvalidCost {
+                    table: "leaders.ron",
+                    id: leader.id.0.clone(),
+                    cost: leader.hire_cost,
+                });
+            }
+            if !leader_ids.insert(&leader.id) {
+                return Err(DataError::DuplicateId {
+                    table: "leaders.ron",
+                    id: leader.id.0.clone(),
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Sucht eine Gebäude-Definition anhand ihrer ID.

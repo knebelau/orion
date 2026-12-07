@@ -192,7 +192,9 @@ fn resolve_single_combat(
             }
             let base_atk = state.fleets[fi].ships[si].attack;
             let owner = state.fleets[fi].owner;
-            let atk = scale_attack_for_empire(state, owner, base_atk);
+            let fleet_id = state.fleets[fi].id;
+            let leader_bonus = state.fleet_leader_attack_bonus_pct(fleet_id);
+            let atk = scale_attack_for_empire(state, owner, base_atk, leader_bonus);
             if atk == 0 {
                 continue;
             }
@@ -301,13 +303,19 @@ fn resolve_single_combat(
     }
 }
 
-fn scale_attack_for_empire(state: &GameState, owner: EmpireId, base_atk: u32) -> u32 {
+fn scale_attack_for_empire(
+    state: &GameState,
+    owner: EmpireId,
+    base_atk: u32,
+    extra_bonus_pct: i32,
+) -> u32 {
     if base_atk == 0 {
         return 0;
     }
     let bonus_pct = state
         .empire_by_id(owner)
-        .map_or(0, |e| e.modifiers.combat_attack_bonus_pct);
+        .map_or(0, |e| e.modifiers.combat_attack_bonus_pct)
+        + extra_bonus_pct;
     let factor = (100 + bonus_pct).max(25) as u32;
     ((base_atk * factor) / 100).max(1)
 }

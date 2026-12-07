@@ -446,5 +446,39 @@
   "colony.defense_missile": "Missile Base",
   "events.log.colony_bombarded": "[T{turn}] Colony bombarded (-{pop} Pop, fleet dmg {dmg}).",
   "events.log.colony_invaded_win": "[T{turn}] Ground invasion succeeded! Colony captured.",
-  "events.log.colony_invaded_loss": "[T{turn}] Ground invasion repelled (losses: {att})."
+  "events.log.colony_invaded_loss": "[T{turn}] Ground invasion repelled (losses: {att}).",
+
+  "victory.diplomatic": "Galactic Council (Diplomatic Victory)",
+  "app.nav.leaders": "Leaders",
+  "leaders.window_title": "Leaders (Colony Governors & Fleet Commanders)",
+  "leaders.hired_heading": "Hired Leaders",
+  "leaders.hired_empty": "No leaders hired yet.",
+  "leaders.pool_heading": "Available Candidates",
+  "leaders.role.governor": "Governor",
+  "leaders.role.commander": "Commander",
+  "leaders.unassigned": "Unassigned",
+  "leaders.btn_hire": "Hire ({cost} Cr)",
+  "leaders.btn_dismiss": "Dismiss",
+  "leaders.level_xp": "Lv.{level} (XP {xp}/{next}) · Upkeep -{upkeep} Cr/T",
+
+  "espionage.heading": "Espionage",
+  "espionage.counter_spies": "Counter-Spies: {count}",
+  "espionage.btn_recruit": "Recruit Spy ({cost} Cr)",
+  "espionage.assigned_count": "Deployed spies: {count}",
+  "espionage.btn_steal_tech": "Steal Tech",
+  "espionage.btn_sabotage": "Sabotage",
+  "espionage.btn_recall": "Recall",
+
+  "council.window_title": "Galactic Council – Turn {turn}",
+  "council.description": "The major powers of the galaxy vote for Galactic Emperor (2/3 majority required).",
+  "council.votes_heading": "Vote weights by population:",
+  "council.btn_vote": "Vote for {name}",
+  "council.btn_abstain": "Abstain",
+
+  "events.log.leader_hired": "[T{turn}] Leader hired (-{cost} Cr).",
+  "events.log.leader_leveled": "[T{turn}] Leader reached Level {level}!",
+  "events.log.spy_success": "[T{turn}] Espionage succeeded: {detail}.",
+  "events.log.spy_failed": "[T{turn}] Espionage failed: {detail}.",
+  "events.log.council_convened": "[T{turn}] The Galactic Council has convened!",
+  "events.log.council_no_winner": "[T{turn}] Galactic Council: No 2/3 majority ({votes}/{total})."
 }

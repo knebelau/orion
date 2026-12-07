@@ -295,8 +295,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M20: Anführer (Leaders), Spionage & Galaktischer Rat
-**Status:** Offen
+## [x] M20: Anführer (Leaders), Spionage & Galaktischer Rat
+**Status:** Erledigt
 **Ziel:** Klassische MoO2-Strategie-Ebenen für Personal, verdeckte Operationen und Diplomatiesieg.
 
 - **Data (`assets/data/`):**

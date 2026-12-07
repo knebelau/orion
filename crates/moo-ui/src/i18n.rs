@@ -168,6 +168,7 @@ impl I18n {
         let key = match kind {
             VictoryKind::Conquest => "victory.conquest",
             VictoryKind::Technology => "victory.technology",
+            VictoryKind::Diplomatic => "victory.diplomatic",
         };
         self.t(key)
     }

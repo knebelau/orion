@@ -8,12 +8,14 @@ use crate::{
     config::{Difficulty, GameConfig},
     data::{GameDatabase, TechId},
     diplomacy::{DiplomaticRelation, DiplomaticStance, TRADE_AGREEMENT_CREDITS_BONUS},
+    espionage::{CouncilSession, EspionageState, SPY_UPKEEP},
     events::{ActiveEvent, EventId},
     fleet::{
         starter_ship_designs, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId, ShipId,
         BASE_FUEL_RANGE, FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS,
     },
     galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
+    leaders::{HiredLeader, LeaderAssignment},
     race::{RaceModifiers, RaceSelection},
     tactical::TacticalBattle,
 };
@@ -36,6 +38,8 @@ pub enum VictoryKind {
     Conquest,
     /// Technologie: Alle Technologien im Tech-Tree wurden erforscht.
     Technology,
+    /// Diplomatie: Wahl zum Galaktischen Imperator im Galaktischen Rat.
+    Diplomatic,
 }
 
 /// Ergebnis einer abgeschlossenen Spielpartie.
@@ -73,6 +77,12 @@ pub struct GameState {
     pub active_tactical_combat: Option<TacticalBattle>,
     #[serde(default)]
     pub bombarded_fleets_this_turn: BTreeSet<FleetId>,
+    #[serde(default)]
+    pub hired_leaders: Vec<HiredLeader>,
+    #[serde(default)]
+    pub espionage: EspionageState,
+    #[serde(default)]
+    pub active_council: Option<CouncilSession>,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -358,6 +368,9 @@ impl GameState {
             tactical_combat_enabled: false,
             active_tactical_combat: None,
             bombarded_fleets_this_turn: BTreeSet::new(),
+            hired_leaders: Vec::new(),
+            espionage: EspionageState::default(),
+            active_council: None,
             relations,
             game_result: None,
             next_colony_id,
@@ -454,7 +467,7 @@ impl GameState {
             .any(|c| c.system_id == system_id && c.owner == self.empire.id)
     }
 
-    /// Berechnet die aktuellen Pro-Runde-Erträge einer Kolonie inkl. Spezies-Modifikatoren & Steuersatz.
+    /// Berechnet die aktuellen Pro-Runde-Erträge einer Kolonie inkl. Spezies-Modifikatoren, Steuersatz & Kolonie-Verwalter.
     #[must_use]
     pub fn colony_yields(&self, colony_id: ColonyId, db: &GameDatabase) -> Option<ColonyYields> {
         let colony = self.colonies.iter().find(|c| c.id == colony_id)?;
@@ -463,7 +476,29 @@ impl GameState {
             .empire_by_id(colony.owner)
             .map(|e| (e.modifiers, e.tax_rate))
             .unwrap_or_default();
-        Some(colony.yields_with_economy(planet, db, &modifiers, tax_rate))
+        let mut yields = colony.yields_with_economy(planet, db, &modifiers, tax_rate);
+        if colony.owner == self.empire.id {
+            if let Some(gov) = self
+                .hired_leaders
+                .iter()
+                .find(|l| l.assignment == LeaderAssignment::Colony(colony_id))
+            {
+                yields.production += gov.effective_production();
+                yields.research += gov.effective_research();
+                yields.credits += gov.effective_credits();
+                yields.morale_pct = (yields.morale_pct + gov.morale_bonus).clamp(50, 130);
+            }
+        }
+        Some(yields)
+    }
+
+    /// Liefert den zusätzlichen Flotten-Angriffsbonus (in %) durch einen zugewiesenen Flotten-Kommandanten.
+    #[must_use]
+    pub fn fleet_leader_attack_bonus_pct(&self, fleet_id: FleetId) -> i32 {
+        self.hired_leaders
+            .iter()
+            .find(|l| l.assignment == LeaderAssignment::Fleet(fleet_id))
+            .map_or(0, HiredLeader::effective_fleet_attack_pct)
     }
 
     /// Liefert die diplomatische Beziehung zu einer KI-Fraktion.
@@ -601,6 +636,21 @@ impl GameState {
                 income.credits_per_turn += TRADE_AGREEMENT_CREDITS_BONUS;
             }
         }
+        // Unterhalt für Anführer & Spione sowie Kolonie-Verwalter-Boni berücksichtigen
+        for leader in &self.hired_leaders {
+            income.credits_per_turn -= leader.upkeep;
+            if let LeaderAssignment::Colony(cid) = leader.assignment {
+                if self
+                    .colonies
+                    .iter()
+                    .any(|c| c.id == cid && c.owner == self.empire.id)
+                {
+                    income.credits_per_turn += leader.effective_credits();
+                    income.research_per_turn += leader.effective_research();
+                }
+            }
+        }
+        income.credits_per_turn -= (self.espionage.total_spies() as i32) * SPY_UPKEEP;
         income
     }
 }

@@ -5,9 +5,11 @@ pub mod command;
 pub mod config;
 pub mod data;
 pub mod diplomacy;
+pub mod espionage;
 pub mod events;
 pub mod fleet;
 pub mod galaxy;
+pub mod leaders;
 pub mod race;
 pub mod state;
 pub mod tactical;
@@ -36,6 +38,10 @@ pub use data::{
 pub use diplomacy::{
     DiplomaticRelation, DiplomaticStance, PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
 };
+pub use espionage::{
+    CouncilSession, EspionageState, SpyMission, COUNCIL_INTERVAL_TURNS, SPY_RECRUIT_COST,
+    SPY_UPKEEP,
+};
 pub use events::{
     ActiveEvent, ActiveEventId, EventChoice, EventCondition, EventContext, EventDef, EventEffect,
     EventId, EventTrigger,
@@ -48,6 +54,10 @@ pub use fleet::{
 pub use galaxy::{
     Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
     DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
+};
+pub use leaders::{
+    HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole, LEADER_XP_PER_TURN,
+    MAX_LEADER_LEVEL,
 };
 pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
@@ -501,6 +511,27 @@ impl GameEngine {
                 fleet_id,
                 colony_id,
             } => tactical::invade_colony(&mut self.state, fleet_id, colony_id),
+            GameCommand::HireLeader { leader_id } => {
+                leaders::hire_leader(&mut self.state, &self.db, leader_id)
+            }
+            GameCommand::DismissLeader { leader_id } => {
+                leaders::dismiss_leader(&mut self.state, leader_id)
+            }
+            GameCommand::AssignLeader {
+                leader_id,
+                assignment,
+            } => leaders::assign_leader(&mut self.state, leader_id, assignment),
+            GameCommand::RecruitSpy => espionage::recruit_spy(&mut self.state),
+            GameCommand::AssignSpy {
+                target_empire,
+                mission,
+            } => espionage::assign_spy(&mut self.state, target_empire, mission),
+            GameCommand::RecallSpy { target_empire } => {
+                espionage::recall_spy(&mut self.state, target_empire)
+            }
+            GameCommand::VoteCouncil { candidate } => {
+                espionage::vote_council(&mut self.state, candidate)
+            }
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -1435,6 +1466,11 @@ impl GameEngine {
                 "Aktive 2D-Taktikschlacht muss zuerst abgeschlossen werden.".to_string(),
             ));
         }
+        if self.state.active_council.is_some() {
+            return Err(GameError::InvalidCommand(
+                "Die Abstimmung im Galaktischen Rat muss zuerst abgeschlossen werden.".to_string(),
+            ));
+        }
         self.state.bombarded_fleets_this_turn.clear();
         if self.state.has_blocking_events() {
             return Err(GameError::InvalidCommand(
@@ -1660,6 +1696,29 @@ impl GameEngine {
             }
         }
 
+        // 2d. Anführer-Unterhalt, Kolonie-Verwalter-Boni, XP & Spionage fortschreiben.
+        let mut gov_credits = 0_i32;
+        let mut gov_research = 0_i32;
+        for leader in &self.state.hired_leaders {
+            if let LeaderAssignment::Colony(cid) = leader.assignment {
+                if self
+                    .state
+                    .colonies
+                    .iter()
+                    .any(|c| c.id == cid && c.owner == self.state.empire.id)
+                {
+                    gov_credits += leader.effective_credits();
+                    gov_research += leader.effective_research();
+                }
+            }
+        }
+        let (leader_upkeep, leader_events) = leaders::advance_leaders_turn(&mut self.state);
+        let (spy_upkeep, spy_events) = espionage::advance_espionage_turn(&mut self.state, &self.db);
+        credits_delta += gov_credits - leader_upkeep - spy_upkeep;
+        research_delta += gov_research;
+        events.extend(leader_events);
+        events.extend(spy_events);
+
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;
 
@@ -1717,10 +1776,12 @@ impl GameEngine {
             &self.db,
         ));
 
-        // 5. Sieg-/Niederlage-Bedingungen prüfen.
+        // 5. Sieg-/Niederlage-Bedingungen & Galaktischen Rat prüfen.
         if let Some(result) = self.evaluate_victory_conditions() {
             self.state.game_result = Some(result.clone());
             events.push(GameEvent::GameEnded { result });
+        } else if let Some(council_ev) = espionage::maybe_convene_council(&mut self.state) {
+            events.push(council_ev);
         }
 
         events.push(GameEvent::TurnEnded {

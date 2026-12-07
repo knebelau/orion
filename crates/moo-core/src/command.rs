@@ -7,9 +7,11 @@ use crate::{
     config::GameConfig,
     data::{BuildingId, HullId, ShipSystemId, TechId, WeaponId},
     diplomacy::DiplomaticStance,
+    espionage::SpyMission,
     events::{ActiveEventId, EventId},
     fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{PlanetId, SystemId},
+    leaders::{LeaderAssignment, LeaderId},
     state::GameResult,
 };
 
@@ -145,6 +147,26 @@ pub enum GameCommand {
         fleet_id: FleetId,
         colony_id: ColonyId,
     },
+    /// Heuert einen Anführer aus dem Pool gegen Credits an.
+    HireLeader { leader_id: LeaderId },
+    /// Entlässt einen angeheuerten Anführer.
+    DismissLeader { leader_id: LeaderId },
+    /// Weist einen angeheuerten Anführer einer Kolonie, einer Flotte oder dem Pool zu.
+    AssignLeader {
+        leader_id: LeaderId,
+        assignment: LeaderAssignment,
+    },
+    /// Rekrutiert einen neuen Spion für die Spionageabwehr.
+    RecruitSpy,
+    /// Weist einen Spion einer gegnerischen Fraktion mit einer Mission zu.
+    AssignSpy {
+        target_empire: EmpireId,
+        mission: SpyMission,
+    },
+    /// Zieht einen Spion von einer gegnerischen Fraktion zurück.
+    RecallSpy { target_empire: EmpireId },
+    /// Gibt die Spieler-Stimme im Galaktischen Rat ab (`None` = Enthaltung).
+    VoteCouncil { candidate: Option<EmpireId> },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -319,6 +341,39 @@ pub enum GameEvent {
         target_empire: EmpireId,
         offered: TechId,
         received: TechId,
+    },
+    /// Ein Anführer wurde angeheuert.
+    LeaderHired { leader_id: LeaderId, cost: i32 },
+    /// Ein Anführer wurde entlassen.
+    LeaderDismissed { leader_id: LeaderId },
+    /// Ein Anführer wurde einer Kolonie oder Flotte zugewiesen.
+    LeaderAssigned {
+        leader_id: LeaderId,
+        assignment: LeaderAssignment,
+    },
+    /// Ein Anführer hat ein neues Level erreicht.
+    LeaderLeveledUp { leader_id: LeaderId, new_level: u32 },
+    /// Ein neuer Spion wurde rekrutiert.
+    SpyRecruited { total_spies: u32 },
+    /// Ein Spion wurde einer Mission zugewiesen.
+    SpyAssigned {
+        target_empire: EmpireId,
+        mission: SpyMission,
+    },
+    /// Eine Spionage-Mission wurde ausgewertet.
+    SpyMissionResult {
+        target_empire: EmpireId,
+        mission: SpyMission,
+        success: bool,
+        detail: String,
+    },
+    /// Der Galaktische Rat wurde einberufen.
+    CouncilConvened { turn: u32 },
+    /// Ergebnis der Abstimmung im Galaktischen Rat.
+    CouncilResult {
+        winner: Option<EmpireId>,
+        winner_votes: u32,
+        total_votes: u32,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },

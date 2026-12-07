@@ -1,7 +1,7 @@
 use egui::{Align2, Color32, RichText, ScrollArea};
 use moo_core::{
-    DiplomaticStance, Empire, GameCommand, GameEngine, TechId, DEFAULT_SYSTEM_COUNT,
-    PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
+    DiplomaticStance, Empire, GameCommand, GameEngine, SpyMission, TechId, DEFAULT_SYSTEM_COUNT,
+    PEACE_TREATY_COST, SPY_RECRUIT_COST, TRADE_AGREEMENT_CREDITS_BONUS,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout};
@@ -31,6 +31,32 @@ pub fn draw_factions_window(
         .show(ctx, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
                 draw_player_card(ui, engine, i18n, &state.empire, total_techs);
+                ui.add_space(6.0);
+
+                // Spionage-Übersicht (M20)
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(i18n.t("espionage.heading")).strong());
+                        ui.separator();
+                        ui.label(i18n.tf(
+                            "espionage.counter_spies",
+                            &[("count", &state.espionage.counter_spies.to_string())],
+                        ));
+                        let btn = i18n.tf(
+                            "espionage.btn_recruit",
+                            &[("cost", &SPY_RECRUIT_COST.to_string())],
+                        );
+                        if ui
+                            .add_enabled(
+                                state.empire.credits >= SPY_RECRUIT_COST,
+                                egui::Button::new(btn),
+                            )
+                            .clicked()
+                        {
+                            command = Some(GameCommand::RecruitSpy);
+                        }
+                    });
+                });
                 ui.add_space(8.0);
 
                 for ai in &state.ai_empires {
@@ -266,6 +292,57 @@ fn draw_ai_diplomacy_card(
                 }
             }
         }
+
+        // Spionage-Zuweisung für diese Fraktion (M20)
+        ui.add_space(6.0);
+        let (assigned_count, current_mission) = state
+            .espionage
+            .assigned
+            .get(&ai.id)
+            .copied()
+            .unwrap_or((0, SpyMission::CounterEspionage));
+        ui.horizontal_wrapped(|ui| {
+            ui.small(i18n.tf(
+                "espionage.assigned_count",
+                &[("count", &assigned_count.to_string())],
+            ));
+            let can_deploy = state.espionage.counter_spies > 0 || assigned_count > 0;
+            if ui
+                .add_enabled(
+                    can_deploy,
+                    egui::Button::new(i18n.t("espionage.btn_steal_tech")).small(),
+                )
+                .clicked()
+            {
+                command = Some(GameCommand::AssignSpy {
+                    target_empire: ai.id,
+                    mission: SpyMission::StealTech,
+                });
+            }
+            if ui
+                .add_enabled(
+                    can_deploy,
+                    egui::Button::new(i18n.t("espionage.btn_sabotage")).small(),
+                )
+                .clicked()
+            {
+                command = Some(GameCommand::AssignSpy {
+                    target_empire: ai.id,
+                    mission: SpyMission::Sabotage,
+                });
+            }
+            if assigned_count > 0 {
+                ui.weak(format!("[{current_mission:?}]"));
+                if ui
+                    .small_button(i18n.t("espionage.btn_recall"))
+                    .clicked()
+                {
+                    command = Some(GameCommand::RecallSpy {
+                        target_empire: ai.id,
+                    });
+                }
+            }
+        });
     });
 
     command
