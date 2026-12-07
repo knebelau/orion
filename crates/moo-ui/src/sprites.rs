@@ -332,7 +332,7 @@ mod tests {
         for bytes in panoramas {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
                 .expect("Biom-Panorama-PNG muss dekodierbar sein");
-            assert_eq!((img.width(), img.height()), (320, 120));
+            assert_eq!((img.width(), img.height()), (640, 240));
         }
 
         let ships = [

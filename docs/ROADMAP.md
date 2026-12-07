@@ -694,8 +694,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M47: Hochauflösende Planeten- & Stadtansicht (Art-Pass v2 / Civ-3-Qualität)
-**Status:** Offen
+## [x] M47: Hochauflösende Planeten- & Stadtansicht (Art-Pass v2 / Civ-3-Qualität)
+**Status:** Erledigt
 **Ziel:** Die Planetenoberfläche und alle Gebäude visuell auf ein deutlich höheres, echtes 16-Bit-/Civ-3-Niveau heben (weg von einfachen geometrischen Formen hin zu detailreicher, malerischer Pixelart).
 
 - **Hochauflösende Biom-Panoramen (`assets/sprites/biomes/*.png`, `640×240` px):**

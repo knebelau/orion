@@ -672,7 +672,7 @@ fn draw_planet_panorama(
         }
     }
 
-    let pano_h = if is_mobile { 126.0 } else { 210.0 };
+    let pano_h = if is_mobile { 136.0 } else { 240.0 };
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), pano_h), egui::Sense::click());
     let painter = ui.painter_at(rect);
@@ -711,90 +711,35 @@ fn draw_planet_panorama(
         painter.rect_filled(ground_rect, 0.0, ground_col);
     }
 
-    // 1b. Civ-3-inspirierte Sci-Fi-Arkologie-Skyline (wächst dynamisch mit der Bevölkerung)
-    let hab_count = (colony.population as usize).clamp(1, 14);
-    let skyline_y = rect.min.y + rect.height() * 0.67;
-    let mut prev_anchor: Option<egui::Pos2> = None;
+    // 1b. Dezente Kolonie-Siedlungslichter am Horizont (bewahrt die 640x240-Biom-Pixelart, M47)
+    let hab_count = (colony.population as usize).clamp(1, 12);
+    let skyline_y = rect.min.y + rect.height() * 0.80;
     for i in 0..hab_count {
         let frac = (i as f32 + 0.5) / (hab_count as f32);
-        let hx = (rect.min.x + 38.0 + frac * (rect.width() - 76.0).max(20.0)).round();
-        let tw = if is_mobile { 8.0 } else { 13.0 };
+        let hx = (rect.min.x + 56.0 + frac * (rect.width() - 112.0).max(24.0)).round();
+        let tw = if is_mobile { 6.0 } else { 10.0 };
         let th = if is_mobile {
-            10.0 + ((i * 7) % 9) as f32
+            7.0 + ((i * 5) % 6) as f32
         } else {
-            16.0 + ((i * 11) % 20) as f32
+            10.0 + ((i * 7) % 10) as f32
         };
         let hy = (skyline_y + ((i % 3) as f32 - 1.0) * 3.0).round();
-        let tower = egui::Rect::from_min_max(
-            egui::Pos2::new(hx - tw * 0.5, hy - th),
+        let dome_r = tw * 0.45;
+        painter.circle_filled(
+            egui::Pos2::new(hx, hy - th * 0.4),
+            dome_r,
+            Color32::from_rgba_unmultiplied(125, 205, 235, 165),
+        );
+        let base = egui::Rect::from_min_max(
+            egui::Pos2::new(hx - tw * 0.5, hy - th * 0.4),
             egui::Pos2::new(hx + tw * 0.5, hy),
         );
-
-        // Optionale Skybridge zwischen benachbarten Arkologie-Türmen
-        if let Some(prev) = prev_anchor {
-            if !is_mobile && i % 2 == 1 {
-                let bridge_y = (hy - th * 0.55).max(prev.y);
-                painter.line_segment(
-                    [egui::Pos2::new(prev.x, bridge_y), egui::Pos2::new(hx, bridge_y)],
-                    egui::Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(120, 155, 195, 165)),
-                );
-            }
-        }
-        prev_anchor = Some(egui::Pos2::new(hx, hy - th * 0.55));
-
-        // 2.5D-Arkologie: sonnenbeschienene linke + schattierte rechte Fassade + Turmspitze
-        painter.rect_filled(tower, 0.0, Color32::from_rgba_unmultiplied(68, 86, 114, 225));
-        let shaded_half = egui::Rect::from_min_max(
-            egui::Pos2::new(hx + 1.0, hy - th),
-            egui::Pos2::new(hx + tw * 0.5, hy),
-        );
+        painter.rect_filled(base, 1.0, Color32::from_rgba_unmultiplied(48, 62, 86, 210));
         painter.rect_filled(
-            shaded_half,
+            egui::Rect::from_min_size(egui::Pos2::new(hx - 2.0, hy - 3.0), Vec2::new(4.0, 2.0)),
             0.0,
-            Color32::from_rgba_unmultiplied(36, 48, 70, 232),
+            Color32::from_rgb(252, 226, 132),
         );
-        // Dachkrone / kleine Kuppel oder Antennenspitze
-        if i.is_multiple_of(3) {
-            painter.circle_filled(
-                egui::Pos2::new(hx, hy - th),
-                tw * 0.36,
-                Color32::from_rgba_unmultiplied(110, 195, 225, 210),
-            );
-        } else {
-            painter.line_segment(
-                [
-                    egui::Pos2::new(hx, hy - th),
-                    egui::Pos2::new(hx, hy - th - 5.0),
-                ],
-                egui::Stroke::new(1.2_f32, Color32::from_rgb(175, 200, 228)),
-            );
-            painter.circle_filled(
-                egui::Pos2::new(hx, hy - th - 5.5),
-                1.3_f32,
-                Color32::from_rgb(120, 235, 255),
-            );
-        }
-        painter.rect_stroke(
-            tower,
-            0.0,
-            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(16, 22, 36, 220)),
-            egui::StrokeKind::Outside,
-        );
-        // Beleuchtete Fensterreihen (warmes Gold & Cyan)
-        let mut wy = hy - th + 3.0;
-        while wy < hy - 3.0 {
-            let win = egui::Rect::from_min_size(
-                egui::Pos2::new(hx - tw * 0.32, wy),
-                Vec2::new(3.0, 2.0),
-            );
-            let win_col = if (i + wy as usize).is_multiple_of(3) {
-                Color32::from_rgb(130, 232, 255)
-            } else {
-                Color32::from_rgb(252, 226, 132)
-            };
-            painter.rect_filled(win, 0.0, win_col);
-            wy += 4.5;
-        }
     }
 
     // Civ-3-Namensplakette oben links im Panorama
@@ -849,18 +794,24 @@ fn draw_planet_panorama(
     let slot_px = (32 * sprite_scale) as f32;
 
     let zones = [
-        (BuildingSlotZone::Orbit, orbit_blds, rect.min.y + rect.height() * 0.21),
-        (BuildingSlotZone::Horizon, horizon_blds, rect.min.y + rect.height() * 0.53),
-        (BuildingSlotZone::Surface, surface_blds, rect.min.y + rect.height() * 0.79),
+        (BuildingSlotZone::Orbit, orbit_blds, rect.min.y + rect.height() * 0.20),
+        (BuildingSlotZone::Horizon, horizon_blds, rect.min.y + rect.height() * 0.66),
+        (BuildingSlotZone::Surface, surface_blds, rect.min.y + rect.height() * 0.84),
     ];
 
     for (zone, list, row_y) in zones {
         let count = list.len();
         for (idx, bid) in list.into_iter().enumerate() {
             let frac = (idx as f32 + 1.0) / (count as f32 + 1.0);
-            let margin = (slot_px * 0.6).max(28.0);
+            let margin = (slot_px * 0.65).max(32.0);
             let cx = rect.min.x + margin + frac * (rect.width() - margin * 2.0).max(20.0);
-            let center = egui::Pos2::new(cx.round(), row_y.round());
+            // Organische isometrische Tiefenstaffelung statt starrer gerader Linie (M47)
+            let stagger_y = if matches!(zone, BuildingSlotZone::Surface) {
+                if idx.is_multiple_of(2) { -6.0 } else { 5.0 }
+            } else {
+                0.0
+            };
+            let center = egui::Pos2::new(cx.round(), (row_y + stagger_y).round());
             let hit_rect = egui::Rect::from_center_size(center, Vec2::splat(slot_px));
             let is_hovered = hover_pos.is_some_and(|hp| hit_rect.contains(hp));
             let is_sel = selected_bld.as_ref() == Some(bid);
