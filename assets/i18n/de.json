@@ -1100,5 +1100,11 @@
   "tech.repeatable.longevity_therapy": "Langlebigkeits-Therapie (+10% Wachst./+1 Pop)",
   "events.log.repeatable_completed": "[R{turn}] Endgame-Forschung '{name}' erreichte Stufe {level}!",
 
+  "tech.breakthrough.quantum_logistics": "Durchbruch: Quanten-Logistik",
+  "tech.breakthrough.bio_cybernetics": "Durchbruch: Bio-Kybernetik",
+  "tech.breakthrough.stellar_fortress": "Durchbruch: Sternenfestung",
+  "tech.path_search.label": "Ziel-Tech:",
+  "tech.path_search.none": "— Pfad suchen —",
+
   "system.unknown_name": "Unbekanntes System"
 }

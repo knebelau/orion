@@ -1069,6 +1069,6 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M87: Forschungs-Synergien, Durchbrüche & Reverse-Engineering
-**Status:** Offen
+## [x] M87: Forschungs-Synergien, Durchbrüche & Reverse-Engineering
+**Status:** Erledigt
 **Ziel:** Kombinierte **Forschungs-Durchbrüche** beim Meistern verknüpfter Zweige, gezieltes **Reverse-Engineering** geborgener Feind-Trümmer (schaltet fremde Techs direkt frei) und interaktive **Tech-Pfad-Suche** im Knoten-Baum („Zeige kürzesten Weg zu *Ziel-Tech*“).

@@ -255,6 +255,23 @@ impl Empire {
                 }
             }
         }
+        // M87: Forschungs-Durchbrüche aus verknüpften Zweigen
+        for bt in self.research.active_breakthroughs() {
+            match bt {
+                crate::tech::ResearchBreakthrough::QuantumLogistics => {
+                    mods.credits_per_pop_bonus += 2;
+                    mods.production_per_worker_bonus += 1;
+                }
+                crate::tech::ResearchBreakthrough::BioCybernetics => {
+                    mods.research_per_scientist_bonus += 2;
+                    mods.growth_bonus_pct += 15;
+                }
+                crate::tech::ResearchBreakthrough::StellarFortress => {
+                    mods.combat_attack_bonus_pct += 20;
+                    mods.max_pop_bonus += 2;
+                }
+            }
+        }
         mods
     }
 

@@ -107,7 +107,10 @@ pub use tactical::{
     TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
     TACTICAL_GRID_H, TACTICAL_GRID_W,
 };
-pub use tech::{RepeatableTech, ResearchDiscipline, ResearchState, TechStatus};
+pub use tech::{
+    compute_tech_path, RepeatableTech, ResearchBreakthrough, ResearchDiscipline, ResearchState,
+    TechStatus,
+};
 
 /// Zentrale, headless Spiel-Engine. Mutationen erfolgen ausschließlich über `execute`.
 #[derive(Debug, Clone)]

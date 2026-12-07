@@ -95,11 +95,25 @@ pub fn salvage_debris(
     let entry = state.market.stockpile.entry(alloys).or_insert(0);
     *entry = entry.saturating_add(field.alloys_value).min(MAX_GOOD_STORAGE);
 
-    Ok(vec![GameEvent::DebrisSalvaged {
+    let mut events = vec![GameEvent::DebrisSalvaged {
         system_id,
         research_gained: field.research_value,
         alloys_gained: field.alloys_value,
-    }])
+    }];
+
+    // M87: Gezieltes Reverse-Engineering – schaltet eine fremde KI-Tech direkt frei, falls vorhanden.
+    let reverse_engineered = state
+        .ai_empires
+        .iter()
+        .flat_map(|ai| ai.research.unlocked_techs.iter())
+        .find(|tid| !state.empire.research.is_unlocked(tid))
+        .cloned();
+    if let Some(tech_id) = reverse_engineered {
+        state.empire.research.unlock_external(tech_id.clone());
+        events.push(GameEvent::TechResearched { tech_id });
+    }
+
+    Ok(events)
 }
 
 /// Eindeutige antike Relikte mit passivem + aktivierbarem Effekt (M70).

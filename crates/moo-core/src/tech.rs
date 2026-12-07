@@ -99,6 +99,80 @@ impl RepeatableTech {
     }
 }
 
+/// Kombinierte Forschungs-Durchbrüche beim Meistern verknüpfter Zweige (M87).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ResearchBreakthrough {
+    /// Quanten-Logistik (`quantum_drives` + `stellar_logistics`): +2 Credits/Pop, +1 Prod./Arbeiter.
+    QuantumLogistics,
+    /// Bio-Kybernetik (`biosphere_mastery` + `galactic_ai_core`): +2 Forschung/Wiss., +15 % Wachstum.
+    BioCybernetics,
+    /// Sternenfestung (`megastructure_engineering` + `temporal_shields`): +20 % Flotten-Angriff, +2 Max-Pop.
+    StellarFortress,
+}
+
+impl ResearchBreakthrough {
+    /// Alle 3 Forschungs-Durchbrüche.
+    pub const ALL: [Self; 3] = [
+        Self::QuantumLogistics,
+        Self::BioCybernetics,
+        Self::StellarFortress,
+    ];
+
+    /// Die beiden erforderlichen Tech-IDs für diesen Durchbruch.
+    #[must_use]
+    pub const fn required_techs(self) -> (&'static str, &'static str) {
+        match self {
+            Self::QuantumLogistics => ("quantum_drives", "stellar_logistics"),
+            Self::BioCybernetics => ("biosphere_mastery", "galactic_ai_core"),
+            Self::StellarFortress => ("megastructure_engineering", "temporal_shields"),
+        }
+    }
+
+    /// i18n-Schlüssel-Suffix für Name/Badge.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::QuantumLogistics => "quantum_logistics",
+            Self::BioCybernetics => "bio_cybernetics",
+            Self::StellarFortress => "stellar_fortress",
+        }
+    }
+}
+
+/// Berechnet die kürzeste noch unerforschte Voraussetzungs-Kette bis zu `target` (M87).
+#[must_use]
+pub fn compute_tech_path(
+    target: &TechId,
+    research: &ResearchState,
+    db: &GameDatabase,
+) -> BTreeSet<TechId> {
+    let mut path = BTreeSet::new();
+    let mut stack = vec![target.clone()];
+    while let Some(curr) = stack.pop() {
+        if !path.insert(curr.clone()) {
+            continue;
+        }
+        let Some(def) = db.tech(&curr) else {
+            continue;
+        };
+        for pre in &def.prerequisites {
+            if !research.is_unlocked(pre) {
+                stack.push(pre.clone());
+            }
+        }
+        if let Some(grp) = &def.required_tier_group {
+            let group_techs = db.techs_in_tier_group(grp);
+            let group_satisfied = group_techs.iter().any(|t| research.is_unlocked(&t.id));
+            if !group_satisfied {
+                if let Some(cheapest) = group_techs.into_iter().min_by_key(|t| t.cost) {
+                    stack.push(cheapest.id.clone());
+                }
+            }
+        }
+    }
+    path
+}
+
 /// Forschungszustand eines Imperiums (freigeschaltete Technologien & 3 parallele Disziplin-Slots, M80).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResearchState {
@@ -147,6 +221,19 @@ impl ResearchState {
             .iter()
             .filter_map(|id| db.tech(id))
             .any(|t| t.tier >= 5)
+    }
+
+    /// Liefert alle aktuell aktiven Forschungs-Durchbrüche (M87).
+    #[must_use]
+    pub fn active_breakthroughs(&self) -> Vec<ResearchBreakthrough> {
+        ResearchBreakthrough::ALL
+            .into_iter()
+            .filter(|bt| {
+                let (a, b) = bt.required_techs();
+                self.is_unlocked(&TechId(a.to_string()))
+                    && self.is_unlocked(&TechId(b.to_string()))
+            })
+            .collect()
     }
 
     /// Prüft, ob eine Technologie bereits erforscht wurde.
@@ -1046,5 +1133,96 @@ mod tests {
             mods_after.combat_attack_bonus_pct,
             mods_before.combat_attack_bonus_pct + 10
         );
+    }
+
+    #[test]
+    fn breakthroughs_reverse_engineering_and_tech_path_search_work() {
+        use super::{compute_tech_path, ResearchBreakthrough};
+        use crate::{DebrisField, Fleet, FleetId, FleetStatus, HullId, Ship, ShipDesignId, ShipId};
+
+        let mut engine = test_engine();
+        let db = engine.db().clone();
+
+        // 1. Tech-Pfad-Suche für Tier-6-Zieltech 'omega_weapons'
+        let path_before = compute_tech_path(
+            &TechId("omega_weapons".to_string()),
+            &engine.state().empire.research,
+            &db,
+        );
+        assert!(path_before.contains(&TechId("omega_weapons".to_string())));
+        assert!(path_before.len() >= 3);
+
+        // 2. Forschungs-Durchbruch 'QuantumLogistics' & Reverse-Engineering aus Trümmern
+        let home_sys = engine.state().colonies[0].system_id;
+        let mut st = engine.state().clone();
+        st.empire
+            .research
+            .unlock_external(TechId("quantum_drives".to_string()));
+        st.empire
+            .research
+            .unlock_external(TechId("stellar_logistics".to_string()));
+        // KI besitzt eine Tech, die der Spieler noch nicht hat
+        let foreign_tech = TechId("tachyon_beams".to_string());
+        if let Some(ai) = st.ai_empires.first_mut() {
+            ai.research.unlock_external(foreign_tech.clone());
+        }
+        // Wissenschaftsschiff + Trümmerfeld im Heimatsystem platzieren
+        st.fleets.push(Fleet {
+            id: FleetId(999),
+            owner: st.empire.id,
+            name: "Forschungs-Scout".to_string(),
+            status: FleetStatus::Orbiting(home_sys),
+            ships: vec![Ship {
+                id: ShipId(999),
+                design_id: Some(ShipDesignId(1)),
+                hull_id: HullId(crate::SCIENCE_VESSEL_HULL_ID.to_string()),
+                name: "Wissenschaftsschiff".to_string(),
+                max_hp: 18,
+                current_hp: 18,
+                attack: 0,
+                speed: 145.0,
+                can_colonize: false,
+                shields: 0,
+                armor: 0,
+                hit_chance_bonus: 0,
+                evasion: 0,
+                initiative: 10,
+                fuel_range_bonus: 150.0,
+                troop_capacity: 0,
+            }],
+        });
+        st.debris_fields.push(DebrisField {
+            system_id: home_sys,
+            research_value: 30,
+            alloys_value: 5,
+            turns_remaining: 10,
+        });
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        assert!(engine
+            .state()
+            .empire
+            .research
+            .active_breakthroughs()
+            .contains(&ResearchBreakthrough::QuantumLogistics));
+        assert!(engine.state().empire.effective_modifiers().credits_per_pop_bonus >= 2);
+
+        let events = engine
+            .execute(GameCommand::SalvageDebris {
+                system_id: home_sys,
+            })
+            .expect("salvage with reverse engineering");
+        assert!(
+            engine.state().empire.research.is_unlocked(&foreign_tech),
+            "Reverse-Engineering muss fremde KI-Tech direkt freischalten"
+        );
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, crate::GameEvent::TechResearched { tech_id } if tech_id == &foreign_tech)));
     }
 }

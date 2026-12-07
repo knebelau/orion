@@ -1100,5 +1100,11 @@
   "tech.repeatable.longevity_therapy": "Longevity Therapy (+10% Growth/+1 Pop)",
   "events.log.repeatable_completed": "[T{turn}] Endgame research '{name}' reached Level {level}!",
 
+  "tech.breakthrough.quantum_logistics": "Breakthrough: Quantum Logistics",
+  "tech.breakthrough.bio_cybernetics": "Breakthrough: Bio-Cybernetics",
+  "tech.breakthrough.stellar_fortress": "Breakthrough: Stellar Fortress",
+  "tech.path_search.label": "Target Tech:",
+  "tech.path_search.none": "— Find Path —",
+
   "system.unknown_name": "Unknown System"
 }

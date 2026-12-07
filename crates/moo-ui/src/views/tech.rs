@@ -67,6 +67,15 @@ pub fn draw_tech_window(
                         RichText::new(i18n.t("tech.creative_badge")).strong(),
                     );
                 }
+                // M87: Aktive Forschungs-Durchbrüche als goldene Badges
+                for bt in research_state.active_breakthroughs() {
+                    ui.separator();
+                    let key = format!("tech.breakthrough.{}", bt.key());
+                    ui.colored_label(
+                        Color32::from_rgb(255, 220, 95),
+                        RichText::new(format!("★ {}", i18n.t(&key))).strong(),
+                    );
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .selectable_label(!tree_mode, i18n.t("tech.view_list"))
@@ -318,10 +327,16 @@ fn draw_tech_tree_graph(
 
     let max_tier = db.techs.iter().map(|t| t.tier).max().unwrap_or(1).max(1);
 
-    // M79: Interaktiver Zoom für den tiefen 6-Tier-Forschungsbaum
+    // M79: Interaktiver Zoom & M87: Interaktive Tech-Pfad-Suche im Knoten-Baum
     let zoom_id = egui::Id::new("orion_tech_tree_zoom");
     let mut zoom: f32 = ui.ctx().data(|d| d.get_temp::<f32>(zoom_id)).unwrap_or(1.0);
-    ui.horizontal(|ui| {
+    let target_id = egui::Id::new("orion_tech_path_target");
+    let mut path_target: Option<TechId> = ui
+        .ctx()
+        .data(|d| d.get_temp::<Option<TechId>>(target_id))
+        .unwrap_or(None);
+
+    ui.horizontal_wrapped(|ui| {
         ui.weak(i18n.t("tech.zoom_label"));
         if ui.small_button("−").clicked() {
             zoom = (zoom - 0.1).clamp(0.65, 1.25);
@@ -334,12 +349,54 @@ fn draw_tech_tree_graph(
             zoom = 1.0;
         }
         ui.separator();
+        ui.weak(i18n.t("tech.path_search.label"));
+        let selected_label = path_target
+            .as_ref()
+            .and_then(|id| db.tech(id))
+            .map_or_else(|| i18n.t("tech.path_search.none"), |t| i18n.tech_name(t));
+        egui::ComboBox::from_id_salt("orion_tech_path_combo")
+            .selected_text(selected_label)
+            .width(180.0)
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(path_target.is_none(), i18n.t("tech.path_search.none"))
+                    .clicked()
+                {
+                    path_target = None;
+                }
+                for tech in &db.techs {
+                    if research_state.is_unlocked(&tech.id) {
+                        continue;
+                    }
+                    let is_sel = path_target.as_ref() == Some(&tech.id);
+                    if ui
+                        .selectable_label(
+                            is_sel,
+                            format!("T{} · {}", tech.tier, i18n.tech_name(tech)),
+                        )
+                        .clicked()
+                    {
+                        path_target = Some(tech.id.clone());
+                    }
+                }
+            });
+        if path_target.is_some() && ui.small_button("×").clicked() {
+            path_target = None;
+        }
+        ui.separator();
         ui.colored_label(
             Color32::from_rgb(255, 205, 95),
             i18n.t("tech.synergy_legend"),
         );
     });
-    ui.ctx().data_mut(|d| d.insert_temp(zoom_id, zoom));
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(zoom_id, zoom);
+        d.insert_temp(target_id, path_target.clone());
+    });
+    let highlighted_path = path_target
+        .as_ref()
+        .map(|tid| moo_core::compute_tech_path(tid, research_state, db))
+        .unwrap_or_default();
     ui.add_space(4.0);
 
     let left_label_w = 115.0_f32 * zoom;
@@ -496,7 +553,11 @@ fn draw_tech_tree_graph(
                         } else {
                             research_state.is_unlocked(parent_id)
                         };
-                        let (col, width) = if highlighted {
+                        let on_search_path = highlighted_path.contains(dst_id)
+                            && highlighted_path.contains(parent_id);
+                        let (col, width) = if on_search_path {
+                            (Color32::from_rgb(255, 225, 80), 2.8_f32)
+                        } else if highlighted {
                             (Color32::from_rgb(120, 235, 255), 2.4_f32)
                         } else if is_cross_branch {
                             (
@@ -577,17 +638,31 @@ fn draw_tech_tree_graph(
                         Color32::from_rgb(145, 152, 170),
                     ),
                 };
-                let border = match tech.rarity {
-                    moo_core::TechRarity::Rare => Color32::from_rgb(195, 125, 255),
-                    moo_core::TechRarity::Dangerous => Color32::from_rgb(255, 85, 85),
-                    moo_core::TechRarity::Common => border,
+                let on_path = highlighted_path.contains(tech_id);
+                let border = if on_path {
+                    Color32::from_rgb(255, 225, 80)
+                } else {
+                    match tech.rarity {
+                        moo_core::TechRarity::Rare => Color32::from_rgb(195, 125, 255),
+                        moo_core::TechRarity::Dangerous => Color32::from_rgb(255, 85, 85),
+                        moo_core::TechRarity::Common => border,
+                    }
                 };
 
                 painter.rect_filled(r, 5.0, bg);
                 painter.rect_stroke(
                     r,
                     5.0,
-                    Stroke::new(if is_hovered { 2.2_f32 } else { 1.3_f32 }, border),
+                    Stroke::new(
+                        if on_path {
+                            2.6_f32
+                        } else if is_hovered {
+                            2.2_f32
+                        } else {
+                            1.3_f32
+                        },
+                        border,
+                    ),
                     egui::StrokeKind::Inside,
                 );
                 // Farbpunkt des Forschungsfeldes
