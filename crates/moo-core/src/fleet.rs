@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     colony::EmpireId,
     command::GameError,
-    data::{GameDatabase, HullId, ShipSystemId, WeaponId},
+    data::{GameDatabase, HullId, ShipSystemId, TechId, WeaponId},
     galaxy::{StarSystem, SystemId},
     tech::ResearchState,
 };
@@ -32,6 +32,83 @@ pub struct ShipId(pub u32);
 /// Eindeutige ID eines gespeicherten Schiffsdesigns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ShipDesignId(pub u32);
+
+/// Waffen-Modifikation für Schiffsdesigns (M81: MoO2-inspiriert).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum WeaponMod {
+    #[default]
+    Standard,
+    /// Schwer (+40 % Schaden, +30 % Kosten).
+    Heavy,
+    /// Schnellfeuer (+25 % Schaden, +10 Trefferchance, +20 % Kosten).
+    RapidFire,
+    /// Schildbrechend (+15 % Schaden, +15 Trefferchance, +25 % Kosten).
+    ShieldPiercing,
+}
+
+impl WeaponMod {
+    #[must_use]
+    pub const fn all() -> [Self; 4] {
+        [
+            Self::Standard,
+            Self::Heavy,
+            Self::RapidFire,
+            Self::ShieldPiercing,
+        ]
+    }
+}
+
+/// Berechnet den Miniaturisierungs-Rabatt (in %, 0..=60) für eine Waffe oder ein Subsystem (M81).
+/// Pro Tech-Tier-Vorsprung in der jeweiligen Disziplin sinkt Platz- und Energiebedarf um 15 %.
+#[must_use]
+pub fn miniaturization_discount_pct(
+    research: &ResearchState,
+    db: &GameDatabase,
+    required_tech: Option<&TechId>,
+) -> u32 {
+    let (base_tier, category) = match required_tech.and_then(|id| db.tech(id)) {
+        Some(t) => (t.tier, Some(t.category.as_str())),
+        None => (0_u8, None),
+    };
+    let highest_tier = research
+        .unlocked_techs
+        .iter()
+        .filter_map(|id| db.tech(id))
+        .filter(|t| category.is_none_or(|cat| t.category == cat))
+        .map(|t| t.tier)
+        .max()
+        .unwrap_or(0);
+    let lead = highest_tier.saturating_sub(base_tier);
+    (u32::from(lead) * 15).min(60)
+}
+
+fn scale_miniaturized(value: u32, discount_pct: u32) -> u32 {
+    if value == 0 {
+        return 0;
+    }
+    ((value * (100 - discount_pct.min(60))) / 100).max(1)
+}
+
+/// Wendet eine Waffen-Modifikation auf die Werte einer Design-Vorschau an (M81).
+pub fn apply_weapon_mod_to_preview(preview: &mut ShipDesignPreview, weapon_mod: WeaponMod) {
+    match weapon_mod {
+        WeaponMod::Standard => {}
+        WeaponMod::Heavy => {
+            preview.attack = (preview.attack * 140) / 100;
+            preview.cost = (preview.cost * 130) / 100;
+        }
+        WeaponMod::RapidFire => {
+            preview.attack = (preview.attack * 125) / 100;
+            preview.hit_chance_bonus += 10;
+            preview.cost = (preview.cost * 120) / 100;
+        }
+        WeaponMod::ShieldPiercing => {
+            preview.attack = (preview.attack * 115) / 100;
+            preview.hit_chance_bonus += 15;
+            preview.cost = (preview.cost * 125) / 100;
+        }
+    }
+}
 
 /// Gespeicherter Schiffsentwurf des Spielers (Rumpf + Waffen + Subsysteme + berechnete Werte).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,6 +140,9 @@ pub struct ShipDesign {
     pub can_colonize: bool,
     #[serde(default)]
     pub troop_capacity: u32,
+    /// Aktive Waffen-Modifikation dieses Schiffsdesigns (M81).
+    #[serde(default)]
+    pub weapon_mod: WeaponMod,
 }
 
 /// Berechnete Vorschau-Werte für den Schiffsdesigner im UI (inkl. Validierungsstatus).
@@ -155,8 +235,9 @@ pub fn validate_ship_design(
                 )));
             }
         }
-        space_used = space_used.saturating_add(weapon.space);
-        power_used = power_used.saturating_add(weapon.power);
+        let disc = miniaturization_discount_pct(research, db, weapon.required_tech.as_ref());
+        space_used = space_used.saturating_add(scale_miniaturized(weapon.space, disc));
+        power_used = power_used.saturating_add(scale_miniaturized(weapon.power, disc));
         attack = attack.saturating_add(weapon.damage);
         cost = cost.saturating_add(weapon.cost);
     }
@@ -184,8 +265,9 @@ pub fn validate_ship_design(
                 )));
             }
         }
-        space_used = space_used.saturating_add(sys.space);
-        power_used = power_used.saturating_add(sys.power);
+        let disc = miniaturization_discount_pct(research, db, sys.required_tech.as_ref());
+        space_used = space_used.saturating_add(scale_miniaturized(sys.space, disc));
+        power_used = power_used.saturating_add(scale_miniaturized(sys.power, disc));
         cost = cost.saturating_add(sys.cost);
         shields = shields.saturating_add(sys.shield_bonus);
         armor = armor.saturating_add(sys.armor_bonus);
@@ -256,8 +338,9 @@ pub fn preview_ship_design(
 
     for weapon_id in weapons {
         if let Some(weapon) = db.weapon(weapon_id) {
-            space_used = space_used.saturating_add(weapon.space);
-            power_used = power_used.saturating_add(weapon.power);
+            let disc = miniaturization_discount_pct(research, db, weapon.required_tech.as_ref());
+            space_used = space_used.saturating_add(scale_miniaturized(weapon.space, disc));
+            power_used = power_used.saturating_add(scale_miniaturized(weapon.power, disc));
             attack = attack.saturating_add(weapon.damage);
             cost = cost.saturating_add(weapon.cost);
         }
@@ -265,8 +348,9 @@ pub fn preview_ship_design(
 
     for sys_id in systems {
         if let Some(sys) = db.ship_system(sys_id) {
-            space_used = space_used.saturating_add(sys.space);
-            power_used = power_used.saturating_add(sys.power);
+            let disc = miniaturization_discount_pct(research, db, sys.required_tech.as_ref());
+            space_used = space_used.saturating_add(scale_miniaturized(sys.space, disc));
+            power_used = power_used.saturating_add(scale_miniaturized(sys.power, disc));
             cost = cost.saturating_add(sys.cost);
             shields = shields.saturating_add(sys.shield_bonus);
             armor = armor.saturating_add(sys.armor_bonus);
@@ -327,6 +411,7 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             speed: SCOUT_SPEED,
             can_colonize: false,
             troop_capacity: 0,
+            weapon_mod: WeaponMod::Standard,
         },
         ShipDesign {
             id: ShipDesignId(2),
@@ -348,6 +433,7 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             speed: COLONY_SHIP_SPEED,
             can_colonize: true,
             troop_capacity: 0,
+            weapon_mod: WeaponMod::Standard,
         },
         ShipDesign {
             id: ShipDesignId(3),
@@ -369,6 +455,7 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             speed: 145.0,
             can_colonize: false,
             troop_capacity: 0,
+            weapon_mod: WeaponMod::Standard,
         },
     ]
 }
@@ -748,5 +835,40 @@ mod tests {
             }
         }
         assert!(engine.player_fuel_range() > base_range);
+    }
+
+    #[test]
+    fn miniaturization_shrinks_older_modules_and_weapon_mods_scale_stats() {
+        use super::{apply_weapon_mod_to_preview, miniaturization_discount_pct, preview_ship_design, WeaponMod};
+        use crate::{GameDatabase, HullId, ResearchState, TechId, WeaponId};
+
+        let db = GameDatabase::load_embedded().expect("db");
+        let mut research = ResearchState::default();
+        let hull = HullId("scout_hull".to_string());
+        let weapons = vec![
+            WeaponId("laser_cannon".to_string()),
+            WeaponId("laser_cannon".to_string()),
+        ];
+
+        let base_prev =
+            preview_ship_design("Test", &hull, &weapons, &[], &research, &db).expect("base");
+        assert_eq!(miniaturization_discount_pct(&research, &db, None), 0);
+
+        // Tier-4-Waffentech freischalten -> Basis-Waffen schrumpfen deutlich (-60 % gedeckelt)
+        research.unlock_external(TechId("tachyon_beams".to_string()));
+        let mini_disc = miniaturization_discount_pct(&research, &db, None);
+        assert_eq!(mini_disc, 60);
+        let mini_prev =
+            preview_ship_design("Test", &hull, &weapons, &[], &research, &db).expect("mini");
+        assert!(
+            mini_prev.space_used < base_prev.space_used
+                && mini_prev.power_used < base_prev.power_used,
+            "Higher tech tiers must miniaturize older weapon space & power"
+        );
+
+        let mut heavy = mini_prev.clone();
+        apply_weapon_mod_to_preview(&mut heavy, WeaponMod::Heavy);
+        assert!(heavy.attack > mini_prev.attack);
+        assert!(heavy.cost > mini_prev.cost);
     }
 }

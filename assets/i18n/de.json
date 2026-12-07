@@ -422,6 +422,11 @@
   "designer.bar.power": "Energie: {used} / {max}",
   "designer.save_button": "Design speichern",
   "designer.saved_designs": "Gespeicherte Schiffsdesigns",
+  "designer.miniaturization": "Miniaturisierung aktiv: -{pct}% Platz & Energie auf ältere Module",
+  "designer.weapon_mod.standard": "Standard",
+  "designer.weapon_mod.heavy": "Schwer (+40% Angr.)",
+  "designer.weapon_mod.rapid_fire": "Schnellfeuer (+25% Angr., +10 Trf.)",
+  "designer.weapon_mod.shield_piercing": "Schildbrechend (+15% Angr., +15 Trf.)",
   "designer.saved_stats": "HP {hp} · ATK {atk} · {cost} P",
   "designer.colony_tag": "[Kolonie]",
 

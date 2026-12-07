@@ -1033,8 +1033,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M81: Waffen- & Modul-Miniaturisierung
-**Status:** Offen
+## [x] M81: Waffen- & Modul-Miniaturisierung
+**Status:** Erledigt
 **Ziel:** Höhere Forschungsstufen in *Waffen*, *Konstruktion* und *Energie* schrumpfen Platz- und Energiebedarf älterer Waffen/Subsysteme stufenweise (-15 % pro Tech-Tier-Vorsprung) und schalten **Waffen-Modifikationen** (*Schwer*, *Schnellfeuer*, *Schildbrechend*) im Schiffsdesigner frei.
 
 ---

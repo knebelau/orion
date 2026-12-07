@@ -799,6 +799,20 @@ pub fn draw_ship_designer_window(
                         }
 
                         ui.add_space(4.0);
+                        let mini_pct = moo_core::miniaturization_discount_pct(
+                            &engine.state().empire.research,
+                            engine.db(),
+                            None,
+                        );
+                        if mini_pct > 0 {
+                            ui.colored_label(
+                                Color32::from_rgb(130, 235, 195),
+                                i18n.tf(
+                                    "designer.miniaturization",
+                                    &[("pct", &mini_pct.to_string())],
+                                ),
+                            );
+                        }
                         let can_save = preview.validation_error.is_none();
                         if ui
                             .add_enabled(
@@ -841,6 +855,35 @@ pub fn draw_ship_designer_window(
                                 Color32::from_rgb(120, 225, 150),
                                 i18n.t("designer.colony_tag"),
                             );
+                        }
+                        if !design.weapons.is_empty() {
+                            let mut selected_mod = design.weapon_mod;
+                            let mod_key = |m: moo_core::WeaponMod| match m {
+                                moo_core::WeaponMod::Standard => "designer.weapon_mod.standard",
+                                moo_core::WeaponMod::Heavy => "designer.weapon_mod.heavy",
+                                moo_core::WeaponMod::RapidFire => "designer.weapon_mod.rapid_fire",
+                                moo_core::WeaponMod::ShieldPiercing => {
+                                    "designer.weapon_mod.shield_piercing"
+                                }
+                            };
+                            egui::ComboBox::from_id_salt(("design_wmod", design.id.0))
+                                .selected_text(i18n.t(mod_key(selected_mod)))
+                                .width(145.0)
+                                .show_ui(ui, |ui| {
+                                    for m in moo_core::WeaponMod::all() {
+                                        ui.selectable_value(
+                                            &mut selected_mod,
+                                            m,
+                                            i18n.t(mod_key(m)),
+                                        );
+                                    }
+                                });
+                            if selected_mod != design.weapon_mod {
+                                command = Some(GameCommand::ApplyWeaponMod {
+                                    design_id: design.id,
+                                    weapon_mod: selected_mod,
+                                });
+                            }
                         }
                     });
                 }

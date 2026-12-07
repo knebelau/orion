@@ -10,7 +10,7 @@ use crate::{
     diplomacy::{DiplomaticStance, MidGameCrisisKind},
     espionage::SpyMission,
     events::{ActiveEventId, EventId},
-    fleet::{FleetId, ShipDesignId, ShipId},
+    fleet::{FleetId, ShipDesignId, ShipId, WeaponMod},
     galaxy::{Biome, PlanetId, SystemId},
     leaders::{LeaderAssignment, LeaderId, LeaderSpecialization},
     market::{DeliveryContractId, GoodId, TradeRouteId},
@@ -230,6 +230,11 @@ pub enum GameCommand {
         physics: u8,
         engineering: u8,
         society: u8,
+    },
+    /// Wendet eine Waffen-Modifikation (*Schwer*, *Schnellfeuer*, *Schildbrechend*) auf ein Design an (M81).
+    ApplyWeaponMod {
+        design_id: ShipDesignId,
+        weapon_mod: WeaponMod,
     },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
@@ -636,6 +641,11 @@ pub enum GameEvent {
         physics: u8,
         engineering: u8,
         society: u8,
+    },
+    /// Eine Waffen-Modifikation wurde auf ein Schiffsdesign angewendet (M81).
+    WeaponModApplied {
+        design_id: ShipDesignId,
+        weapon_mod: WeaponMod,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },

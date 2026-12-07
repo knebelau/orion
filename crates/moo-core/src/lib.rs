@@ -63,8 +63,9 @@ pub use events::{
     EventId, EventTrigger,
 };
 pub use fleet::{
-    calculate_refit_cost, calculate_travel_turns, Fleet, FleetId, FleetStatus, Ship, ShipDesign,
-    ShipDesignId, ShipDesignPreview, ShipId, BASE_FUEL_RANGE, COLONY_SHIP_SPEED,
+    apply_weapon_mod_to_preview, calculate_refit_cost, calculate_travel_turns,
+    miniaturization_discount_pct, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId,
+    ShipDesignPreview, ShipId, WeaponMod, BASE_FUEL_RANGE, COLONY_SHIP_SPEED,
     FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
 };
 pub use galaxy::{
@@ -678,6 +679,41 @@ impl GameEngine {
                     society,
                 }])
             }
+            GameCommand::ApplyWeaponMod {
+                design_id,
+                weapon_mod,
+            } => {
+                let Some(design) = self
+                    .state
+                    .ship_designs
+                    .iter_mut()
+                    .find(|d| d.id == design_id)
+                else {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Schiffsdesign {:?} nicht gefunden.",
+                        design_id
+                    )));
+                };
+                let mut prev = fleet::validate_ship_design(
+                    &design.name,
+                    &design.hull_id,
+                    &design.weapons,
+                    &design.systems,
+                    &self.state.empire.research,
+                    &self.db,
+                )?;
+                fleet::apply_weapon_mod_to_preview(&mut prev, weapon_mod);
+                design.weapon_mod = weapon_mod;
+                design.attack = prev.attack;
+                design.hit_chance_bonus = prev.hit_chance_bonus;
+                design.cost = prev.cost;
+                design.space_used = prev.space_used;
+                design.power_used = prev.power_used;
+                Ok(vec![GameEvent::WeaponModApplied {
+                    design_id,
+                    weapon_mod,
+                }])
+            }
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,
@@ -927,6 +963,7 @@ impl GameEngine {
             speed: preview.speed,
             can_colonize: preview.can_colonize,
             troop_capacity: preview.troop_capacity,
+            weapon_mod: WeaponMod::Standard,
         });
 
         Ok(vec![GameEvent::ShipDesignSaved {

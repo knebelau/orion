@@ -422,6 +422,11 @@
   "designer.bar.power": "Power: {used} / {max}",
   "designer.save_button": "Save Design",
   "designer.saved_designs": "Saved Ship Designs",
+  "designer.miniaturization": "Miniaturization active: -{pct}% space & power on older modules",
+  "designer.weapon_mod.standard": "Standard",
+  "designer.weapon_mod.heavy": "Heavy (+40% Atk)",
+  "designer.weapon_mod.rapid_fire": "Rapid Fire (+25% Atk, +10 Hit)",
+  "designer.weapon_mod.shield_piercing": "Shield Piercing (+15% Atk, +15 Hit)",
   "designer.saved_stats": "HP {hp} · ATK {atk} · {cost} P",
   "designer.colony_tag": "[Colony]",
 
