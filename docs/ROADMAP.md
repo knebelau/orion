@@ -1024,3 +1024,51 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Ausbau des Tech-Baums um weitere Forschungsstufen (Tier 4–6), klar getrennte Disziplinen (*Physik*, *Ingenieurwesen*, *Gesellschaft/Biologie*, *Wirtschaft/Logistik*) sowie echte Verzweigungen und optionale Quer-Voraussetzungen inkl. Zyklen- & Validierungs-Tests.
 - **UI (`crates/moo-ui/src/views/tech_tree.rs`, `assets/i18n/{de,en}.json`):**
   - Echter grafischer Tech-Tree-Canvas mit horizontalen/vertikalen Tier-Spalten, gezeichneten Verbindungslinien (Pfeile/Kurven) zwischen Voraussetzungen und Folgetechnologien, farbcodiertem Status (*Erforscht*, *Aktiv*, *Verfügbar*, *Gesperrt*, *Übersprungen*), Zoom/Scroll sowie Detail-Tooltip für Freischaltungen (Gebäude, Waffen, Systeme, Boni).
+
+---
+
+## [ ] M80: Parallele Forschungs-Disziplinen (3 gleichzeitige Slots)
+**Status:** Offen
+**Ziel:** Statt nur einer einzelnen Technologie laufen **3 Disziplinen parallel** (*Physik*, *Ingenieurwesen*, *Gesellschaft & Biologie*) mit eigener Forschungspunkt-Verteilung (Standard je 33 % oder per Gewichtung priorisierbar).
+
+---
+
+## [ ] M81: Waffen- & Modul-Miniaturisierung
+**Status:** Offen
+**Ziel:** Höhere Forschungsstufen in *Waffen*, *Konstruktion* und *Energie* schrumpfen Platz- und Energiebedarf älterer Waffen/Subsysteme stufenweise (-15 % pro Tech-Tier-Vorsprung) und schalten **Waffen-Modifikationen** (*Schwer*, *Schnellfeuer*, *Schildbrechend*) im Schiffsdesigner frei.
+
+---
+
+## [ ] M82: Seltene & Gefährliche Technologien
+**Status:** Offen
+**Ziel:** Besondere seltene (violett) und gefährliche (rot) Schlüsseltechnologien (z. B. *Raumzeit-Faltung*, *Bewusste KI-Matrix*, *Vakuum-Nullpunkt-Extraktor*), die über Anomalien, Relikte oder Ethiken freigeschaltet werden — mit enormen Boni, aber spürbarem Krisen-/Rebellionsrisiko.
+
+---
+
+## [ ] M83: Sternenpfad- & Raum-Manipulation
+**Status:** Offen
+**Ziel:** Tiefes Forschungsnetz rund um das Galaxie-Gefüge: *Hyperraum-Kartierung* (deckt ferne Korridore auf), *Sternenpfad-Stabilisator* (erschafft neue Hyperraum-Verbindungen zwischen nahen Systemen), *Subraum-Blockierer* (verlangsamt feindliche Flotten) und *System-Tarnfeld*.
+
+---
+
+## [ ] M84: Tiefes Planet- & Klima-Engineering
+**Status:** Offen
+**Ziel:** Mehrstufiger Umwelt- und Planeten-Zweig: *Atmosphären-Konverter*, *Künstliche Magnetosphäre* (gegen Strahlung), *Ökopolis-Ausbau* (Hochdichte-Metropole mit +8 Max-Pop) und *Gaia-Synthese* als Krönung.
+
+---
+
+## [ ] M85: Exotische Spezial-Module & Flotten-Superwaffen
+**Status:** Offen
+**Ziel:** Game-Changer-Module im Schiffsdesigner: *Phasen-Tarnvorrichtung* (Erstschlag-Bonus), *Subraum-Teleporter* (Positionswahl im Taktikkampf), *Zeit-Dilatations-Feld* (zusätzliche Aktion), *Traktorstrahl* und *Orbital-Disruptor* für Titanen & Todessterne.
+
+---
+
+## [ ] M86: Wiederholbare Endgame-Technologien
+**Status:** Offen
+**Ziel:** Nach Tier 6 schalten sich unendlich skalierende Endgame-Forschungen frei (*Verstärkte Panzerung I–X*, *Hochenergie-Optik I–X*, *Effiziente Verwaltung I–X*, *Langlebigkeits-Therapie I–X*), sodass Forschung auch im späten Lategame und in 1.000-Systeme-Galaxien dauerhaft wertvoll bleibt.
+
+---
+
+## [ ] M87: Forschungs-Synergien, Durchbrüche & Reverse-Engineering
+**Status:** Offen
+**Ziel:** Kombinierte **Forschungs-Durchbrüche** beim Meistern verknüpfter Zweige, gezieltes **Reverse-Engineering** geborgener Feind-Trümmer (schaltet fremde Techs direkt frei) und interaktive **Tech-Pfad-Suche** im Knoten-Baum („Zeige kürzesten Weg zu *Ziel-Tech*“).
