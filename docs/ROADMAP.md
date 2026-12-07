@@ -1057,8 +1057,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M85: Exotische Spezial-Module & Flotten-Superwaffen
-**Status:** Offen
+## [x] M85: Exotische Spezial-Module & Flotten-Superwaffen
+**Status:** Erledigt
 **Ziel:** Game-Changer-Module im Schiffsdesigner: *Phasen-Tarnvorrichtung* (Erstschlag-Bonus), *Subraum-Teleporter* (Positionswahl im Taktikkampf), *Zeit-Dilatations-Feld* (zusätzliche Aktion), *Traktorstrahl* und *Orbital-Disruptor* für Titanen & Todessterne.
 
 ---

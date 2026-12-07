@@ -1082,5 +1082,15 @@
   "tech.view_list": "Liste",
   "tech.tree_click_hint": "Klick: Forschung starten",
 
+  "system.phase_cloak.name": "Phasen-Tarnvorrichtung",
+  "system.phase_cloak.desc": "Verschiebt das Schiff kurzzeitig aus dem Normalraum für überlegene Erstschlag-Initiative.",
+  "system.subspace_teleporter.name": "Subraum-Teleporter",
+  "system.subspace_teleporter.desc": "Ermöglicht taktische Kurzstrecken-Sprünge und maximale Gefechtsmobilität.",
+  "system.time_dilation_field.name": "Zeit-Dilatations-Feld",
+  "system.time_dilation_field.desc": "Krümmt die lokale Raumzeit für beschleunigte Feuerzyklen und verstärkte Schilde.",
+  "system.tractor_beam.name": "Traktorstrahl-Emitter",
+  "system.tractor_beam.desc": "Fixiert feindliche Ziele im Gravitationsfeld und erhöht die Trefferchance drastisch.",
+  "weapon.orbital_disruptor.name": "Orbital-Disruptor",
+
   "system.unknown_name": "Unbekanntes System"
 }

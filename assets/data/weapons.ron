@@ -89,4 +89,13 @@
         cost: 140,
         required_tech: Some("zero_point_cells"),
     ),
+    (
+        id: "orbital_disruptor",
+        name: "Orbital-Disruptor",
+        damage: 85,
+        space: 58,
+        power: 46,
+        cost: 185,
+        required_tech: Some("omega_weapons"),
+    ),
 ]

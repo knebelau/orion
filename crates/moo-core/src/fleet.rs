@@ -871,4 +871,70 @@ mod tests {
         assert!(heavy.attack > mini_prev.attack);
         assert!(heavy.cost > mini_prev.cost);
     }
+
+    #[test]
+    fn exotic_special_modules_and_orbital_disruptor_equip_on_capital_ships() {
+        use super::{preview_ship_design, validate_ship_design};
+        use crate::{GameDatabase, HullId, ResearchState, ShipSystemId, TechId, WeaponId};
+
+        let db = GameDatabase::load_embedded().expect("db");
+        let mut research = ResearchState::default();
+        let doom_hull = HullId("doom_star_hull".to_string());
+        let weapons = vec![WeaponId("orbital_disruptor".to_string())];
+
+        // Ohne Technologien muss das Design abgelehnt werden.
+        assert!(validate_ship_design(
+            "Omega-Todesstern",
+            &doom_hull,
+            &weapons,
+            &[ShipSystemId("phase_cloak".to_string())],
+            &research,
+            &db,
+        )
+        .is_err());
+
+        for tid in [
+            "zero_point_cells",
+            "omega_weapons",
+            "stealth_fields",
+            "quantum_drives",
+            "temporal_shields",
+            "megastructure_engineering",
+        ] {
+            research.unlock_external(TechId(tid.to_string()));
+        }
+
+        // Jedes exotische Spezialmodul + Orbital-Disruptor muss sich sauber ausrüsten lassen.
+        for (mod_id, min_evasion, min_init, min_hit, min_shields) in [
+            ("phase_cloak", 35, 30, 15, 0),
+            ("subspace_teleporter", 20, 25, 0, 0),
+            ("time_dilation_field", 18, 35, 0, 24),
+            ("tractor_beam", 0, 10, 30, 0),
+        ] {
+            let systems = vec![ShipSystemId(mod_id.to_string())];
+            validate_ship_design(
+                "Omega-Todesstern",
+                &doom_hull,
+                &weapons,
+                &systems,
+                &research,
+                &db,
+            )
+            .expect("Exotic Doom Star design must validate");
+            let design = preview_ship_design(
+                "Omega-Todesstern",
+                &doom_hull,
+                &weapons,
+                &systems,
+                &research,
+                &db,
+            )
+            .expect("Exotic Doom Star preview");
+            assert!(design.attack >= 85);
+            assert!(design.evasion >= min_evasion);
+            assert!(design.initiative >= min_init);
+            assert!(design.hit_chance_bonus >= min_hit);
+            assert!(design.shields >= min_shields);
+        }
+    }
 }

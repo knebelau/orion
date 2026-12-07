@@ -1082,5 +1082,15 @@
   "tech.view_list": "List",
   "tech.tree_click_hint": "Click: Start Research",
 
+  "system.phase_cloak.name": "Phase Cloaking Device",
+  "system.phase_cloak.desc": "Briefly shifts the vessel out of normal space for superior first-strike initiative.",
+  "system.subspace_teleporter.name": "Subspace Teleporter",
+  "system.subspace_teleporter.desc": "Enables short-range tactical jumps and maximum combat mobility.",
+  "system.time_dilation_field.name": "Time Dilation Field",
+  "system.time_dilation_field.desc": "Warps local spacetime for accelerated firing cycles and reinforced shields.",
+  "system.tractor_beam.name": "Tractor Beam Emitter",
+  "system.tractor_beam.desc": "Locks enemy targets in a gravity well, drastically increasing hit chance.",
+  "weapon.orbital_disruptor.name": "Orbital Disruptor",
+
   "system.unknown_name": "Unknown System"
 }
