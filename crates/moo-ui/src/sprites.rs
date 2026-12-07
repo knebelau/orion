@@ -27,7 +27,7 @@ const BIOME_PANO_BARREN: &[u8] = include_bytes!("../../../assets/sprites/biomes/
 const BIOME_PANO_TOXIC: &[u8] = include_bytes!("../../../assets/sprites/biomes/toxic.png");
 const BIOME_PANO_RADIATED: &[u8] = include_bytes!("../../../assets/sprites/biomes/radiated.png");
 
-// Schiffs-Sprites (64x64 Pixelart PNGs, inkl. Großkampfschiffe M27/M30/M56)
+// Schiffs-Sprites (128x128 Pixelart PNGs, inkl. Großkampfschiffe & Wissenschaftsschiff M89)
 const SHIP_SCOUT: &[u8] = include_bytes!("../../../assets/sprites/ships/scout.png");
 const SHIP_COLONY: &[u8] = include_bytes!("../../../assets/sprites/ships/colony.png");
 const SHIP_FRIGATE: &[u8] = include_bytes!("../../../assets/sprites/ships/frigate.png");
@@ -38,6 +38,8 @@ const SHIP_BATTLESHIP: &[u8] = include_bytes!("../../../assets/sprites/ships/bat
 const SHIP_TITAN: &[u8] = include_bytes!("../../../assets/sprites/ships/titan.png");
 const SHIP_DOOM_STAR: &[u8] = include_bytes!("../../../assets/sprites/ships/doom_star.png");
 const SHIP_TRANSPORT: &[u8] = include_bytes!("../../../assets/sprites/ships/transport.png");
+const SHIP_SCIENCE_VESSEL: &[u8] =
+    include_bytes!("../../../assets/sprites/ships/science_vessel.png");
 
 // 1:1 Koloniegebäude-Sprites (64x64 isometrische Pixelart PNGs mit transparentem Hintergrund, M51)
 const BUILDING_SPRITES_EMBEDDED: &[(&str, &[u8])] = &[
@@ -164,6 +166,7 @@ pub struct SpriteAtlas {
     ship_titan: Option<TextureHandle>,
     ship_doom_star: Option<TextureHandle>,
     ship_transport: Option<TextureHandle>,
+    ship_science_vessel: Option<TextureHandle>,
     buildings: BTreeMap<String, TextureHandle>,
     race_portraits: BTreeMap<String, TextureHandle>,
     nebulae: Vec<TextureHandle>,
@@ -226,6 +229,7 @@ impl SpriteAtlas {
             ship_titan: load_png_texture(ctx, "ship_titan", SHIP_TITAN),
             ship_doom_star: load_png_texture(ctx, "ship_doom_star", SHIP_DOOM_STAR),
             ship_transport: load_png_texture(ctx, "ship_transport", SHIP_TRANSPORT),
+            ship_science_vessel: load_png_texture(ctx, "ship_science_vessel", SHIP_SCIENCE_VESSEL),
             buildings,
             race_portraits,
             nebulae,
@@ -288,6 +292,7 @@ impl SpriteAtlas {
             "titan_hull" => self.ship_titan.as_ref(),
             "doom_star_hull" => self.ship_doom_star.as_ref(),
             "troop_transport_hull" => self.ship_transport.as_ref(),
+            "science_vessel_hull" => self.ship_science_vessel.as_ref(),
             _ => self.ship_scout.as_ref(),
         }
     }
@@ -416,11 +421,12 @@ mod tests {
             SHIP_TITAN,
             SHIP_DOOM_STAR,
             SHIP_TRANSPORT,
+            SHIP_SCIENCE_VESSEL,
         ];
         for bytes in ships {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
                 .expect("Schiffs-PNG muss dekodierbar sein");
-            assert_eq!((img.width(), img.height()), (64, 64));
+            assert_eq!((img.width(), img.height()), (128, 128));
         }
 
         // 100%-Abdeckung: Jedes Gebäude aus buildings.ron hat ein eigenes 64x64 PNG (M51)!

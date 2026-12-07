@@ -162,10 +162,10 @@ pub fn draw_fleet_view(
                         egui::Frame::group(ui.style()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
-                                // Schiff-Sprite (48x48 NEAREST)
+                                // Schiff-Sprite (72x72 NEAREST, M89)
                                 if let Some(tex) = sprites.ship(&ship.hull_id, !is_player) {
                                     egui::Frame::group(ui.style()).show(ui, |ui| {
-                                        ui.add(egui::Image::new((tex.id(), Vec2::splat(48.0))));
+                                        ui.add(egui::Image::new((tex.id(), Vec2::splat(72.0))));
                                     });
                                 }
 

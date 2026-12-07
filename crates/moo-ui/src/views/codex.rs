@@ -295,7 +295,7 @@ pub fn draw_codex_window(
                                 ui.set_width(ui.available_width());
                                 ui.horizontal(|ui| {
                                     if let Some(tex) = sprites.ship(&h.id, false) {
-                                        ui.add(egui::Image::new((tex.id(), Vec2::splat(36.0))));
+                                        ui.add(egui::Image::new((tex.id(), Vec2::splat(56.0))));
                                     }
                                     ui.vertical(|ui| {
                                         ui.label(RichText::new(name).strong());

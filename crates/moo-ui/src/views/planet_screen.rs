@@ -1337,7 +1337,7 @@ fn draw_queue_card(
                     } else if let BuildTarget::Ship(id) = &item.target {
                         if let Some(design) = engine.state().ship_design(*id) {
                             if let Some(tex) = sprites.ship(&design.hull_id, false) {
-                                ui.add(egui::Image::new((tex.id(), Vec2::splat(24.0))));
+                                ui.add(egui::Image::new((tex.id(), Vec2::splat(34.0))));
                             }
                         }
                     }
@@ -1541,7 +1541,7 @@ fn draw_shipbuilding_card(
             };
             ui.horizontal(|ui| {
                 if let Some(tex) = sprites.ship(&design.hull_id, false) {
-                    ui.add(egui::Image::new((tex.id(), Vec2::splat(24.0))));
+                    ui.add(egui::Image::new((tex.id(), Vec2::splat(34.0))));
                 }
                 let speed_str = format!("{:.0}", design.speed);
                 ui.vertical(|ui| {

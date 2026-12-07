@@ -1081,8 +1081,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M89: Größere & detailliertere Pixelart-Schiffsmodelle
-**Status:** Offen
+## [x] M89: Größere & detailliertere Pixelart-Schiffsmodelle
+**Status:** Erledigt
 **Ziel:** Alle Schiffsrümpfe (Aufklärer, Fregatte, Zerstörer, Kreuzer, Schlachtschiff, Titan, Todesstern, Kolonieschiff, Truppentransporter, Wissenschaftsschiff) als deutlich größere, detailreiche Pixelart-Sprites mit markanten Silhouetten, Triebwerksglühen und größeren Render-Skalen im Schiffsdesigner, auf der Sternenkarte und in der 2D-Taktikschlacht neu gestalten.
 
 ---

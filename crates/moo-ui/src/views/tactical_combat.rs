@@ -300,8 +300,12 @@ pub fn draw_tactical_combat_modal(
                         ));
                     }
                 } else if let Some(tex) = sprites.ship(&unit.hull_id, !unit.is_attacker) {
-                    let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                    painter.image(tex.id(), sprite_rect, uv, Color32::WHITE);
+                    let uv = if unit.is_attacker {
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
+                    } else {
+                        Rect::from_min_max(Pos2::new(1.0, 0.0), Pos2::new(0.0, 1.0))
+                    };
+                    painter.image(tex.id(), sprite_rect.expand(4.0), uv, Color32::WHITE);
                 } else {
                     let col = if unit.is_attacker {
                         Color32::from_rgb(90, 210, 255)

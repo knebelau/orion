@@ -281,9 +281,9 @@ fn draw_blueprint_canvas(
         egui::StrokeKind::Inside,
     );
 
-    // 2. Holografische Schiffssilhouette (64x64 Pixelart-Sprite groß im Hintergrund)
+    // 2. Holografische Schiffssilhouette (128x128 Pixelart-Sprite groß im Hintergrund, M89)
     if let Some(tex) = sprites.ship(&designer.selected_hull, false) {
-        let ship_px = if is_mobile { 136.0 } else { 196.0 };
+        let ship_px = if is_mobile { 168.0 } else { 236.0 };
         let ship_rect = Rect::from_center_size(rect.center(), Vec2::splat(ship_px));
         painter.image(
             tex.id(),
@@ -629,7 +629,7 @@ pub fn draw_ship_designer_window(
                 ui.horizontal_wrapped(|ui| {
                     if let Some(tex) = sprites.ship(&designer.selected_hull, false) {
                         egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.add(egui::Image::new((tex.id(), Vec2::splat(48.0))));
+                            ui.add(egui::Image::new((tex.id(), Vec2::splat(72.0))));
                         });
                     }
                     ui.vertical(|ui| {

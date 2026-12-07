@@ -384,7 +384,7 @@ pub fn draw_starmap(
                 .first()
                 .and_then(|s| sprites.ship(&s.hull_id, is_hostile))
             {
-                let sprite_rect = Rect::from_center_size(marker_pos, Vec2::splat(18.0));
+                let sprite_rect = Rect::from_center_size(marker_pos, Vec2::splat(28.0));
                 painter.image(
                     tex.id(),
                     sprite_rect,

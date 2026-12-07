@@ -379,7 +379,7 @@ fn draw_fleets_section(
             ui.horizontal(|ui| {
                 if let Some(first_ship) = fleet.ships.first() {
                     if let Some(tex) = sprites.ship(&first_ship.hull_id, !is_player) {
-                        ui.add(egui::Image::new((tex.id(), Vec2::splat(22.0))));
+                        ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
                     }
                 }
                 ui.colored_label(
@@ -1002,7 +1002,7 @@ fn draw_build_queue_section(
         };
         ui.horizontal(|ui| {
             if let Some(tex) = sprites.ship(&design.hull_id, false) {
-                ui.add(egui::Image::new((tex.id(), Vec2::splat(20.0))));
+                ui.add(egui::Image::new((tex.id(), Vec2::splat(28.0))));
             }
             let speed_str = format!("{:.0}", design.speed);
             ui.label(RichText::new(i18n.display_ship_name(&design.name)).small())
