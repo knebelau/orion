@@ -673,3 +673,21 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Status-Badges pro Knoten: *Erforscht* (Grün), *Aktiv* (Cyan + Fortschrittsbalken), *Verfügbar* (Klick startet Forschung), *Gesperrt* (Gedimmt) und *Übersprungen* (bei 1-aus-N-Stufenwahl).
   - Hover-/Detail-Tooltip zeigt alle freigeschalteten Gebäude, Waffen, Rümpfe und Subsysteme inkl. Pixelart-Icons.
 - **Mobile-Support:** Horizontal scrollbarer Baum oder automatischer Wechsel in die kompakte Felder-Ansicht.
+
+---
+
+## [ ] M46: Mega-Galaxien (3 zusätzliche Größenstufen)
+**Status:** Offen
+**Ziel:** Drei noch größere Galaxie-Stufen oberhalb von *Riesig (60 Systeme)* für epische Langzeit-Partien.
+
+- **Core (`crates/moo-core/src/config.rs` & `galaxy.rs`):**
+  - `GalaxySize` um 3 neue Stufen erweitern:
+    - `Massive` / **Massiv** (`90` Systeme)
+    - `Colossal` / **Kolossal** (`130` Systeme)
+    - `Galactic` / **Galaktisch** (`180` Systeme)
+  - `MAX_SYSTEM_COUNT` und prozedurale Galaxie-Abmessungen (`width × height`) proportional skalieren, damit Mindestabstände zwischen Sternen ohne Überlappungen gewahrt bleiben.
+  - Deterministische Namensgenerierung für >60 Systeme (z. B. griechische/römische Suffixe oder Sektor-Nummern) ohne doppelte Systemnamen.
+  - Unit-Tests für alle 7 Galaxie-Größen (Systemanzahl, Mindestabstände, eindeutige Namen).
+- **UI & i18n (`moo-ui`, `assets/i18n/`):**
+  - Alle 3 neuen Größen im „Neues Spiel“-Setup wählbar (DE & EN).
+  - Kamera-Mindestzoom (`MIN_ZOOM`) und Minimap sauber auf Mega-Galaxien abstimmen.
