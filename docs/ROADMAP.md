@@ -882,8 +882,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M61: Visueller Modul-Slot-Schiffsdesigner (Grafisches Rumpf-Blueprint-Raster)
-**Status:** Offen
+## [x] M61: Visueller Modul-Slot-Schiffsdesigner (Grafisches Rumpf-Blueprint-Raster)
+**Status:** Erledigt
 **Ziel:** Raumschiffe lassen sich im Schiffsdesigner grafisch direkt auf einem visuellen Rumpf-Blueprint-Raster ausrüsten – mit klickbaren Modul-Slots (Waffen, Antriebe, Schilde, Panzerung, Spezialsysteme), klaren Modul-Icons und direktem visuellem Feedback auf dem Schiffsrumpf.
 
 - **Core (`crates/moo-core`):**

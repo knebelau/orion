@@ -36,8 +36,9 @@ pub use config::{
     MIN_AI_COUNT,
 };
 pub use data::{
-    BuildingDef, BuildingId, DataError, GameDatabase, HullDef, HullId, ShipSystemDef, ShipSystemId,
-    ShipSystemSlot, TechDef, TechId, WeaponDef, WeaponId,
+    BuildingDef, BuildingId, DataError, GameDatabase, HullBlueprintSlot, HullDef, HullId,
+    HullSlotKind, ShipSystemDef, ShipSystemId, ShipSystemSlot, TechDef, TechId, WeaponDef,
+    WeaponId,
 };
 pub use diplomacy::{
     CrisisState, DiplomaticRelation, DiplomaticStance, CRISIS_EMPIRE_ID, CRISIS_REWARD_CREDITS,

@@ -157,6 +157,56 @@ pub struct TechDef {
     pub prerequisites: Vec<TechId>,
 }
 
+/// Typ eines visuellen Modul-Slots im Rumpf-Blueprint-Raster (M61).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HullSlotKind {
+    Weapon,
+    Shield,
+    Armor,
+    Computer,
+    Drive,
+    FuelCell,
+    Special,
+}
+
+impl HullSlotKind {
+    /// Ordnet einen Subsystem-Slot dem entsprechenden Blueprint-Slot-Typ zu.
+    #[must_use]
+    pub const fn from_system_slot(slot: ShipSystemSlot) -> Self {
+        match slot {
+            ShipSystemSlot::Shield => Self::Shield,
+            ShipSystemSlot::Armor => Self::Armor,
+            ShipSystemSlot::Computer => Self::Computer,
+            ShipSystemSlot::Drive => Self::Drive,
+            ShipSystemSlot::FuelCell => Self::FuelCell,
+            ShipSystemSlot::Special => Self::Special,
+        }
+    }
+
+    /// Liefert den zugehörigen `ShipSystemSlot` (oder `None` für Waffen-Slots).
+    #[must_use]
+    pub const fn to_system_slot(self) -> Option<ShipSystemSlot> {
+        match self {
+            Self::Weapon => None,
+            Self::Shield => Some(ShipSystemSlot::Shield),
+            Self::Armor => Some(ShipSystemSlot::Armor),
+            Self::Computer => Some(ShipSystemSlot::Computer),
+            Self::Drive => Some(ShipSystemSlot::Drive),
+            Self::FuelCell => Some(ShipSystemSlot::FuelCell),
+            Self::Special => Some(ShipSystemSlot::Special),
+        }
+    }
+}
+
+/// Ein einzelner grafischer Modul-Sockel im Rumpf-Blueprint-Raster (M61).
+/// Normalisierte Koordinaten `(x, y)` im Bereich `0.0..=1.0` auf der Schiffssilhouette.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct HullBlueprintSlot {
+    pub x: f32,
+    pub y: f32,
+    pub kind: HullSlotKind,
+}
+
 /// Statische Definition eines Schiffsrumpfs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HullDef {
@@ -174,6 +224,128 @@ pub struct HullDef {
     #[serde(default)]
     pub troop_capacity: u32,
     pub required_tech: Option<TechId>,
+    /// Optional explizites Blueprint-Slot-Raster aus `hulls.ron` (leer = Standard-Layout pro Rumpfklasse).
+    #[serde(default)]
+    pub slot_grid: Vec<HullBlueprintSlot>,
+}
+
+impl HullDef {
+    /// Liefert das grafische Modul-Slot-Layout für diesen Schiffsrumpf (M61).
+    #[must_use]
+    pub fn blueprint_slots(&self) -> Vec<HullBlueprintSlot> {
+        if !self.slot_grid.is_empty() {
+            return self.slot_grid.clone();
+        }
+        use HullSlotKind::{Armor, Computer, Drive, FuelCell, Shield, Special, Weapon};
+        let s = |x: f32, y: f32, kind: HullSlotKind| HullBlueprintSlot { x, y, kind };
+        match self.id.as_str() {
+            "scout_hull" => vec![
+                s(0.18, 0.50, Drive),
+                s(0.35, 0.50, FuelCell),
+                s(0.54, 0.50, Computer),
+                s(0.45, 0.24, Shield),
+                s(0.45, 0.76, Armor),
+                s(0.78, 0.50, Weapon),
+            ],
+            "colony_hull" | "troop_transport_hull" => vec![
+                s(0.18, 0.50, Drive),
+                s(0.34, 0.50, FuelCell),
+                s(0.50, 0.24, Shield),
+                s(0.50, 0.76, Armor),
+                s(0.56, 0.50, Special),
+                s(0.78, 0.50, Weapon),
+            ],
+            "frigate_hull" => vec![
+                s(0.16, 0.50, Drive),
+                s(0.32, 0.50, FuelCell),
+                s(0.50, 0.50, Computer),
+                s(0.42, 0.22, Shield),
+                s(0.42, 0.78, Armor),
+                s(0.66, 0.50, Special),
+                s(0.76, 0.26, Weapon),
+                s(0.76, 0.74, Weapon),
+            ],
+            "destroyer_hull" => vec![
+                s(0.15, 0.50, Drive),
+                s(0.30, 0.50, FuelCell),
+                s(0.46, 0.50, Computer),
+                s(0.38, 0.22, Shield),
+                s(0.38, 0.78, Armor),
+                s(0.62, 0.50, Special),
+                s(0.76, 0.22, Weapon),
+                s(0.84, 0.50, Weapon),
+                s(0.76, 0.78, Weapon),
+            ],
+            "cruiser_hull" => vec![
+                s(0.14, 0.50, Drive),
+                s(0.28, 0.50, FuelCell),
+                s(0.44, 0.50, Computer),
+                s(0.36, 0.22, Shield),
+                s(0.36, 0.78, Armor),
+                s(0.58, 0.24, Special),
+                s(0.58, 0.76, Special),
+                s(0.74, 0.24, Weapon),
+                s(0.84, 0.50, Weapon),
+                s(0.74, 0.76, Weapon),
+            ],
+            "battleship_hull" => vec![
+                s(0.14, 0.50, Drive),
+                s(0.26, 0.50, FuelCell),
+                s(0.40, 0.50, Computer),
+                s(0.32, 0.22, Shield),
+                s(0.32, 0.78, Armor),
+                s(0.52, 0.34, Special),
+                s(0.52, 0.66, Special),
+                s(0.66, 0.18, Weapon),
+                s(0.66, 0.82, Weapon),
+                s(0.76, 0.34, Weapon),
+                s(0.76, 0.66, Weapon),
+                s(0.86, 0.50, Weapon),
+            ],
+            "titan_hull" => vec![
+                s(0.13, 0.50, Drive),
+                s(0.25, 0.50, FuelCell),
+                s(0.38, 0.50, Computer),
+                s(0.28, 0.22, Shield),
+                s(0.28, 0.78, Armor),
+                s(0.48, 0.24, Special),
+                s(0.52, 0.50, Special),
+                s(0.48, 0.76, Special),
+                s(0.66, 0.18, Weapon),
+                s(0.66, 0.82, Weapon),
+                s(0.76, 0.32, Weapon),
+                s(0.76, 0.68, Weapon),
+                s(0.86, 0.22, Weapon),
+                s(0.86, 0.78, Weapon),
+            ],
+            "doom_star_hull" => vec![
+                s(0.18, 0.50, Drive),
+                s(0.30, 0.50, FuelCell),
+                s(0.50, 0.50, Computer),
+                s(0.36, 0.24, Shield),
+                s(0.36, 0.76, Armor),
+                s(0.50, 0.22, Special),
+                s(0.50, 0.78, Special),
+                s(0.64, 0.50, Special),
+                s(0.66, 0.18, Weapon),
+                s(0.66, 0.82, Weapon),
+                s(0.78, 0.28, Weapon),
+                s(0.78, 0.72, Weapon),
+                s(0.84, 0.50, Weapon),
+                s(0.24, 0.28, Weapon),
+                s(0.24, 0.72, Weapon),
+                s(0.38, 0.38, Weapon),
+            ],
+            _ => vec![
+                s(0.18, 0.50, Drive),
+                s(0.36, 0.50, FuelCell),
+                s(0.52, 0.50, Computer),
+                s(0.46, 0.24, Shield),
+                s(0.46, 0.76, Armor),
+                s(0.76, 0.50, Weapon),
+            ],
+        }
+    }
 }
 
 /// Statische Definition einer Schiffswaffe.
@@ -872,6 +1044,39 @@ mod ip_tests {
                 assert!(
                     !lower.contains(term),
                     "Geschützter Begriff '{term}' gefunden in assets/data/{file_name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_hulls_have_valid_blueprint_slot_grids() {
+        let db = super::GameDatabase::load_embedded().expect("embedded db");
+        assert!(!db.hulls.is_empty());
+        for hull in &db.hulls {
+            let slots = hull.blueprint_slots();
+            assert!(
+                slots.len() >= 6,
+                "Hull '{}' must provide at least 6 blueprint slots",
+                hull.id.as_str()
+            );
+            assert!(
+                slots.iter().any(|s| s.kind == super::HullSlotKind::Weapon),
+                "Hull '{}' must have at least 1 weapon slot",
+                hull.id.as_str()
+            );
+            assert!(
+                slots.iter().any(|s| s.kind == super::HullSlotKind::Drive),
+                "Hull '{}' must have at least 1 drive slot",
+                hull.id.as_str()
+            );
+            for slot in &slots {
+                assert!(
+                    (0.05..=0.95).contains(&slot.x) && (0.05..=0.95).contains(&slot.y),
+                    "Hull '{}' slot coords out of bounds: ({}, {})",
+                    hull.id.as_str(),
+                    slot.x,
+                    slot.y
                 );
             }
         }
