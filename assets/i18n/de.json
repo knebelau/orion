@@ -1205,5 +1205,7 @@
   "setup.race.save_preset": "Preset speichern",
   "events.log.outpost_built": "[R{turn}] Versorgungs-Außenposten bei {system} errichtet (+Reichweite)!",
 
+  "events.log.planet_cracked": "[R{turn}] Planeten-Cracker aktiv bei {system}: +35 Legierungen & reiches Asteroidenfeld!",
+
   "system.unknown_name": "Unbekanntes System"
 }

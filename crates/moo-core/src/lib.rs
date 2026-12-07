@@ -89,8 +89,9 @@ pub use market::{
     WAR_RAID_CHANCE_PCT,
 };
 pub use megastructures::{
-    MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef, JUMP_GATE_ID,
-    JUMP_GATE_RANGE_BONUS, ORBITAL_HABITAT_ID, RINGWORLD_ID,
+    strategic_resource_requirement, MegastructureDef, MegastructureId, MegastructureInstance,
+    MegastructureStageDef, JUMP_GATE_ID, JUMP_GATE_RANGE_BONUS, MATTER_DECOMPRESSOR_ID,
+    ORBITAL_HABITAT_ID, RINGWORLD_ID,
 };
 pub use politics::{
     can_call_federation_fleet, evaluate_domestic_factions, influence_per_turn_for_colonies,
@@ -441,6 +442,9 @@ impl GameEngine {
         }
         let origin = self.state.galaxy.system(origin_id)?;
         let dest = self.state.galaxy.system(target_system)?;
+        if self.state.are_jump_gates_linked(origin_id, target_system) {
+            return Some(1);
+        }
         Some(calculate_travel_turns(origin, dest, speed))
     }
 
@@ -1057,6 +1061,67 @@ impl GameEngine {
                 self.state.empire.credits -= 100;
                 self.state.outposts.insert(system_id);
                 Ok(vec![GameEvent::OutpostBuilt { system_id }])
+            }
+            GameCommand::CrackPlanet {
+                system_id,
+                planet_id,
+            } => {
+                let has_tech = self
+                    .state
+                    .empire
+                    .research
+                    .is_unlocked(&TechId("megastructure_engineering".to_string()))
+                    || self
+                        .state
+                        .empire
+                        .research
+                        .is_unlocked(&TechId("omega_weapons".to_string()));
+                if !has_tech {
+                    return Err(GameError::InvalidCommand(
+                        "Planeten-Cracker benötigt 'Megastruktur-Ingenieurskunst' oder 'Omega-Waffen'."
+                            .to_string(),
+                    ));
+                }
+                let player_id = self.state.empire.id;
+                if !self.state.fleets.iter().any(|f| {
+                    f.owner == player_id && f.orbiting_system() == Some(system_id)
+                }) {
+                    return Err(GameError::InvalidCommand(
+                        "Eigene Flotte im Orbit wird für den Planeten-Cracker benötigt."
+                            .to_string(),
+                    ));
+                }
+                if self.state.colonies.iter().any(|c| c.planet_id == planet_id) {
+                    return Err(GameError::InvalidCommand(
+                        "Besiedelte Planeten können nicht gecrackt werden.".to_string(),
+                    ));
+                }
+                if self.state.empire.credits < 150 {
+                    return Err(GameError::InvalidCommand(
+                        "Planeten-Cracker kostet 150 Credits.".to_string(),
+                    ));
+                }
+                let Some(planet) = self.state.galaxy.planet_mut(planet_id) else {
+                    return Err(GameError::InvalidCommand(
+                        "Planet nicht gefunden.".to_string(),
+                    ));
+                };
+                if planet.cracked {
+                    return Err(GameError::InvalidCommand(
+                        "Dieser Planet wurde bereits zerlegt.".to_string(),
+                    ));
+                }
+                planet.cracked = true;
+                planet.minerals = MineralRichness::UltraRich;
+                planet.deposit = Some(ResourceDeposit::RichOreVeins);
+                self.state.empire.credits = self.state.empire.credits - 150 + 120;
+                let alloys = GoodId("alloys".to_string());
+                let entry = self.state.market.stockpile.entry(alloys).or_insert(0);
+                *entry = entry.saturating_add(35).min(MAX_GOOD_STORAGE);
+                Ok(vec![GameEvent::PlanetCracked {
+                    system_id,
+                    planet_id,
+                }])
             }
             GameCommand::StartMegastructure {
                 system_id,
@@ -1896,7 +1961,8 @@ impl GameEngine {
         let via_wormhole = self
             .state
             .galaxy
-            .are_wormhole_connected(origin_id, first_hop);
+            .are_wormhole_connected(origin_id, first_hop)
+            || self.state.are_jump_gates_linked(origin_id, first_hop);
         if !via_wormhole
             && !self
                 .state

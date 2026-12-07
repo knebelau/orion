@@ -1205,5 +1205,7 @@
   "setup.race.save_preset": "Save Preset",
   "events.log.outpost_built": "[T{turn}] Supply Outpost constructed at {system} (+Fuel Range)!",
 
+  "events.log.planet_cracked": "[T{turn}] Planet Cracker detonated at {system}: +35 Alloys & rich asteroid field!",
+
   "system.unknown_name": "Unknown System"
 }

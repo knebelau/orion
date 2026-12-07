@@ -715,6 +715,15 @@ impl EventLog {
                         args: vec![("turn", turn.to_string()), ("system", sys)],
                     })
                 }
+                GameEvent::PlanetCracked { system_id, .. } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.planet_cracked",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
+                }
             };
 
             if let Some(entry) = entry {

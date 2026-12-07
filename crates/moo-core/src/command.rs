@@ -316,6 +316,11 @@ pub enum GameCommand {
         fleet_id: FleetId,
         system_id: SystemId,
     },
+    /// Zerlegt einen unbewohnten Planeten per Planeten-Cracker in ein reiches Minenfeld (M108).
+    CrackPlanet {
+        system_id: SystemId,
+        planet_id: PlanetId,
+    },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -723,6 +728,11 @@ pub enum GameEvent {
     ColonyBlockaded { colony_id: ColonyId, active: bool },
     /// Ein Versorgungs-Außenposten wurde errichtet (M105).
     OutpostBuilt { system_id: SystemId },
+    /// Ein unbewohnter Planet wurde per Planeten-Cracker zerlegt (M108).
+    PlanetCracked {
+        system_id: SystemId,
+        planet_id: PlanetId,
+    },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

@@ -1246,6 +1246,18 @@ impl GameState {
             });
         cols * 100 + pop * 15 + techs * 30 + fleet_atk * 2 + credits / 20
     }
+
+    /// Prüft, ob zwei Systeme über fertige eigene Sprungtore direkt in 1 Runde verbunden sind (M109).
+    #[must_use]
+    pub fn are_jump_gates_linked(&self, a: SystemId, b: SystemId) -> bool {
+        let has_gate = |sid: SystemId| {
+            self.megastructures.get(&sid).is_some_and(|m| {
+                m.structure_id.as_str() == crate::megastructures::JUMP_GATE_ID
+                    && m.completed_stage >= 1
+            })
+        };
+        a != b && has_gate(a) && has_gate(b)
+    }
 }
 
 #[cfg(test)]

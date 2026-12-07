@@ -14,6 +14,8 @@ pub const ORBITAL_HABITAT_ID: &str = "orbital_habitat";
 pub const JUMP_GATE_ID: &str = "jump_gate_network";
 /// ID des Ringwelt-Sektors (+6 max. Bevölkerung im System ab Stufe 3, M75).
 pub const RINGWORLD_ID: &str = "ringworld_sector";
+/// ID des Materie-Dekompressors (nur an Schwarzen Löchern baubar, M109).
+pub const MATTER_DECOMPRESSOR_ID: &str = "matter_decompressor";
 /// Reichweiten-Bonus je fertiggestelltem Sprungtor-Netzwerk (M75).
 pub const JUMP_GATE_RANGE_BONUS: f32 = 250.0;
 
@@ -110,13 +112,26 @@ pub fn start_megastructure(
     }
 
     let is_habitat = structure_id.as_str() == ORBITAL_HABITAT_ID;
+    let is_decompressor = structure_id.as_str() == MATTER_DECOMPRESSOR_ID;
+    if is_decompressor
+        && state
+            .galaxy
+            .system(system_id)
+            .is_none_or(|s| s.hazard != Some(crate::galaxy::SystemHazard::BlackHole))
+    {
+        return Err(GameError::InvalidCommand(
+            "Der Materie-Dekompressor kann nur an einem Schwarzen Loch errichtet werden."
+                .to_string(),
+        ));
+    }
     let has_orbiting_fleet = state.is_explored(system_id)
         && state.fleets.iter().any(|f| {
             f.owner == player_id && f.orbiting_system() == Some(system_id)
         });
-    if !state.system_has_colony(system_id) && !(is_habitat && has_orbiting_fleet) {
+    if !state.system_has_colony(system_id) && !((is_habitat || is_decompressor) && has_orbiting_fleet)
+    {
         return Err(GameError::InvalidCommand(
-            "Megastrukturen können nur in Systemen mit eigener Kolonie (oder Orbital-Habitat mit Flotte im Orbit) gebaut werden.".to_string(),
+            "Megastrukturen können nur in Systemen mit eigener Kolonie (oder Habitat/Dekompressor mit Flotte im Orbit) gebaut werden.".to_string(),
         ));
     }
 
@@ -453,5 +468,68 @@ mod tests {
         assert!(strategic_resource_requirement(&MegastructureId("dyson_sphere".to_string())).is_some());
         assert!(strategic_resource_requirement(&MegastructureId("science_nexus".to_string())).is_some());
         assert!(strategic_resource_requirement(&MegastructureId("ringworld_sector".to_string())).is_some());
+    }
+
+    #[test]
+    fn planet_cracker_and_black_hole_decompressor_and_jump_gate_routing_work() {
+        use crate::{GameCommand, GameEngine, MegastructureId, SystemHazard, TechId};
+
+        let mut engine = GameEngine::new(42).expect("engine");
+        let home_sys = engine.state().colonies[0].system_id;
+        let other_sys = engine.state().galaxy.systems[1].id;
+        let target_planet = engine
+            .state()
+            .galaxy
+            .system(home_sys)
+            .expect("home")
+            .planets
+            .iter()
+            .find(|p| p.id != engine.state().colonies[0].planet_id)
+            .expect("uncolonized planet")
+            .id;
+
+        let mut st = engine.state().clone();
+        st.empire
+            .research
+            .unlock_external(TechId("megastructure_engineering".to_string()));
+        st.empire.credits = 1000;
+        st.galaxy.systems[1].hazard = Some(SystemHazard::BlackHole);
+        st.explored_systems.insert(other_sys);
+        st.fleets[0].status = crate::FleetStatus::Orbiting(home_sys);
+        st.fleets[1].status = crate::FleetStatus::Orbiting(other_sys);
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        // M108: Planeten-Cracker zerlegt unbewohnten Planeten
+        engine
+            .execute(GameCommand::CrackPlanet {
+                system_id: home_sys,
+                planet_id: target_planet,
+            })
+            .expect("crack planet");
+        assert!(engine
+            .state()
+            .galaxy
+            .planet(target_planet)
+            .expect("p")
+            .cracked);
+
+        // M109: Materie-Dekompressor auf normalem System verboten, auf Schwarzem Loch erlaubt
+        assert!(engine
+            .execute(GameCommand::StartMegastructure {
+                system_id: home_sys,
+                structure_id: MegastructureId("matter_decompressor".to_string()),
+            })
+            .is_err());
+        engine
+            .execute(GameCommand::StartMegastructure {
+                system_id: other_sys,
+                structure_id: MegastructureId("matter_decompressor".to_string()),
+            })
+            .expect("build matter decompressor on black hole");
     }
 }

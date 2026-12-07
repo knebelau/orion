@@ -150,5 +150,37 @@
         "research_per_turn": 25
       }
     ]
+  },
+  {
+    "id": "matter_decompressor",
+    "name": "Materie-Dekompressor",
+    "description": "Nur an Schwarzen Löchern baubar: extrahiert immense Rohstoff- und Energiemengen aus der Akkretionsscheibe.",
+    "required_tech": "megastructure_engineering",
+    "stages": [
+      {
+        "stage": 1,
+        "name": "Extraktions-Pylonen",
+        "cost_credits": 160,
+        "build_turns": 3,
+        "credits_per_turn": 35,
+        "research_per_turn": 15
+      },
+      {
+        "stage": 2,
+        "name": "Akkretions-Ring",
+        "cost_credits": 280,
+        "build_turns": 4,
+        "credits_per_turn": 85,
+        "research_per_turn": 35
+      },
+      {
+        "stage": 3,
+        "name": "Vollständiger Materie-Dekompressor",
+        "cost_credits": 420,
+        "build_turns": 5,
+        "credits_per_turn": 150,
+        "research_per_turn": 65
+      }
+    ]
   }
 ]

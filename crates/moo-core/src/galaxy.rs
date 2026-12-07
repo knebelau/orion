@@ -238,6 +238,9 @@ pub struct Planet {
     pub special: Option<PlanetSpecial>,
     #[serde(default)]
     pub deposit: Option<ResourceDeposit>,
+    /// Wurde dieser Planet durch einen Planeten-Cracker dauerhaft zerlegt (M108)?
+    #[serde(default)]
+    pub cracked: bool,
 }
 
 /// Ein interstellarer Nebel auf der Sternenkarte (deaktiviert Schilde im Kampf).
@@ -479,6 +482,7 @@ impl Galaxy {
                         minerals: MineralRichness::UltraRich,
                         special: Some(PlanetSpecial::AncientArtifacts),
                         deposit: Some(ResourceDeposit::CrystalVeins),
+                        cracked: false,
                     });
                 } else {
                     let p = &mut orion.planets[0];
@@ -966,6 +970,7 @@ fn generate_planets(
             minerals,
             special,
             deposit,
+            cracked: false,
         });
     }
 

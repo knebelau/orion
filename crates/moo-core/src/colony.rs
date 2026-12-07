@@ -1287,6 +1287,7 @@ mod tests {
             minerals: MineralRichness::Abundant,
             special: None,
             deposit: None,
+            cracked: false,
         };
         let colony = Colony::new_home(ColonyId(99), SystemId(0), &base_planet, EmpireId(0));
         let base_y = colony.yields(&base_planet, &db);

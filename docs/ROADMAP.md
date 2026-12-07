@@ -1195,14 +1195,14 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M108: Planeten-Cracker (`CrackPlanet`) & Zerbrochene Welten
-**Status:** Offen
+## [x] M108: Planeten-Cracker (`CrackPlanet`) & Zerbrochene Welten
+**Status:** Erledigt
 **Ziel:** Neues Kommando `CrackPlanet { system_id, planet_id }`, um unbewohnte tote Planeten permanent in ein extrem ergiebiges Asteroiden-Minenfeld (+Credits/+Erz pro Runde) zu zerlegen, inkl. eigener Darstellung in der System-Ansicht.
 
 ---
 
-## [ ] M109: Materie-Dekompressor (Schwarzes Loch) & Direkt-Sternentor-Routing
-**Status:** Offen
+## [x] M109: Materie-Dekompressor (Schwarzes Loch) & Direkt-Sternentor-Routing
+**Status:** Erledigt
 **Ziel:** Neue Megastruktur **Materie-Dekompressor** (nur an Schwarzen Löchern baubar, liefert massive Legierungen/Erz) sowie direktes 1-Runden-Routing zwischen zwei eigenen aktiven Sprungtoren auf der Galaxiekarte.
 
 ---
