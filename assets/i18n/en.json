@@ -1149,5 +1149,10 @@
   "setup.shape.ring": "Ring Galaxy",
   "setup.shape.cluster": "Island Clusters",
 
+  "hazard.pulsar.tag": "⚡ Pulsar (Shields disabled)",
+  "hazard.black_hole.tag": "◉ Black Hole (+4 Research)",
+  "hazard.neutron_star.tag": "✦ Neutron Star (+2 Weapon Range)",
+  "hazard.ion_storm.tag": "⛈ Ion Storm (+1 Travel Turn)",
+
   "system.unknown_name": "Unknown System"
 }

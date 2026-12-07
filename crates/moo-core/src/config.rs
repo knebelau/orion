@@ -402,4 +402,27 @@ mod tests {
             .count();
         assert_eq!(in_core, 0, "Ring galaxy must keep the galactic core empty");
     }
+
+    #[test]
+    fn special_star_hazards_apply_travel_and_research_rules() {
+        use crate::{calculate_travel_turns, Galaxy, SystemHazard};
+
+        let g = Galaxy::generate(42, 60);
+        assert!(
+            g.systems.iter().any(|s| s.hazard.is_some()),
+            "60-system galaxy must contain special star hazards"
+        );
+        // Heimat-System darf nie eine Gefahr erhalten
+        assert_eq!(g.systems[0].hazard, None);
+
+        // Ionen-Sturm erhöht die Reisezeit exakt um +1 Runde
+        let mut a = g.systems[0].clone();
+        let mut b = g.systems[1].clone();
+        a.hazard = None;
+        b.hazard = None;
+        let normal = calculate_travel_turns(&a, &b, 120.0);
+        b.hazard = Some(SystemHazard::IonStorm);
+        let stormy = calculate_travel_turns(&a, &b, 120.0);
+        assert_eq!(stormy, normal + 1);
+    }
 }

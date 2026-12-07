@@ -256,6 +256,32 @@ pub struct Wormhole {
     pub to: SystemId,
 }
 
+/// Besondere Sternentypen & Gefahren-Systeme mit spürbaren Gefechts- und Wirtschaftsregeln (M92).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SystemHazard {
+    /// Pulsar: deaktiviert Energieschilde im Raumkampf.
+    Pulsar,
+    /// Schwarzes Loch: +4 Forschung für Kolonien im System, erschwerte Gefechtsbedingungen.
+    BlackHole,
+    /// Neutronenstern: +2 Waffenreichweite im 2D-Taktikkampf.
+    NeutronStar,
+    /// Ionen-Sturm: verlangsamt Flotten (+1 Reise-Runde beim Ein-/Ausflug).
+    IonStorm,
+}
+
+impl SystemHazard {
+    /// i18n-Schlüssel-Suffix für Name/Beschreibung.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Pulsar => "pulsar",
+            Self::BlackHole => "black_hole",
+            Self::NeutronStar => "neutron_star",
+            Self::IonStorm => "ion_storm",
+        }
+    }
+}
+
 /// Ein Sternensystem mit 2D-Koordinaten und umkreisenden Planeten.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StarSystem {
@@ -271,6 +297,9 @@ pub struct StarSystem {
     /// Liegt das System innerhalb eines Nebels (Schilde im Kampf deaktiviert)?
     #[serde(default)]
     pub in_nebula: bool,
+    /// Optionaler besonderer Sternentyp / Gefahren-Effekt (M92).
+    #[serde(default)]
+    pub hazard: Option<SystemHazard>,
 }
 
 /// Wählbare Galaxie-Topologie beim Spielstart (M91).
@@ -413,6 +442,7 @@ impl Galaxy {
                 planets,
                 is_orion: false,
                 in_nebula: false,
+                hazard: None,
             });
         }
 
@@ -476,10 +506,24 @@ impl Galaxy {
                 color_index: (i % 3) as u8,
             });
         }
-        for sys in &mut systems {
+        for (idx, sys) in systems.iter_mut().enumerate() {
             sys.in_nebula = nebulae
                 .iter()
                 .any(|n| (sys.x - n.x).hypot(sys.y - n.y) <= n.radius);
+            // M92: Deterministische Zuweisung besonderer Sternentypen/Gefahren (~16 % der Nicht-Heimat-Systeme, ohne RNG-Drift)
+            if idx > 0 && !sys.is_orion {
+                let h = seed
+                    .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    .wrapping_add(u64::from(sys.id.0).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+                let roll = (h >> 24) % 25;
+                sys.hazard = match roll {
+                    0 => Some(SystemHazard::Pulsar),
+                    1 => Some(SystemHazard::BlackHole),
+                    2 => Some(SystemHazard::NeutronStar),
+                    3 => Some(SystemHazard::IonStorm),
+                    _ => None,
+                };
+            }
         }
 
         // M21: 1–2 Wurmlöcher zwischen weit entfernten Nicht-Heimat-Systemen anlegen.

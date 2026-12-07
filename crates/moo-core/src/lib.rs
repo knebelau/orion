@@ -70,7 +70,7 @@ pub use fleet::{
 };
 pub use galaxy::{
     Biome, Galaxy, GalaxyShape, MineralRichness, Nebula, Planet, PlanetId, PlanetSize,
-    PlanetSpecial, ResourceDeposit, StarSystem, StarType, SystemId, Wormhole,
+    PlanetSpecial, ResourceDeposit, StarSystem, StarType, SystemHazard, SystemId, Wormhole,
     DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
 };
 pub use leaders::{

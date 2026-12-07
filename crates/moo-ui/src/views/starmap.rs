@@ -335,6 +335,43 @@ pub fn draw_starmap(
         // Sternkern.
         painter.circle_filled(pos, core_radius, base_color);
 
+        // M92: Visuelle Ringe/Effekte für besondere Sternentypen & Gefahren-Systeme.
+        if explored {
+            if let Some(hazard) = system.hazard {
+                match hazard {
+                    moo_core::SystemHazard::Pulsar => {
+                        painter.circle_stroke(
+                            pos,
+                            core_radius + 5.5,
+                            Stroke::new(1.4_f32, Color32::from_rgb(90, 240, 255)),
+                        );
+                    }
+                    moo_core::SystemHazard::BlackHole => {
+                        painter.circle_filled(pos, core_radius * 0.85, Color32::from_rgb(8, 8, 16));
+                        painter.circle_stroke(
+                            pos,
+                            core_radius + 3.5,
+                            Stroke::new(1.8_f32, Color32::from_rgb(190, 105, 255)),
+                        );
+                    }
+                    moo_core::SystemHazard::NeutronStar => {
+                        painter.circle_stroke(
+                            pos,
+                            core_radius + 4.5,
+                            Stroke::new(1.5_f32, Color32::from_rgb(215, 235, 255)),
+                        );
+                    }
+                    moo_core::SystemHazard::IonStorm => {
+                        painter.circle_stroke(
+                            pos,
+                            core_radius + 5.5,
+                            Stroke::new(1.4_f32, Color32::from_rgb(255, 185, 65)),
+                        );
+                    }
+                }
+            }
+        }
+
         // Dezenter Entdeckungs-Ring für `Detected`-Systeme.
         if !explored {
             painter.circle_stroke(

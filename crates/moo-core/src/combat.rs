@@ -177,7 +177,7 @@ fn resolve_single_combat(
     let in_nebula = state
         .galaxy
         .system(system_id)
-        .is_some_and(|s| s.in_nebula);
+        .is_some_and(|s| s.in_nebula || s.hazard == Some(crate::galaxy::SystemHazard::Pulsar));
     let mut shields_map: std::collections::BTreeMap<(usize, usize), u32> =
         std::collections::BTreeMap::new();
     for &(fi, si) in collect_alive_ships(state, &attacker_fleet_indices)

@@ -713,7 +713,12 @@ pub fn calculate_travel_turns(origin: &StarSystem, destination: &StarSystem, spe
     let dy = destination.y - origin.y;
     let distance = (dx * dx + dy * dy).sqrt();
     let effective_speed = speed.max(1.0);
-    (distance / effective_speed).ceil().max(1.0) as u32
+    let base = (distance / effective_speed).ceil().max(1.0) as u32;
+    let ion_penalty = u32::from(
+        origin.hazard == Some(crate::galaxy::SystemHazard::IonStorm)
+            || destination.hazard == Some(crate::galaxy::SystemHazard::IonStorm),
+    );
+    base + ion_penalty
 }
 
 #[cfg(test)]

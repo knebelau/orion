@@ -836,6 +836,13 @@ impl GameState {
             .map(|e| (e.effective_modifiers(), e.tax_rate))
             .unwrap_or_default();
         let mut yields = colony.yields_with_economy(planet, db, &modifiers, tax_rate);
+        if self
+            .galaxy
+            .system(colony.system_id)
+            .is_some_and(|s| s.hazard == Some(crate::galaxy::SystemHazard::BlackHole))
+        {
+            yields.research += 4;
+        }
         if colony.owner == self.empire.id {
             if let Some(gov) = self
                 .hired_leaders

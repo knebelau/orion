@@ -93,6 +93,17 @@ pub fn draw_system_view(
                         i18n.t("starmap.nebula_tag"),
                     );
                 }
+                if let Some(hazard) = system.hazard {
+                    ui.separator();
+                    let hkey = format!("hazard.{}.tag", hazard.key());
+                    let hcol = match hazard {
+                        moo_core::SystemHazard::Pulsar => Color32::from_rgb(95, 240, 255),
+                        moo_core::SystemHazard::BlackHole => Color32::from_rgb(205, 125, 255),
+                        moo_core::SystemHazard::NeutronStar => Color32::from_rgb(220, 235, 255),
+                        moo_core::SystemHazard::IonStorm => Color32::from_rgb(255, 190, 75),
+                    };
+                    ui.colored_label(hcol, RichText::new(i18n.t(&hkey)).strong());
+                }
 
                 // Eigene Flotten im Orbit direkt aus der System-Ansicht auswählbar
                 let own_fleets: Vec<_> = state

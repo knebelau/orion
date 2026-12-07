@@ -1149,5 +1149,10 @@
   "setup.shape.ring": "Ring-Galaxie",
   "setup.shape.cluster": "Insel-Cluster",
 
+  "hazard.pulsar.tag": "⚡ Pulsar (Schilde deaktiviert)",
+  "hazard.black_hole.tag": "◉ Schwarzes Loch (+4 Forschung)",
+  "hazard.neutron_star.tag": "✦ Neutronenstern (+2 Waffenreichweite)",
+  "hazard.ion_storm.tag": "⛈ Ionen-Sturm (+1 Reise-Runde)",
+
   "system.unknown_name": "Unbekanntes System"
 }

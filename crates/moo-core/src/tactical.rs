@@ -161,6 +161,13 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
 
     let system_id = contested.id;
     let system_name = contested.name.clone();
+    let shields_disabled =
+        contested.in_nebula || contested.hazard == Some(crate::galaxy::SystemHazard::Pulsar);
+    let range_bonus = if contested.hazard == Some(crate::galaxy::SystemHazard::NeutronStar) {
+        2
+    } else {
+        0
+    };
 
     state.rng_counter = state.rng_counter.wrapping_add(1);
     let rng_seed = state
@@ -196,14 +203,14 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
                 y,
                 max_hp: ship.max_hp,
                 current_hp: ship.current_hp,
-                max_shields: ship.shields,
-                current_shields: ship.shields,
+                max_shields: if shields_disabled { 0 } else { ship.shields },
+                current_shields: if shields_disabled { 0 } else { ship.shields },
                 armor: ship.armor,
                 attack: ship.attack,
                 hit_chance_bonus: ship.hit_chance_bonus,
                 evasion: ship.evasion,
                 initiative: ship.initiative,
-                weapon_range: 4,
+                weapon_range: 4 + range_bonus,
                 move_points: move_pts,
                 max_move_points: move_pts,
                 has_fired: false,
@@ -240,14 +247,14 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
                 y,
                 max_hp: ship.max_hp,
                 current_hp: ship.current_hp,
-                max_shields: ship.shields,
-                current_shields: ship.shields,
+                max_shields: if shields_disabled { 0 } else { ship.shields },
+                current_shields: if shields_disabled { 0 } else { ship.shields },
                 armor: ship.armor,
                 attack: ship.attack,
                 hit_chance_bonus: ship.hit_chance_bonus,
                 evasion: ship.evasion,
                 initiative: ship.initiative,
-                weapon_range: 4,
+                weapon_range: 4 + range_bonus,
                 move_points: move_pts,
                 max_move_points: move_pts,
                 has_fired: false,

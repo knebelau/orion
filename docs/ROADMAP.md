@@ -1099,8 +1099,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M92: Besondere Sternentypen & Gefahren-Systeme
-**Status:** Offen
+## [x] M92: Besondere Sternentypen & Gefahren-Systeme
+**Status:** Erledigt
 **Ziel:** Besondere Sternentypen mit spürbaren Gefechts- und Wirtschaftsregeln: *Pulsare* (Schilde deaktiviert), *Schwarze Löcher* (erschwerter Rückzug, +4 Forschung), *Neutronensterne* (erhöhte Waffenreichweite) und *Ionen-Stürme* (verlangsamte Flotten), klar auf der Sternenkarte erkennbar.
 
 ---
@@ -1117,12 +1117,54 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M95: KI-Persönlichkeiten & Lategame-Balance/Performance-Pass
+## [ ] M95: KI-Persönlichkeiten, Adaptiver Schiffsbau & Balance-Pass
 **Status:** Offen
-**Ziel:** Ausgeprägte KI-Archetypen (*Expansionist*, *Technokrat*, *Handelsgilde*, *Eroberer*, *Diplomat*) mit eigenem Forschungs-, Flottenbau- und Diplomatie-Verhalten sowie gezielter Balance- und Performance-Check für 1.000-Systeme-Galaxien.
+**Ziel:** Ausgeprägte KI-Archetypen (*Expansionist*, *Technokrat*, *Handelsgilde*, *Eroberer*, *Diplomat*) mit eigenem Forschungs-, Flottenbau- und Diplomatie-Verhalten, **adaptiver Konter-Logik** (KI passt Schiffsdesigns an erkannte Gegner-Waffen/Schilde an), Anzeige der KI-Persönlichkeit im Diplomatie-Screen sowie Balance-/Performance-Check für 1.000-Systeme-Galaxien.
 
 ---
 
 ## [ ] M96: Spielstand-Manager (Mehrere Slots, Autosave & Export/Import)
 **Status:** Offen
 **Ziel:** Mehrere benannte Speicherstände im Browser (`localStorage`), konfigurierbares automatisches Speichern alle *N* Runden sowie JSON-Download/-Upload zum Sichern, Teilen oder Übertragen von Kampagnen.
+
+---
+
+## [ ] M97: Taktikkampf 2.0 (Schild-Quadranten, Ausrichtung, Flankieren & Terrain)
+**Status:** Offen
+**Ziel:** Erweiterung des 2D-Taktikkampfs um **4 Schild-Quadranten** (Front/Heck/Backbord/Steuerbord), Schiffs-Ausrichtung (`Facing` / `CombatRotate`) mit Flankier-Schaden, **Asteroidenfelder** (Deckung / Sichtlinie), Distanzabfall für Strahlenwaffen und eine Zugreihenfolge-Leiste oben im Gefechtsfenster.
+
+---
+
+## [ ] M98: Waffen-Dynamik (Raketen-Projektile, Punktverteidigung, EMP & aktive Module)
+**Status:** Offen
+**Ziel:** **Raketen & Torpedos** als eigenständige Projektile über 1–3 Runden im Taktik-Feld, automatische **Punktverteidigung (PD)** gegen anfliegende Salven, **Ionen-/EMP-Debuffs** (Antrieb/Schilde lahmlegen), **aktive Spezialsystem-Buttons mit Cooldown** (Tarnung, Schild-Überladung, Reparatur-Drohnen, Subraum-Sprung) sowie Kampf-Effekt-Queue & Geschwindigkeitsregler (`1x / 2x / Instant`).
+
+---
+
+## [ ] M99: Kolonie-Blockaden, Bombardement-Folgen & Belagerungs-Menü
+**Status:** Offen
+**Ziel:** Neues Kommando `BlockadeColony` (kappt Handelsrouten & Markt-Zugang der belagerten Kolonie + Blockade-Symbol auf der Sternenkarte), Risiko einer **Biom-Verschlechterung** bei schwerem Bombardement sowie ein dediziertes **Belagerungs-Menü** nach Orbit-Sieg (Blockieren / Bombardieren / Invasion) mit Garnisons- & Erfolgschancen-Vorschau.
+
+---
+
+## [ ] M100: Schiffs-Veteranen-Ränge (XP) & Aktive Admiral-Fähigkeiten
+**Status:** Offen
+**Ziel:** Einzelne Schiffe sammeln Gefechts-XP und steigen in Rängen auf (*Rekrut → Veteran → Elite*) mit Rang-Abzeichen sowie Treffer-/Initiative-Boni; zugewiesene Flotten-Admiräle schalten 1–2 **aktive Kommando-Fähigkeiten** pro Taktikgefecht frei (z. B. *Fokusfeuer*, *Notfall-Schildboost*).
+
+---
+
+## [ ] M101: Neutrale Weltraum-Wächter (Kristall-Entität & Leeren-Leviathan)
+**Status:** Offen
+**Ziel:** Zusätzliche einzigartige neutrale System-Wächter (*Kristall-Entität*, *Leeren-Leviathan*, *Antike Wächter-Drohne*) in 1–3 Hochwert-Systemen pro Galaxie mit eigenem Gefahren-Icon auf der Sternenkarte und exklusiven Belohnungen (Gaia-Planet, seltene Tech oder Rohstoff-Schatz).
+
+---
+
+## [ ] M102: Konfigurierbare Krisen-Stärke, Punktesieg & Endlos-Weiterspielen
+**Status:** Offen
+**Ziel:** Konfigurierbare **Endgame-Krisen-Stärke & Start-Runde** (*Aus / Normal / Stark*) im Spielstart-Menü, optionaler **Punktesieg** mit Rundenlimit, **Siegpfad-Fortschrittsübersicht** im Topbar-Menü, Diplomatie-Bonus *„Gemeinsame Bedrohung“* während Krisen sowie eine **„Weiterspielen“-Option** nach dem Sieg-Screen.
+
+---
+
+## [ ] M103: Audio-Lautstärke-Slider & persistente Audio-Einstellungen
+**Status:** Offen
+**Ziel:** Ergänzung des bestehenden WebAudio-Systems um einen **Lautstärke-Slider** in der Topbar sowie dauerhafte Persistierung von Mute-Status, Ambient-Status und Lautstärke im `eframe::Storage` / `localStorage`.
