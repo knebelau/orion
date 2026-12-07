@@ -13,6 +13,7 @@ pub enum EmpireTab {
     Fleets,
     Planets,
     History,
+    Politics,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -134,6 +135,15 @@ pub fn draw_empire_screens_window(
                 {
                     ui_state.active_tab = EmpireTab::History;
                 }
+                if ui
+                    .selectable_label(
+                        ui_state.active_tab == EmpireTab::Politics,
+                        i18n.t("empire.tab.politics"),
+                    )
+                    .clicked()
+                {
+                    ui_state.active_tab = EmpireTab::Politics;
+                }
             });
 
             ui.separator();
@@ -167,6 +177,11 @@ pub fn draw_empire_screens_window(
                 }
                 EmpireTab::History => {
                     draw_history_tab(ui, engine, i18n, ui_state);
+                }
+                EmpireTab::Politics => {
+                    if let Some(c) = draw_politics_tab(ui, engine, i18n) {
+                        command = Some(c);
+                    }
                 }
             }
         });
@@ -753,4 +768,96 @@ pub fn draw_history_chart(
             ui.add_space(8.0);
         }
     });
+}
+
+fn edict_i18n_keys(edict: moo_core::EmpireEdict) -> (&'static str, &'static str) {
+    match edict {
+        moo_core::EmpireEdict::ResearchGrants => {
+            ("edict.research_grants.name", "edict.research_grants.desc")
+        }
+        moo_core::EmpireEdict::IndustrialSubsidies => (
+            "edict.industrial_subsidies.name",
+            "edict.industrial_subsidies.desc",
+        ),
+        moo_core::EmpireEdict::FestivalOfWorlds => (
+            "edict.festival_of_worlds.name",
+            "edict.festival_of_worlds.desc",
+        ),
+        moo_core::EmpireEdict::FleetMobilization => (
+            "edict.fleet_mobilization.name",
+            "edict.fleet_mobilization.desc",
+        ),
+        moo_core::EmpireEdict::FreeTradeCharter => (
+            "edict.free_trade_charter.name",
+            "edict.free_trade_charter.desc",
+        ),
+    }
+}
+
+/// Zeichnet den Politik- & Imperiums-Edikte-Tab (M67).
+fn draw_politics_tab(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+) -> Option<GameCommand> {
+    let mut command = None;
+    let empire = &engine.state().empire;
+    let (ethic_name_key, ethic_desc_key) = crate::views::menu::ethic_i18n_keys(empire.ethic);
+
+    ScrollArea::vertical().show(ui, |ui| {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.label(
+                RichText::new(i18n.t("empire.politics.ethic_heading"))
+                    .strong()
+                    .color(Color32::from_rgb(130, 215, 255)),
+            );
+            ui.label(
+                RichText::new(i18n.t(ethic_name_key))
+                    .strong()
+                    .color(Color32::from_rgb(255, 220, 120)),
+            );
+            ui.small(i18n.t(ethic_desc_key));
+        });
+
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(i18n.tf(
+                "empire.politics.edicts_heading",
+                &[("upkeep", &empire.edict_upkeep().to_string())],
+            ))
+            .strong()
+            .color(Color32::from_rgb(130, 215, 255)),
+        );
+        ui.add_space(6.0);
+
+        for edict in moo_core::EmpireEdict::all() {
+            let active = empire.active_edicts.contains(&edict);
+            let (name_key, desc_key) = edict_i18n_keys(edict);
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(i18n.t(name_key)).strong());
+                    if active {
+                        ui.colored_label(
+                            Color32::from_rgb(110, 235, 175),
+                            i18n.t("empire.politics.active_badge"),
+                        );
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let btn_label = if active {
+                            i18n.t("empire.politics.deactivate")
+                        } else {
+                            i18n.t("empire.politics.activate")
+                        };
+                        if ui.button(btn_label).clicked() {
+                            command = Some(GameCommand::ToggleEmpireEdict { edict });
+                        }
+                    });
+                });
+                ui.small(i18n.t(desc_key));
+            });
+            ui.add_space(4.0);
+        }
+    });
+
+    command
 }

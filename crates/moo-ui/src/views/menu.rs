@@ -33,6 +33,7 @@ pub struct NewGameSetupState {
     pub custom_race_name: String,
     pub custom_traits: Vec<TraitId>,
     pub hyperlane_mode: bool,
+    pub ethic: moo_core::EmpireEthic,
     seed_nonce: u64,
 }
 
@@ -50,6 +51,7 @@ impl Default for NewGameSetupState {
             custom_race_name: "Nova-Republik".to_string(),
             custom_traits: vec![TraitId("thrifty".to_string())],
             hyperlane_mode: false,
+            ethic: moo_core::EmpireEthic::default(),
             seed_nonce: 1,
         }
     }
@@ -140,6 +142,7 @@ impl NewGameSetupState {
             custom_system_count: None,
             player_race,
             hyperlane_mode: self.hyperlane_mode,
+            ethic: self.ethic,
         })
     }
 }
@@ -380,6 +383,23 @@ pub fn draw_new_game_setup(
                                 &mut setup.hyperlane_mode,
                                 i18n.t("setup.hyperlane_mode"),
                             );
+
+                            ui.add_space(10.0);
+                            ui.label(RichText::new(i18n.t("setup.ethic")).strong());
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
+                                for ethic in moo_core::EmpireEthic::all() {
+                                    let (name_key, _) = ethic_i18n_keys(ethic);
+                                    if ui
+                                        .selectable_label(setup.ethic == ethic, i18n.t(name_key))
+                                        .clicked()
+                                    {
+                                        setup.ethic = ethic;
+                                    }
+                                }
+                            });
+                            let (_, ethic_desc_key) = ethic_i18n_keys(setup.ethic);
+                            ui.small(i18n.t(ethic_desc_key));
 
                             ui.add_space(12.0);
 
@@ -630,4 +650,21 @@ pub fn draw_new_game_setup(
         });
 
     action
+}
+
+pub(crate) fn ethic_i18n_keys(ethic: moo_core::EmpireEthic) -> (&'static str, &'static str) {
+    match ethic {
+        moo_core::EmpireEthic::Balanced => ("ethic.balanced.name", "ethic.balanced.desc"),
+        moo_core::EmpireEthic::ResearchFocus => {
+            ("ethic.research_focus.name", "ethic.research_focus.desc")
+        }
+        moo_core::EmpireEthic::TradeRepublic => {
+            ("ethic.trade_republic.name", "ethic.trade_republic.desc")
+        }
+        moo_core::EmpireEthic::Expansionist => {
+            ("ethic.expansionist.name", "ethic.expansionist.desc")
+        }
+        moo_core::EmpireEthic::Pacifist => ("ethic.pacifist.name", "ethic.pacifist.desc"),
+        moo_core::EmpireEthic::Cybernetic => ("ethic.cybernetic.name", "ethic.cybernetic.desc"),
+    }
 }

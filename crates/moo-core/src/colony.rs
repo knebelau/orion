@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -7,6 +9,7 @@ use crate::{
         Biome, MineralRichness, Planet, PlanetId, PlanetSize, PlanetSpecial, ResourceDeposit,
         SystemId,
     },
+    politics::{combine_modifiers, EmpireEdict, EmpireEthic},
     race::{RaceId, RaceModifiers, TraitId},
     tech::ResearchState,
 };
@@ -65,6 +68,12 @@ pub struct Empire {
     pub tax_rate: u8,
     #[serde(default = "default_starting_freighters")]
     pub freighters: u32,
+    /// Politische Ausrichtung / Ethik dieses Imperiums (M67).
+    #[serde(default)]
+    pub ethic: EmpireEthic,
+    /// Aktivierte Imperiums-Edikte mit laufendem Credits-Unterhalt (M67).
+    #[serde(default)]
+    pub active_edicts: BTreeSet<EmpireEdict>,
     pub research: ResearchState,
 }
 
@@ -81,6 +90,8 @@ impl Empire {
             research_points: 0,
             tax_rate: 0,
             freighters: STARTING_FREIGHTERS,
+            ethic: EmpireEthic::default(),
+            active_edicts: BTreeSet::new(),
             research: ResearchState::default(),
         }
     }
@@ -97,8 +108,26 @@ impl Empire {
             research_points: 0,
             tax_rate: 0,
             freighters: STARTING_FREIGHTERS,
+            ethic: EmpireEthic::default(),
+            active_edicts: BTreeSet::new(),
             research: ResearchState::default(),
         }
+    }
+
+    /// Kombinierte Modifikatoren aus Spezies-Traits, Imperiums-Ethik & aktiven Edikten (M67).
+    #[must_use]
+    pub fn effective_modifiers(&self) -> RaceModifiers {
+        let mut mods = combine_modifiers(self.modifiers, self.ethic.modifiers());
+        for edict in &self.active_edicts {
+            mods = combine_modifiers(mods, edict.modifiers());
+        }
+        mods
+    }
+
+    /// Laufender Credits-Unterhalt pro Runde für alle aktiven Imperiums-Edikte (M67).
+    #[must_use]
+    pub fn edict_upkeep(&self) -> i32 {
+        self.active_edicts.iter().map(|e| e.upkeep()).sum()
     }
 }
 

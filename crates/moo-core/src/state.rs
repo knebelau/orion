@@ -192,6 +192,7 @@ impl GameState {
         let galaxy = Galaxy::generate_with_hyperlanes(seed, system_count, config.hyperlane_mode);
         let mut empire = Empire::new_player();
         empire.credits = config.difficulty.player_starting_credits();
+        empire.ethic = config.ethic;
 
         // Spieler-Volk & Traits anwenden, wenn eine GameDatabase übergeben wurde.
         if let Some(database) = db {
@@ -794,7 +795,7 @@ impl GameState {
         let planet = self.galaxy.planet(colony.planet_id)?;
         let (modifiers, tax_rate) = self
             .empire_by_id(colony.owner)
-            .map(|e| (e.modifiers, e.tax_rate))
+            .map(|e| (e.effective_modifiers(), e.tax_rate))
             .unwrap_or_default();
         let mut yields = colony.yields_with_economy(planet, db, &modifiers, tax_rate);
         if colony.owner == self.empire.id {
@@ -934,7 +935,7 @@ impl GameState {
                 let y = colony.yields_with_economy(
                     planet,
                     db,
-                    &self.empire.modifiers,
+                    &self.empire.effective_modifiers(),
                     self.empire.tax_rate,
                 );
                 income.credits_per_turn += y.credits;
@@ -979,6 +980,7 @@ impl GameState {
             }
         }
         income.credits_per_turn += self.market.trade_route_credits_per_turn();
+        income.credits_per_turn -= self.empire.edict_upkeep();
         income
     }
 

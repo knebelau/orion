@@ -359,7 +359,7 @@ fn scale_attack_for_empire(
     }
     let bonus_pct = state
         .empire_by_id(owner)
-        .map_or(0, |e| e.modifiers.combat_attack_bonus_pct)
+        .map_or(0, |e| e.effective_modifiers().combat_attack_bonus_pct)
         + extra_bonus_pct;
     let factor = (100 + bonus_pct).max(25) as u32;
     ((base_atk * factor) / 100).max(1)

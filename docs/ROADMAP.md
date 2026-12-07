@@ -934,8 +934,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M67: Imperiums-Ethiken, Regierungsformen & Dekrete
-**Status:** Offen
+## [x] M67: Imperiums-Ethiken, Regierungsformen & Dekrete
+**Status:** Erledigt
 **Ziel:** Wählbare politische Ausrichtungen beim Spielstart (*Forschungsfokus*, *Handelsrepublik*, *Expansionistisch*, *Pazifistisch*, *Kybernetisch*) sowie aktivierbare Imperiums-Edikte mit laufenden Kosten und strategischen Effekten.
 
 ---

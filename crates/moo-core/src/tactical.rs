@@ -430,7 +430,7 @@ pub fn tactical_fire(
     }
 
     let system_id = battle.system_id;
-    let attack_bonus_pct = state.empire.modifiers.combat_attack_bonus_pct;
+    let attack_bonus_pct = state.empire.effective_modifiers().combat_attack_bonus_pct;
     resolve_single_shot(battle, att_idx, tgt_idx, attack_bonus_pct);
 
     if !battle.has_active_defenders() {
@@ -524,7 +524,7 @@ pub fn tactical_auto_resolve(state: &mut GameState) -> Result<Vec<GameEvent>, Ga
         ));
     }
 
-    let attack_bonus_pct = state.empire.modifiers.combat_attack_bonus_pct;
+    let attack_bonus_pct = state.empire.effective_modifiers().combat_attack_bonus_pct;
     while let Some(battle) = state.active_tactical_combat.as_mut() {
         run_ai_side_turn(battle, true, attack_bonus_pct);
         if !battle.has_active_defenders() {

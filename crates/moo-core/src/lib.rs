@@ -12,6 +12,7 @@ pub mod galaxy;
 pub mod leaders;
 pub mod market;
 pub mod megastructures;
+pub mod politics;
 pub mod race;
 pub mod save;
 pub mod state;
@@ -75,6 +76,7 @@ pub use market::{
 pub use megastructures::{
     MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
 };
+pub use politics::{EmpireEdict, EmpireEthic};
 pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
     CUSTOM_RACE_POINT_BUDGET,
@@ -621,6 +623,9 @@ impl GameEngine {
                 buy_below,
                 sell_above,
             ),
+            GameCommand::ToggleEmpireEdict { edict } => {
+                politics::toggle_empire_edict(&mut self.state, edict)
+            }
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,
@@ -2071,7 +2076,7 @@ impl GameEngine {
             let (owner_modifiers, owner_tax) = self
                 .state
                 .empire_by_id(colony.owner)
-                .map(|e| (e.modifiers, e.tax_rate))
+                .map(|e| (e.effective_modifiers(), e.tax_rate))
                 .unwrap_or_default();
             let yields =
                 colony.yields_with_economy(planet, &self.db, &owner_modifiers, owner_tax);
@@ -2382,7 +2387,9 @@ impl GameEngine {
         let (route_cr, market_events) = market::advance_market_turn(&mut self.state, &self.db);
         let (mega_cr, mega_rp, mega_events) =
             megastructures::advance_megastructures_turn(&mut self.state, &self.db);
-        credits_delta += gov_credits + mega_cr + route_cr - leader_upkeep - spy_upkeep;
+        let edict_upkeep = self.state.empire.edict_upkeep();
+        credits_delta +=
+            gov_credits + mega_cr + route_cr - leader_upkeep - spy_upkeep - edict_upkeep;
         research_delta += gov_research + mega_rp;
         events.extend(leader_events);
         events.extend(spy_events);

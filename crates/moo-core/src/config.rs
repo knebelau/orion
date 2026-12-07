@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     data::GameDatabase,
     galaxy::{DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT},
+    politics::EmpireEthic,
     race::{validate_trait_selection, RaceSelection},
 };
 
@@ -126,6 +127,9 @@ pub struct GameConfig {
     /// Optionaler Hyperraum-Korridor-Modus mit strategischen Engpässen (M60).
     #[serde(default)]
     pub hyperlane_mode: bool,
+    /// Politische Ausrichtung / Ethik des Spieler-Imperiums (M67).
+    #[serde(default)]
+    pub ethic: EmpireEthic,
 }
 
 impl Default for GameConfig {
@@ -138,6 +142,7 @@ impl Default for GameConfig {
             custom_system_count: None,
             player_race: RaceSelection::default(),
             hyperlane_mode: false,
+            ethic: EmpireEthic::default(),
         }
     }
 }

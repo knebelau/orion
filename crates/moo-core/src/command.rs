@@ -14,6 +14,7 @@ use crate::{
     leaders::{LeaderAssignment, LeaderId},
     market::{DeliveryContractId, GoodId, TradeRouteId},
     megastructures::MegastructureId,
+    politics::EmpireEdict,
     state::GameResult,
 };
 
@@ -202,6 +203,8 @@ pub enum GameCommand {
         buy_below: Option<u32>,
         sell_above: Option<u32>,
     },
+    /// Aktiviert oder deaktiviert ein Imperiums-Edikt (M67).
+    ToggleEmpireEdict { edict: EmpireEdict },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -537,6 +540,8 @@ pub enum GameEvent {
         buy_below: Option<u32>,
         sell_above: Option<u32>,
     },
+    /// Ein Imperiums-Edikt wurde aktiviert oder deaktiviert (M67).
+    EmpireEdictToggled { edict: EmpireEdict, active: bool },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.
