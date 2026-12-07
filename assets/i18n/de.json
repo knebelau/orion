@@ -717,5 +717,10 @@
   "sysview.back_to_galaxy": "← Zurück zur Galaxie",
   "sysview.click_open_colony": "Klick: Planeten-Oberfläche öffnen",
   "sysview.click_colonize": "Klick: Planet kolonisieren",
-  "sysview.hint": "Klicke auf eine eigene Kolonie für die Planeten-Oberfläche (ESC = Zurück zur Galaxie)."
+  "sysview.hint": "Klicke auf eine eigene Kolonie für die Planeten-Oberfläche (ESC = Zurück zur Galaxie).",
+
+  "panorama.empty_hint": "Noch keine Gebäude auf der Oberfläche – baue Farmen, Fabriken oder Labore!",
+  "panorama.btn_demolish": "Abreißen (+{refund} Cr)",
+  "panorama.click_hint": "Klick auf Gebäude = Auswählen / Abreißen",
+  "events.log.building_demolished": "[R{turn}] Gebäude abgerissen: {name} (+{refund} Cr)."
 }

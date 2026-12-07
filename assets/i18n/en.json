@@ -717,5 +717,10 @@
   "sysview.back_to_galaxy": "← Back to Galaxy",
   "sysview.click_open_colony": "Click: Open Planet Surface",
   "sysview.click_colonize": "Click: Colonize Planet",
-  "sysview.hint": "Click an own colony to open the Planet Surface (ESC = Back to Galaxy)."
+  "sysview.hint": "Click an own colony to open the Planet Surface (ESC = Back to Galaxy).",
+
+  "panorama.empty_hint": "No buildings on the surface yet – construct farms, factories, or labs!",
+  "panorama.btn_demolish": "Demolish (+{refund} Cr)",
+  "panorama.click_hint": "Click a building = Select / Demolish",
+  "events.log.building_demolished": "[T{turn}] Building demolished: {name} (+{refund} Cr)."
 }

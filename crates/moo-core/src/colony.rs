@@ -652,4 +652,48 @@ mod tests {
             .expect("Buyout Freighter");
         assert_eq!(engine.state().empire.freighters, before_freighters + 5);
     }
+
+    #[test]
+    fn demolish_building_removes_structure_and_refunds_credits() {
+        use crate::GameEvent;
+
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let colony_id = engine.player_colony_ids()[0];
+        let farm_id = BuildingId("hydroponic_farm".to_string());
+
+        assert!(engine
+            .execute(GameCommand::DemolishBuilding {
+                colony_id,
+                building_id: farm_id.clone(),
+            })
+            .is_err());
+
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id,
+                building_id: farm_id.clone(),
+            })
+            .expect("Queue");
+        engine
+            .execute(GameCommand::BuyoutBuildItem { colony_id })
+            .expect("Buyout");
+        assert!(engine.state().colonies[0].buildings.contains(&farm_id));
+
+        let credits_before = engine.state().empire.credits;
+        let evs = engine
+            .execute(GameCommand::DemolishBuilding {
+                colony_id,
+                building_id: farm_id.clone(),
+            })
+            .expect("Demolish");
+        assert!(!engine.state().colonies[0].buildings.contains(&farm_id));
+        assert!(engine.state().empire.credits > credits_before);
+        assert!(evs.iter().any(|e| matches!(
+            e,
+            GameEvent::BuildingDemolished {
+                credits_refunded,
+                ..
+            } if *credits_refunded > 0
+        )));
+    }
 }

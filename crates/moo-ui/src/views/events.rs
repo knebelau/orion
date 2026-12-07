@@ -127,6 +127,23 @@ impl EventLog {
                         args: vec![("turn", turn.to_string()), ("name", name)],
                     })
                 }
+                GameEvent::BuildingDemolished {
+                    building_id,
+                    credits_refunded,
+                    ..
+                } => {
+                    let name = db
+                        .building(building_id)
+                        .map_or_else(|| building_id.as_str().to_string(), |b| b.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.building_demolished",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("name", name),
+                            ("refund", credits_refunded.to_string()),
+                        ],
+                    })
+                }
                 GameEvent::FleetArrived { system_id, .. } => {
                     let sys = galaxy
                         .system(*system_id)

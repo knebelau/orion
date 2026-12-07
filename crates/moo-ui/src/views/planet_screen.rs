@@ -177,7 +177,16 @@ pub fn draw_planet_screen(
 
         ui.add_space(8.0);
         ui.separator();
-        ui.add_space(8.0);
+        ui.add_space(6.0);
+
+        // M32: Planeten-Oberfläche & Gebäude-Panorama (obere Hälfte)
+        if let Some(pano_cmd) =
+            draw_planet_panorama(ui, engine, sprites, i18n, &overview, colony, layout.is_mobile)
+        {
+            command = Some(pano_cmd);
+        }
+
+        ui.add_space(6.0);
 
         // Responsive Hauptlayout: Mobile einspaltig scrollbar, Desktop zweispaltig
         let body_height = (ui.available_height() - 4.0).max(180.0);
@@ -429,6 +438,249 @@ fn draw_population_and_focus_card(
         }
     });
 
+    cmd
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BuildingSlotZone {
+    Orbit,
+    Horizon,
+    Surface,
+}
+
+fn building_slot_zone(id: &moo_core::BuildingId) -> BuildingSlotZone {
+    match id.as_str() {
+        "orbital_shipyard"
+        | "star_base"
+        | "star_fortress"
+        | "artemis_system_net"
+        | "planetary_shield_gen" => BuildingSlotZone::Orbit,
+        "fusion_plant" | "robo_miner_plant" | "missile_base" => BuildingSlotZone::Horizon,
+        _ => BuildingSlotZone::Surface,
+    }
+}
+
+fn biome_panorama_palette(biome: moo_core::Biome) -> (Color32, Color32, Color32) {
+    use moo_core::Biome;
+    match biome {
+        Biome::Gaia => (
+            Color32::from_rgb(16, 44, 82),
+            Color32::from_rgb(38, 128, 72),
+            Color32::from_rgb(52, 155, 84),
+        ),
+        Biome::Terran => (
+            Color32::from_rgb(18, 40, 78),
+            Color32::from_rgb(44, 112, 68),
+            Color32::from_rgb(62, 134, 78),
+        ),
+        Biome::Ocean => (
+            Color32::from_rgb(14, 36, 76),
+            Color32::from_rgb(24, 82, 145),
+            Color32::from_rgb(32, 108, 175),
+        ),
+        Biome::Swamp => (
+            Color32::from_rgb(24, 42, 40),
+            Color32::from_rgb(56, 88, 52),
+            Color32::from_rgb(70, 104, 58),
+        ),
+        Biome::Desert | Biome::Arid => (
+            Color32::from_rgb(42, 32, 54),
+            Color32::from_rgb(148, 108, 58),
+            Color32::from_rgb(176, 134, 74),
+        ),
+        Biome::Tundra => (
+            Color32::from_rgb(20, 34, 62),
+            Color32::from_rgb(122, 154, 178),
+            Color32::from_rgb(154, 184, 206),
+        ),
+        Biome::Toxic => (
+            Color32::from_rgb(28, 44, 26),
+            Color32::from_rgb(92, 118, 44),
+            Color32::from_rgb(112, 142, 52),
+        ),
+        Biome::Radiated => (
+            Color32::from_rgb(48, 22, 38),
+            Color32::from_rgb(116, 56, 72),
+            Color32::from_rgb(138, 68, 86),
+        ),
+        Biome::Barren => (
+            Color32::from_rgb(14, 18, 30),
+            Color32::from_rgb(76, 80, 92),
+            Color32::from_rgb(96, 100, 112),
+        ),
+    }
+}
+
+/// Gekapselte Slot-Zeichenfunktion für ein Gebäude in der Planeten-Landschaft (M32).
+fn draw_building_slot(
+    painter: &egui::Painter,
+    sprites: &SpriteAtlas,
+    building_id: &moo_core::BuildingId,
+    center: egui::Pos2,
+    selected: bool,
+) -> egui::Rect {
+    let slot_rect = egui::Rect::from_center_size(center, Vec2::splat(30.0));
+    if selected {
+        painter.rect_stroke(
+            slot_rect.expand(2.0),
+            4.0,
+            egui::Stroke::new(2.0_f32, Color32::from_rgb(255, 220, 90)),
+            egui::StrokeKind::Outside,
+        );
+    }
+    if let Some(tex) = sprites.building(building_id) {
+        let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0));
+        painter.image(tex.id(), slot_rect, uv, Color32::WHITE);
+    } else {
+        painter.rect_filled(slot_rect.shrink(4.0), 3.0, Color32::from_rgb(140, 185, 225));
+    }
+    slot_rect
+}
+
+/// Zeichnet das visuelle Planeten-Panorama mit Himmel, Horizont, Biom-Landschaft und gebauten Gebäuden (M32).
+fn draw_planet_panorama(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    sprites: &SpriteAtlas,
+    i18n: &I18n,
+    overview: &moo_core::ColonyOverview,
+    colony: &Colony,
+    is_mobile: bool,
+) -> Option<GameCommand> {
+    let mut cmd = None;
+    let sel_key = egui::Id::new(("panorama_selected_bld", colony.id.0));
+    let mut selected_bld: Option<moo_core::BuildingId> = ui
+        .ctx()
+        .data(|d| d.get_temp::<Option<moo_core::BuildingId>>(sel_key))
+        .unwrap_or(None);
+
+    // Bereinigen, falls Gebäude abgerissen wurde
+    if let Some(ref bid) = selected_bld {
+        if !colony.buildings.contains(bid) {
+            selected_bld = None;
+        }
+    }
+
+    let pano_h = if is_mobile { 120.0 } else { 155.0 };
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), pano_h), egui::Sense::click());
+    let painter = ui.painter_at(rect);
+    let (sky_col, hill_col, ground_col) = biome_panorama_palette(overview.biome);
+
+    // 1. Himmel + Sterne
+    let horizon_y = rect.min.y + rect.height() * 0.56;
+    painter.rect_filled(rect, 6.0, sky_col);
+    for i in 0..24_u32 {
+        let h = i.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let sx = rect.min.x + ((h & 0xFFFF) as f32 / 65535.0) * rect.width();
+        let sy = rect.min.y + (((h >> 16) & 0xFFFF) as f32 / 65535.0) * (rect.height() * 0.45);
+        painter.circle_filled(
+            egui::Pos2::new(sx, sy),
+            1.1_f32,
+            Color32::from_rgba_unmultiplied(230, 240, 255, 130),
+        );
+    }
+
+    // 2. Hügel / Horizont & Bodenfläche
+    for hill_i in 0..5 {
+        let hx = rect.min.x + rect.width() * (0.1 + hill_i as f32 * 0.21);
+        let hr = rect.height() * (0.34 + (hill_i % 2) as f32 * 0.08);
+        painter.circle_filled(egui::Pos2::new(hx, horizon_y + hr * 0.35), hr, hill_col);
+    }
+    let ground_rect = egui::Rect::from_min_max(egui::Pos2::new(rect.min.x, horizon_y), rect.max);
+    painter.rect_filled(ground_rect, 0.0, ground_col);
+
+    // 3. Gebaute Gebäude auf ihre jeweiligen Zonen-Slots verteilen (Orbit / Horizont / Oberfläche)
+    let mut orbit_blds = Vec::new();
+    let mut horizon_blds = Vec::new();
+    let mut surface_blds = Vec::new();
+    for bid in &colony.buildings {
+        match building_slot_zone(bid) {
+            BuildingSlotZone::Orbit => orbit_blds.push(bid),
+            BuildingSlotZone::Horizon => horizon_blds.push(bid),
+            BuildingSlotZone::Surface => surface_blds.push(bid),
+        }
+    }
+
+    let hover_pos = response.hover_pos();
+    let click_pos = if response.clicked() {
+        response.interact_pointer_pos()
+    } else {
+        None
+    };
+
+    let zones = [
+        (orbit_blds, rect.min.y + rect.height() * 0.24),
+        (horizon_blds, horizon_y - 4.0),
+        (surface_blds, rect.min.y + rect.height() * 0.78),
+    ];
+
+    for (list, row_y) in zones {
+        let count = list.len();
+        for (idx, bid) in list.into_iter().enumerate() {
+            let frac = (idx as f32 + 1.0) / (count as f32 + 1.0);
+            let cx = rect.min.x + 28.0 + frac * (rect.width() - 56.0).max(20.0);
+            let center = egui::Pos2::new(cx, row_y);
+            let is_sel = selected_bld.as_ref() == Some(bid);
+            let slot_rect = draw_building_slot(&painter, sprites, bid, center, is_sel);
+
+            if let Some(hp) = hover_pos {
+                if slot_rect.contains(hp) {
+                    if let Some(def) = engine.db().building(bid) {
+                        egui::show_tooltip_at_pointer(
+                            ui.ctx(),
+                            ui.layer_id(),
+                            egui::Id::new(("pano_bld_tip", bid.as_str())),
+                            |ui| {
+                                ui.label(RichText::new(i18n.building_name(def)).strong());
+                                ui.weak(building_bonus_summary(def, i18n));
+                                ui.small(i18n.t("panorama.click_hint"));
+                            },
+                        );
+                    }
+                }
+            }
+            if let Some(cp) = click_pos {
+                if slot_rect.contains(cp) {
+                    selected_bld = if is_sel { None } else { Some(bid.clone()) };
+                }
+            }
+        }
+    }
+
+    if colony.buildings.is_empty() {
+        painter.text(
+            egui::Pos2::new(rect.center().x, rect.max.y - 14.0),
+            egui::Align2::CENTER_BOTTOM,
+            i18n.t("panorama.empty_hint"),
+            egui::FontId::proportional(11.5),
+            Color32::from_rgba_unmultiplied(235, 240, 250, 200),
+        );
+    }
+
+    // Detail- & Abriss-Leiste für das ausgewählte Gebäude im Panorama
+    if let Some(bid) = selected_bld.clone() {
+        if let Some(def) = engine.db().building(&bid) {
+            let refund = (def.cost / 2).max(5);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(i18n.building_name(def)).strong());
+                ui.weak(building_bonus_summary(def, i18n));
+                let btn = i18n.tf("panorama.btn_demolish", &[("refund", &refund.to_string())]);
+                if ui
+                    .button(RichText::new(btn).color(Color32::from_rgb(255, 130, 130)))
+                    .clicked()
+                {
+                    cmd = Some(GameCommand::DemolishBuilding {
+                        colony_id: colony.id,
+                        building_id: bid.clone(),
+                    });
+                    selected_bld = None;
+                }
+            });
+        }
+    }
+
+    ui.ctx().data_mut(|d| d.insert_temp(sel_key, selected_bld));
     cmd
 }
 

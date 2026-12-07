@@ -38,6 +38,11 @@ pub enum GameCommand {
         colony_id: ColonyId,
         building_id: BuildingId,
     },
+    /// Reißt ein bestehendes Gebäude auf einer eigenen Kolonie ab und erstattet 50 % der Kosten (M32).
+    DemolishBuilding {
+        colony_id: ColonyId,
+        building_id: BuildingId,
+    },
     /// Fügt ein Schiff (gespeichertes Design) der Bauqueue einer Kolonie hinzu.
     QueueShip {
         colony_id: ColonyId,
@@ -282,6 +287,12 @@ pub enum GameEvent {
     BuildingCompleted {
         colony_id: ColonyId,
         building_id: BuildingId,
+    },
+    /// Ein bestehendes Gebäude wurde abgerissen.
+    BuildingDemolished {
+        colony_id: ColonyId,
+        building_id: BuildingId,
+        credits_refunded: i32,
     },
     /// Eine Flotte ist zu einem Zielsystem aufgebrochen.
     FleetDeparted {

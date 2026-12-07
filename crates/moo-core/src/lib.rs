@@ -432,6 +432,10 @@ impl GameEngine {
                 colony_id,
                 building_id,
             } => self.queue_building_for(player_id, colony_id, building_id),
+            GameCommand::DemolishBuilding {
+                colony_id,
+                building_id,
+            } => self.demolish_building(colony_id, building_id),
             GameCommand::QueueShip {
                 colony_id,
                 design_id,
@@ -875,6 +879,48 @@ impl GameEngine {
             ship_id,
             new_design_id,
             cost,
+        }])
+    }
+
+    fn demolish_building(
+        &mut self,
+        colony_id: ColonyId,
+        building_id: BuildingId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(col_idx) = self
+            .state
+            .colonies
+            .iter()
+            .position(|c| c.id == colony_id && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Eigene Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+        let Some(pos) = self.state.colonies[col_idx]
+            .buildings
+            .iter()
+            .position(|b| b == &building_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Gebäude '{}' existiert auf dieser Kolonie nicht.",
+                building_id.as_str()
+            )));
+        };
+
+        self.state.colonies[col_idx].buildings.remove(pos);
+        let refund = self
+            .db
+            .building(&building_id)
+            .map_or(10, |b| (b.cost / 2).max(5));
+        self.state.empire.credits += refund;
+
+        Ok(vec![GameEvent::BuildingDemolished {
+            colony_id,
+            building_id,
+            credits_refunded: refund,
         }])
     }
 

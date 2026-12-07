@@ -485,8 +485,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M32: Planeten-Oberfläche & Gebäude-Panorama (MoO2 / Civ-3-Ansicht)
-**Status:** Offen
+## [x] M32: Planeten-Oberfläche & Gebäude-Panorama (MoO2 / Civ-3-Ansicht)
+**Status:** Erledigt
 **Ziel:** Statt einer reinen Textliste zeigt der Planeten-Screen eine visuelle Landschaft mit allen gebauten Gebäuden auf der Oberfläche.
 
 - **Data / Layout (`moo-ui`):**
