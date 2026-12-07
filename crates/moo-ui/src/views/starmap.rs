@@ -182,8 +182,8 @@ pub fn draw_starmap(
     painter.rect_filled(rect, 0.0, Color32::from_rgb(8, 11, 20));
     draw_parallax_starfield(&painter, camera, rect);
 
-    // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21/M49: Orion erst nach Entdeckung sichtbar).
-    draw_nebulae_and_wormholes(&painter, state, i18n, camera, rect);
+    // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21/M49/M50).
+    draw_nebulae_and_wormholes(&painter, state, sprites, i18n, camera, rect);
 
     // Dyson-Sphären-Ringe & Pixelart-Sprite um Sterne mit Megastrukturen zeichnen (M29/M30).
     for (&sys_id, inst) in &state.megastructures {
@@ -489,31 +489,24 @@ fn draw_parallax_starfield(painter: &egui::Painter, camera: &StarmapCamera, rect
 fn draw_nebulae_and_wormholes(
     painter: &egui::Painter,
     state: &moo_core::GameState,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     camera: &StarmapCamera,
     rect: Rect,
 ) {
     let galaxy = &state.galaxy;
-    // Nebel-Wolken
-    for neb in &galaxy.nebulae {
+    // Organische prozedurale Nebel-Wolken (M50: gecachte LINEAR-Texturen ohne harte Kreiskanten)
+    let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    for (idx, neb) in galaxy.nebulae.iter().enumerate() {
         let center = camera.world_to_screen(Pos2::new(neb.x, neb.y), rect);
-        let r = neb.radius * camera.zoom;
-        let (c_outer, c_inner) = match neb.color_index % 3 {
-            0 => (
-                Color32::from_rgba_unmultiplied(125, 55, 175, 24),
-                Color32::from_rgba_unmultiplied(155, 80, 215, 34),
-            ),
-            1 => (
-                Color32::from_rgba_unmultiplied(40, 135, 160, 24),
-                Color32::from_rgba_unmultiplied(65, 175, 195, 34),
-            ),
-            _ => (
-                Color32::from_rgba_unmultiplied(170, 95, 55, 22),
-                Color32::from_rgba_unmultiplied(210, 125, 70, 32),
-            ),
-        };
-        painter.circle_filled(center, r, c_outer);
-        painter.circle_filled(center, r * 0.62, c_inner);
+        let side = neb.radius * 2.5 * camera.zoom;
+        let neb_rect = Rect::from_center_size(center, Vec2::splat(side));
+        if !rect.expand(side * 0.5).intersects(neb_rect) {
+            continue;
+        }
+        if let Some(tex) = sprites.nebula(neb.color_index as usize + idx) {
+            painter.image(tex.id(), neb_rect, uv, Color32::WHITE);
+        }
     }
 
     // Wurmloch-Verbindungen

@@ -1,6 +1,7 @@
 mod app;
 mod audio;
 mod i18n;
+mod nebula;
 mod responsive;
 mod sprites;
 mod theme;

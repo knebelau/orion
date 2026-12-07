@@ -738,8 +738,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M50: Organische Galaxie-Nebel (Prozedurale Wolken-Texturen)
-**Status:** Offen
+## [x] M50: Organische Galaxie-Nebel (Prozedurale Wolken-Texturen)
+**Status:** Erledigt
 **Ziel:** Die bisherigen runden Nebel-Kreise auf der Sternenkarte durch weiche, organisch geformte Gaswolken ersetzen, ohne die Lesbarkeit von Sternen und Routen zu beeinträchtigen.
 
 - **UI (`crates/moo-ui` – kein Umbau in `moo-core`):**

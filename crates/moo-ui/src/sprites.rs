@@ -162,6 +162,7 @@ pub struct SpriteAtlas {
     ship_transport: Option<TextureHandle>,
     buildings: BTreeMap<String, TextureHandle>,
     race_portraits: BTreeMap<String, TextureHandle>,
+    nebulae: Vec<TextureHandle>,
     mega_dyson_sphere: Option<TextureHandle>,
     event_anomaly: Option<TextureHandle>,
     event_ruins: Option<TextureHandle>,
@@ -185,6 +186,8 @@ impl SpriteAtlas {
                 race_portraits.insert(id.to_string(), tex);
             }
         }
+
+        let nebulae = crate::nebula::load_nebula_textures(ctx);
 
         Self {
             planet_gaia: load_png_texture(ctx, "planet_gaia", PLANET_GAIA),
@@ -219,6 +222,7 @@ impl SpriteAtlas {
             ship_transport: load_png_texture(ctx, "ship_transport", SHIP_TRANSPORT),
             buildings,
             race_portraits,
+            nebulae,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
             event_anomaly: load_png_texture(ctx, "event_anomaly", EVENT_ANOMALY),
             event_ruins: load_png_texture(ctx, "event_ruins", EVENT_RUINS),
@@ -292,6 +296,16 @@ impl SpriteAtlas {
         self.race_portraits
             .get(race_id)
             .or_else(|| self.race_portraits.get("terrans"))
+    }
+
+    /// Liefert eine gecachte organische Nebel-Wolken-Textur (LINEAR, M50).
+    #[must_use]
+    pub fn nebula(&self, index: usize) -> Option<&TextureHandle> {
+        if self.nebulae.is_empty() {
+            None
+        } else {
+            Some(&self.nebulae[index % self.nebulae.len()])
+        }
     }
 
     /// Liefert das Pixelart-Sprite für die Dyson-Sphäre.
