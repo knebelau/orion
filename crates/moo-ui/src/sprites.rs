@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use moo_core::{Biome, BuildingId, EventId, HullId};
 
@@ -13,6 +15,18 @@ const PLANET_BARREN: &[u8] = include_bytes!("../../../assets/sprites/planets/bar
 const PLANET_TOXIC: &[u8] = include_bytes!("../../../assets/sprites/planets/toxic.png");
 const PLANET_RADIATED: &[u8] = include_bytes!("../../../assets/sprites/planets/radiated.png");
 
+// Planeten-Panoramen (320x120 Pixelart PNGs, M33)
+const BIOME_PANO_GAIA: &[u8] = include_bytes!("../../../assets/sprites/biomes/gaia.png");
+const BIOME_PANO_TERRAN: &[u8] = include_bytes!("../../../assets/sprites/biomes/terran.png");
+const BIOME_PANO_OCEAN: &[u8] = include_bytes!("../../../assets/sprites/biomes/ocean.png");
+const BIOME_PANO_SWAMP: &[u8] = include_bytes!("../../../assets/sprites/biomes/swamp.png");
+const BIOME_PANO_ARID: &[u8] = include_bytes!("../../../assets/sprites/biomes/arid.png");
+const BIOME_PANO_DESERT: &[u8] = include_bytes!("../../../assets/sprites/biomes/desert.png");
+const BIOME_PANO_TUNDRA: &[u8] = include_bytes!("../../../assets/sprites/biomes/tundra.png");
+const BIOME_PANO_BARREN: &[u8] = include_bytes!("../../../assets/sprites/biomes/barren.png");
+const BIOME_PANO_TOXIC: &[u8] = include_bytes!("../../../assets/sprites/biomes/toxic.png");
+const BIOME_PANO_RADIATED: &[u8] = include_bytes!("../../../assets/sprites/biomes/radiated.png");
+
 // Schiffs-Sprites (32x32 Pixelart PNGs, inkl. Großkampfschiffe M27/M30)
 const SHIP_SCOUT: &[u8] = include_bytes!("../../../assets/sprites/ships/scout.png");
 const SHIP_COLONY: &[u8] = include_bytes!("../../../assets/sprites/ships/colony.png");
@@ -25,13 +39,73 @@ const SHIP_TITAN: &[u8] = include_bytes!("../../../assets/sprites/ships/titan.pn
 const SHIP_DOOM_STAR: &[u8] = include_bytes!("../../../assets/sprites/ships/doom_star.png");
 const SHIP_TRANSPORT: &[u8] = include_bytes!("../../../assets/sprites/ships/transport.png");
 
-// Koloniegebäude-Sprites (24x24 Pixelart PNGs, M30)
-const BLD_FARM: &[u8] = include_bytes!("../../../assets/sprites/buildings/farm.png");
-const BLD_FACTORY: &[u8] = include_bytes!("../../../assets/sprites/buildings/factory.png");
-const BLD_LAB: &[u8] = include_bytes!("../../../assets/sprites/buildings/lab.png");
-const BLD_TRADE: &[u8] = include_bytes!("../../../assets/sprites/buildings/trade.png");
-const BLD_SHIPYARD: &[u8] = include_bytes!("../../../assets/sprites/buildings/shipyard.png");
-const BLD_DEFENSE: &[u8] = include_bytes!("../../../assets/sprites/buildings/defense.png");
+// 1:1 Koloniegebäude-Sprites (32x32 Pixelart PNGs mit transparentem Hintergrund, M33)
+const BUILDING_SPRITES_EMBEDDED: &[(&str, &[u8])] = &[
+    (
+        "hydroponic_farm",
+        include_bytes!("../../../assets/sprites/buildings/hydroponic_farm.png"),
+    ),
+    (
+        "automated_factory",
+        include_bytes!("../../../assets/sprites/buildings/automated_factory.png"),
+    ),
+    (
+        "research_lab",
+        include_bytes!("../../../assets/sprites/buildings/research_lab.png"),
+    ),
+    (
+        "trade_hub",
+        include_bytes!("../../../assets/sprites/buildings/trade_hub.png"),
+    ),
+    (
+        "orbital_shipyard",
+        include_bytes!("../../../assets/sprites/buildings/orbital_shipyard.png"),
+    ),
+    (
+        "soil_enrichment",
+        include_bytes!("../../../assets/sprites/buildings/soil_enrichment.png"),
+    ),
+    (
+        "fusion_plant",
+        include_bytes!("../../../assets/sprites/buildings/fusion_plant.png"),
+    ),
+    (
+        "quantum_institute",
+        include_bytes!("../../../assets/sprites/buildings/quantum_institute.png"),
+    ),
+    (
+        "missile_base",
+        include_bytes!("../../../assets/sprites/buildings/missile_base.png"),
+    ),
+    (
+        "star_base",
+        include_bytes!("../../../assets/sprites/buildings/star_base.png"),
+    ),
+    (
+        "robo_miner_plant",
+        include_bytes!("../../../assets/sprites/buildings/robo_miner_plant.png"),
+    ),
+    (
+        "cloning_center",
+        include_bytes!("../../../assets/sprites/buildings/cloning_center.png"),
+    ),
+    (
+        "galactic_currency_exchange",
+        include_bytes!("../../../assets/sprites/buildings/galactic_currency_exchange.png"),
+    ),
+    (
+        "planetary_shield_gen",
+        include_bytes!("../../../assets/sprites/buildings/planetary_shield_gen.png"),
+    ),
+    (
+        "star_fortress",
+        include_bytes!("../../../assets/sprites/buildings/star_fortress.png"),
+    ),
+    (
+        "artemis_system_net",
+        include_bytes!("../../../assets/sprites/buildings/artemis_system_net.png"),
+    ),
+];
 
 // Megastruktur-Sprite (32x32 Pixelart PNG, M30)
 const MEGA_DYSON_SPHERE: &[u8] =
@@ -55,6 +129,16 @@ pub struct SpriteAtlas {
     planet_barren: Option<TextureHandle>,
     planet_toxic: Option<TextureHandle>,
     planet_radiated: Option<TextureHandle>,
+    pano_gaia: Option<TextureHandle>,
+    pano_terran: Option<TextureHandle>,
+    pano_ocean: Option<TextureHandle>,
+    pano_swamp: Option<TextureHandle>,
+    pano_arid: Option<TextureHandle>,
+    pano_desert: Option<TextureHandle>,
+    pano_tundra: Option<TextureHandle>,
+    pano_barren: Option<TextureHandle>,
+    pano_toxic: Option<TextureHandle>,
+    pano_radiated: Option<TextureHandle>,
     ship_scout: Option<TextureHandle>,
     ship_colony: Option<TextureHandle>,
     ship_frigate: Option<TextureHandle>,
@@ -65,12 +149,7 @@ pub struct SpriteAtlas {
     ship_titan: Option<TextureHandle>,
     ship_doom_star: Option<TextureHandle>,
     ship_transport: Option<TextureHandle>,
-    bld_farm: Option<TextureHandle>,
-    bld_factory: Option<TextureHandle>,
-    bld_lab: Option<TextureHandle>,
-    bld_trade: Option<TextureHandle>,
-    bld_shipyard: Option<TextureHandle>,
-    bld_defense: Option<TextureHandle>,
+    buildings: BTreeMap<String, TextureHandle>,
     mega_dyson_sphere: Option<TextureHandle>,
     event_anomaly: Option<TextureHandle>,
     event_ruins: Option<TextureHandle>,
@@ -82,6 +161,13 @@ impl SpriteAtlas {
     /// Lädt alle eingebetteten PNG-Sprites einmalig mit `TextureOptions::NEAREST` in den `egui::Context`.
     #[must_use]
     pub fn load(ctx: &Context) -> Self {
+        let mut buildings = BTreeMap::new();
+        for &(id, bytes) in BUILDING_SPRITES_EMBEDDED {
+            if let Some(tex) = load_png_texture(ctx, &format!("bld_{id}"), bytes) {
+                buildings.insert(id.to_string(), tex);
+            }
+        }
+
         Self {
             planet_gaia: load_png_texture(ctx, "planet_gaia", PLANET_GAIA),
             planet_terran: load_png_texture(ctx, "planet_terran", PLANET_TERRAN),
@@ -93,6 +179,16 @@ impl SpriteAtlas {
             planet_barren: load_png_texture(ctx, "planet_barren", PLANET_BARREN),
             planet_toxic: load_png_texture(ctx, "planet_toxic", PLANET_TOXIC),
             planet_radiated: load_png_texture(ctx, "planet_radiated", PLANET_RADIATED),
+            pano_gaia: load_png_texture(ctx, "pano_gaia", BIOME_PANO_GAIA),
+            pano_terran: load_png_texture(ctx, "pano_terran", BIOME_PANO_TERRAN),
+            pano_ocean: load_png_texture(ctx, "pano_ocean", BIOME_PANO_OCEAN),
+            pano_swamp: load_png_texture(ctx, "pano_swamp", BIOME_PANO_SWAMP),
+            pano_arid: load_png_texture(ctx, "pano_arid", BIOME_PANO_ARID),
+            pano_desert: load_png_texture(ctx, "pano_desert", BIOME_PANO_DESERT),
+            pano_tundra: load_png_texture(ctx, "pano_tundra", BIOME_PANO_TUNDRA),
+            pano_barren: load_png_texture(ctx, "pano_barren", BIOME_PANO_BARREN),
+            pano_toxic: load_png_texture(ctx, "pano_toxic", BIOME_PANO_TOXIC),
+            pano_radiated: load_png_texture(ctx, "pano_radiated", BIOME_PANO_RADIATED),
             ship_scout: load_png_texture(ctx, "ship_scout", SHIP_SCOUT),
             ship_colony: load_png_texture(ctx, "ship_colony", SHIP_COLONY),
             ship_frigate: load_png_texture(ctx, "ship_frigate", SHIP_FRIGATE),
@@ -103,12 +199,7 @@ impl SpriteAtlas {
             ship_titan: load_png_texture(ctx, "ship_titan", SHIP_TITAN),
             ship_doom_star: load_png_texture(ctx, "ship_doom_star", SHIP_DOOM_STAR),
             ship_transport: load_png_texture(ctx, "ship_transport", SHIP_TRANSPORT),
-            bld_farm: load_png_texture(ctx, "bld_farm", BLD_FARM),
-            bld_factory: load_png_texture(ctx, "bld_factory", BLD_FACTORY),
-            bld_lab: load_png_texture(ctx, "bld_lab", BLD_LAB),
-            bld_trade: load_png_texture(ctx, "bld_trade", BLD_TRADE),
-            bld_shipyard: load_png_texture(ctx, "bld_shipyard", BLD_SHIPYARD),
-            bld_defense: load_png_texture(ctx, "bld_defense", BLD_DEFENSE),
+            buildings,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
             event_anomaly: load_png_texture(ctx, "event_anomaly", EVENT_ANOMALY),
             event_ruins: load_png_texture(ctx, "event_ruins", EVENT_RUINS),
@@ -117,7 +208,7 @@ impl SpriteAtlas {
         }
     }
 
-    /// Liefert das Pixelart-Sprite für ein Planeten-Biom.
+    /// Liefert das Pixelart-Sprite für ein Planeten-Biom (32x32).
     #[must_use]
     pub fn planet(&self, biome: Biome) -> Option<&TextureHandle> {
         match biome {
@@ -131,6 +222,23 @@ impl SpriteAtlas {
             Biome::Barren => self.planet_barren.as_ref(),
             Biome::Toxic => self.planet_toxic.as_ref(),
             Biome::Radiated => self.planet_radiated.as_ref(),
+        }
+    }
+
+    /// Liefert das 320x120-Pixelart-Panorama für eine Planetenoberfläche (M33).
+    #[must_use]
+    pub fn biome_panorama(&self, biome: Biome) -> Option<&TextureHandle> {
+        match biome {
+            Biome::Gaia => self.pano_gaia.as_ref(),
+            Biome::Terran => self.pano_terran.as_ref(),
+            Biome::Ocean => self.pano_ocean.as_ref(),
+            Biome::Swamp => self.pano_swamp.as_ref(),
+            Biome::Arid => self.pano_arid.as_ref(),
+            Biome::Desert => self.pano_desert.as_ref(),
+            Biome::Tundra => self.pano_tundra.as_ref(),
+            Biome::Barren => self.pano_barren.as_ref(),
+            Biome::Toxic => self.pano_toxic.as_ref(),
+            Biome::Radiated => self.pano_radiated.as_ref(),
         }
     }
 
@@ -153,20 +261,10 @@ impl SpriteAtlas {
         }
     }
 
-    /// Liefert das Pixelart-Sprite für ein Koloniegebäude.
+    /// Liefert das 1:1-Pixelart-Sprite (32x32) für ein Koloniegebäude (M33).
     #[must_use]
     pub fn building(&self, building_id: &BuildingId) -> Option<&TextureHandle> {
-        match building_id.as_str() {
-            "hydroponic_farm" | "soil_enrichment" | "cloning_center" => self.bld_farm.as_ref(),
-            "automated_factory" | "fusion_plant" | "robo_miner_plant" => self.bld_factory.as_ref(),
-            "research_lab" | "quantum_institute" => self.bld_lab.as_ref(),
-            "trade_hub" | "galactic_currency_exchange" => self.bld_trade.as_ref(),
-            "orbital_shipyard" | "star_base" | "star_fortress" => self.bld_shipyard.as_ref(),
-            "missile_base" | "planetary_shield_gen" | "artemis_system_net" => {
-                self.bld_defense.as_ref()
-            }
-            _ => self.bld_factory.as_ref(),
-        }
+        self.buildings.get(building_id.as_str())
     }
 
     /// Liefert das Pixelart-Sprite für die Dyson-Sphäre.
@@ -219,6 +317,24 @@ mod tests {
             assert_eq!((img.width(), img.height()), (32, 32));
         }
 
+        let panoramas = [
+            BIOME_PANO_GAIA,
+            BIOME_PANO_TERRAN,
+            BIOME_PANO_OCEAN,
+            BIOME_PANO_SWAMP,
+            BIOME_PANO_ARID,
+            BIOME_PANO_DESERT,
+            BIOME_PANO_TUNDRA,
+            BIOME_PANO_BARREN,
+            BIOME_PANO_TOXIC,
+            BIOME_PANO_RADIATED,
+        ];
+        for bytes in panoramas {
+            let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+                .expect("Biom-Panorama-PNG muss dekodierbar sein");
+            assert_eq!((img.width(), img.height()), (320, 120));
+        }
+
         let ships = [
             SHIP_SCOUT,
             SHIP_COLONY,
@@ -237,18 +353,18 @@ mod tests {
             assert_eq!((img.width(), img.height()), (32, 32));
         }
 
-        let buildings = [
-            BLD_FARM,
-            BLD_FACTORY,
-            BLD_LAB,
-            BLD_TRADE,
-            BLD_SHIPYARD,
-            BLD_DEFENSE,
-        ];
-        for bytes in buildings {
-            let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        // 100%-Abdeckung: Jedes Gebäude aus buildings.ron hat ein eigenes 32x32 PNG!
+        let db = moo_core::GameDatabase::load_embedded().expect("Embedded DB");
+        for b in &db.buildings {
+            let found = BUILDING_SPRITES_EMBEDDED
+                .iter()
+                .find(|(id, _)| *id == b.id.as_str())
+                .unwrap_or_else(|| {
+                    panic!("Fehlendes 1:1 Gebäude-Sprite für '{}'", b.id.as_str())
+                });
+            let img = image::load_from_memory_with_format(found.1, image::ImageFormat::Png)
                 .expect("Gebäude-PNG muss dekodierbar sein");
-            assert_eq!((img.width(), img.height()), (24, 24));
+            assert_eq!((img.width(), img.height()), (32, 32));
         }
 
         let dyson = image::load_from_memory_with_format(MEGA_DYSON_SPHERE, image::ImageFormat::Png)

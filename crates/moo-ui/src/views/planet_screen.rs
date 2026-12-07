@@ -198,11 +198,13 @@ pub fn draw_planet_screen(
                         command = Some(cmd);
                     }
                     ui.add_space(10.0);
-                    if let Some(cmd) = draw_queue_card(ui, engine, i18n, colony) {
+                    if let Some(cmd) = draw_queue_card(ui, engine, sprites, i18n, colony) {
                         command = Some(cmd);
                     }
                     ui.add_space(10.0);
-                    if let Some(cmd) = draw_available_buildings_card(ui, engine, i18n, colony) {
+                    if let Some(cmd) =
+                        draw_available_buildings_card(ui, engine, sprites, i18n, colony)
+                    {
                         command = Some(cmd);
                     }
                     ui.add_space(10.0);
@@ -231,11 +233,13 @@ pub fn draw_planet_screen(
                 ScrollArea::vertical()
                     .id_salt("planet_screen_right")
                     .show(&mut columns[1], |ui| {
-                        if let Some(cmd) = draw_queue_card(ui, engine, i18n, colony) {
+                        if let Some(cmd) = draw_queue_card(ui, engine, sprites, i18n, colony) {
                             command = Some(cmd);
                         }
                         ui.add_space(10.0);
-                        if let Some(cmd) = draw_available_buildings_card(ui, engine, i18n, colony) {
+                        if let Some(cmd) =
+                            draw_available_buildings_card(ui, engine, sprites, i18n, colony)
+                        {
                             command = Some(cmd);
                         }
                         ui.add_space(10.0);
@@ -511,33 +515,68 @@ fn biome_panorama_palette(biome: moo_core::Biome) -> (Color32, Color32, Color32)
     }
 }
 
-/// Gekapselte Slot-Zeichenfunktion für ein Gebäude in der Planeten-Landschaft (M32).
+/// Gekapselte Slot-Zeichenfunktion für ein Gebäude in der Planeten-Landschaft (M32/M33).
+/// Nutzt ganzzahlige Skalierung (`scale` × 32 px), Bodenschatten und Hover-/Auswahl-Highlight.
+#[allow(clippy::too_many_arguments)]
 fn draw_building_slot(
     painter: &egui::Painter,
     sprites: &SpriteAtlas,
     building_id: &moo_core::BuildingId,
+    zone: BuildingSlotZone,
     center: egui::Pos2,
+    scale: u32,
+    hovered: bool,
     selected: bool,
 ) -> egui::Rect {
-    let slot_rect = egui::Rect::from_center_size(center, Vec2::splat(30.0));
-    if selected {
-        painter.rect_stroke(
-            slot_rect.expand(2.0),
-            4.0,
-            egui::Stroke::new(2.0_f32, Color32::from_rgb(255, 220, 90)),
-            egui::StrokeKind::Outside,
+    let px = (32 * scale.max(1)) as f32;
+    let snapped = egui::Pos2::new(center.x.round(), center.y.round());
+    let slot_rect = egui::Rect::from_center_size(snapped, Vec2::splat(px));
+
+    // Bodenschatten für Horizont- und Oberflächengebäude
+    if matches!(zone, BuildingSlotZone::Horizon | BuildingSlotZone::Surface) {
+        let shadow_rect = egui::Rect::from_center_size(
+            egui::Pos2::new(snapped.x, slot_rect.max.y - 2.0),
+            Vec2::new(px * 0.78, (3 * scale.max(1)) as f32),
+        );
+        painter.rect_filled(
+            shadow_rect,
+            px * 0.15,
+            Color32::from_rgba_unmultiplied(0, 0, 0, 105),
         );
     }
+
     if let Some(tex) = sprites.building(building_id) {
         let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0));
         painter.image(tex.id(), slot_rect, uv, Color32::WHITE);
     } else {
         painter.rect_filled(slot_rect.shrink(4.0), 3.0, Color32::from_rgb(140, 185, 225));
     }
+
+    if selected {
+        painter.rect_stroke(
+            slot_rect.expand(2.0),
+            2.0,
+            egui::Stroke::new(2.0_f32, Color32::from_rgb(255, 220, 90)),
+            egui::StrokeKind::Outside,
+        );
+    } else if hovered {
+        painter.rect_filled(
+            slot_rect,
+            2.0,
+            Color32::from_rgba_unmultiplied(255, 255, 255, 28),
+        );
+        painter.rect_stroke(
+            slot_rect.expand(1.0),
+            2.0,
+            egui::Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(210, 240, 255, 230)),
+            egui::StrokeKind::Outside,
+        );
+    }
+
     slot_rect
 }
 
-/// Zeichnet das visuelle Planeten-Panorama mit Himmel, Horizont, Biom-Landschaft und gebauten Gebäuden (M32).
+/// Zeichnet das visuelle Planeten-Panorama mit Pixelart-Biom-Hintergrund und 1:1-Gebäude-Sprites (M32/M33).
 fn draw_planet_panorama(
     ui: &mut egui::Ui,
     engine: &GameEngine,
@@ -561,36 +600,46 @@ fn draw_planet_panorama(
         }
     }
 
-    let pano_h = if is_mobile { 120.0 } else { 155.0 };
+    let pano_h = if is_mobile { 120.0 } else { 186.0 };
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), pano_h), egui::Sense::click());
     let painter = ui.painter_at(rect);
-    let (sky_col, hill_col, ground_col) = biome_panorama_palette(overview.biome);
-
-    // 1. Himmel + Sterne
     let horizon_y = rect.min.y + rect.height() * 0.56;
-    painter.rect_filled(rect, 6.0, sky_col);
-    for i in 0..24_u32 {
-        let h = i.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let sx = rect.min.x + ((h & 0xFFFF) as f32 / 65535.0) * rect.width();
-        let sy = rect.min.y + (((h >> 16) & 0xFFFF) as f32 / 65535.0) * (rect.height() * 0.45);
-        painter.circle_filled(
-            egui::Pos2::new(sx, sy),
-            1.1_f32,
-            Color32::from_rgba_unmultiplied(230, 240, 255, 130),
+
+    // 1. Pixelart-Biom-Panorama (320x120 NEAREST) mit prozeduralem Fallback
+    if let Some(pano_tex) = sprites.biome_panorama(overview.biome) {
+        let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0));
+        painter.image(pano_tex.id(), rect, uv, Color32::WHITE);
+        painter.rect_stroke(
+            rect,
+            4.0,
+            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(120, 145, 180, 95)),
+            egui::StrokeKind::Inside,
         );
+    } else {
+        let (sky_col, hill_col, ground_col) = biome_panorama_palette(overview.biome);
+        painter.rect_filled(rect, 6.0, sky_col);
+        for i in 0..24_u32 {
+            let h = i.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let sx = rect.min.x + ((h & 0xFFFF) as f32 / 65535.0) * rect.width();
+            let sy = rect.min.y + (((h >> 16) & 0xFFFF) as f32 / 65535.0) * (rect.height() * 0.45);
+            painter.circle_filled(
+                egui::Pos2::new(sx, sy),
+                1.1_f32,
+                Color32::from_rgba_unmultiplied(230, 240, 255, 130),
+            );
+        }
+        for hill_i in 0..5 {
+            let hx = rect.min.x + rect.width() * (0.1 + hill_i as f32 * 0.21);
+            let hr = rect.height() * (0.34 + (hill_i % 2) as f32 * 0.08);
+            painter.circle_filled(egui::Pos2::new(hx, horizon_y + hr * 0.35), hr, hill_col);
+        }
+        let ground_rect =
+            egui::Rect::from_min_max(egui::Pos2::new(rect.min.x, horizon_y), rect.max);
+        painter.rect_filled(ground_rect, 0.0, ground_col);
     }
 
-    // 2. Hügel / Horizont & Bodenfläche
-    for hill_i in 0..5 {
-        let hx = rect.min.x + rect.width() * (0.1 + hill_i as f32 * 0.21);
-        let hr = rect.height() * (0.34 + (hill_i % 2) as f32 * 0.08);
-        painter.circle_filled(egui::Pos2::new(hx, horizon_y + hr * 0.35), hr, hill_col);
-    }
-    let ground_rect = egui::Rect::from_min_max(egui::Pos2::new(rect.min.x, horizon_y), rect.max);
-    painter.rect_filled(ground_rect, 0.0, ground_col);
-
-    // 3. Gebaute Gebäude auf ihre jeweiligen Zonen-Slots verteilen (Orbit / Horizont / Oberfläche)
+    // 2. Gebaute Gebäude auf ihre jeweiligen Zonen-Slots verteilen (Orbit / Horizont / Oberfläche)
     let mut orbit_blds = Vec::new();
     let mut horizon_blds = Vec::new();
     let mut surface_blds = Vec::new();
@@ -609,35 +658,49 @@ fn draw_planet_panorama(
         None
     };
 
+    // Ganzzahlige Skalierung: 1x (32px) mobil, 2x (64px) auf Desktop
+    let sprite_scale: u32 = if is_mobile { 1 } else { 2 };
+    let slot_px = (32 * sprite_scale) as f32;
+
     let zones = [
-        (orbit_blds, rect.min.y + rect.height() * 0.24),
-        (horizon_blds, horizon_y - 4.0),
-        (surface_blds, rect.min.y + rect.height() * 0.78),
+        (BuildingSlotZone::Orbit, orbit_blds, rect.min.y + rect.height() * 0.21),
+        (BuildingSlotZone::Horizon, horizon_blds, rect.min.y + rect.height() * 0.53),
+        (BuildingSlotZone::Surface, surface_blds, rect.min.y + rect.height() * 0.79),
     ];
 
-    for (list, row_y) in zones {
+    for (zone, list, row_y) in zones {
         let count = list.len();
         for (idx, bid) in list.into_iter().enumerate() {
             let frac = (idx as f32 + 1.0) / (count as f32 + 1.0);
-            let cx = rect.min.x + 28.0 + frac * (rect.width() - 56.0).max(20.0);
-            let center = egui::Pos2::new(cx, row_y);
+            let margin = (slot_px * 0.6).max(28.0);
+            let cx = rect.min.x + margin + frac * (rect.width() - margin * 2.0).max(20.0);
+            let center = egui::Pos2::new(cx.round(), row_y.round());
+            let hit_rect = egui::Rect::from_center_size(center, Vec2::splat(slot_px));
+            let is_hovered = hover_pos.is_some_and(|hp| hit_rect.contains(hp));
             let is_sel = selected_bld.as_ref() == Some(bid);
-            let slot_rect = draw_building_slot(&painter, sprites, bid, center, is_sel);
+            let slot_rect = draw_building_slot(
+                &painter,
+                sprites,
+                bid,
+                zone,
+                center,
+                sprite_scale,
+                is_hovered,
+                is_sel,
+            );
 
-            if let Some(hp) = hover_pos {
-                if slot_rect.contains(hp) {
-                    if let Some(def) = engine.db().building(bid) {
-                        egui::show_tooltip_at_pointer(
-                            ui.ctx(),
-                            ui.layer_id(),
-                            egui::Id::new(("pano_bld_tip", bid.as_str())),
-                            |ui| {
-                                ui.label(RichText::new(i18n.building_name(def)).strong());
-                                ui.weak(building_bonus_summary(def, i18n));
-                                ui.small(i18n.t("panorama.click_hint"));
-                            },
-                        );
-                    }
+            if is_hovered {
+                if let Some(def) = engine.db().building(bid) {
+                    egui::show_tooltip_at_pointer(
+                        ui.ctx(),
+                        ui.layer_id(),
+                        egui::Id::new(("pano_bld_tip", bid.as_str())),
+                        |ui| {
+                            ui.label(RichText::new(i18n.building_name(def)).strong());
+                            ui.weak(building_bonus_summary(def, i18n));
+                            ui.small(i18n.t("panorama.click_hint"));
+                        },
+                    );
                 }
             }
             if let Some(cp) = click_pos {
@@ -707,7 +770,7 @@ fn draw_built_structures_card(
                 if let Some(def) = engine.db().building(building_id) {
                     ui.horizontal(|ui| {
                         if let Some(tex) = sprites.building(building_id) {
-                            ui.add(egui::Image::new((tex.id(), Vec2::splat(24.0))));
+                            ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
                         }
                         ui.vertical(|ui| {
                             ui.label(RichText::new(i18n.building_name(def)).strong());
@@ -728,6 +791,7 @@ fn draw_built_structures_card(
 fn draw_queue_card(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     colony: &Colony,
 ) -> Option<GameCommand> {
@@ -780,6 +844,17 @@ fn draw_queue_card(
                 };
 
                 ui.horizontal(|ui| {
+                    if let BuildTarget::Building(id) = &item.target {
+                        if let Some(tex) = sprites.building(id) {
+                            ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
+                        }
+                    } else if let BuildTarget::Ship(id) = &item.target {
+                        if let Some(design) = engine.state().ship_design(*id) {
+                            if let Some(tex) = sprites.ship(&design.hull_id, false) {
+                                ui.add(egui::Image::new((tex.id(), Vec2::splat(24.0))));
+                            }
+                        }
+                    }
                     ui.label(RichText::new(format!("{}. {}", idx + 1, name)).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
@@ -866,6 +941,7 @@ fn draw_queue_card(
 fn draw_available_buildings_card(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     colony: &Colony,
 ) -> Option<GameCommand> {
@@ -890,6 +966,9 @@ fn draw_available_buildings_card(
                     None => "∞".to_string(),
                 };
                 ui.horizontal(|ui| {
+                    if let Some(tex) = sprites.building(&def.id) {
+                        ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
+                    }
                     ui.label(RichText::new(i18n.building_name(def)).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(i18n.t("colony.buildings.build")).clicked() {

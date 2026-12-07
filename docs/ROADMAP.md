@@ -501,8 +501,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M33: Pixelart für Planetenoberflächen & alle Gebäude
-**Status:** Offen
+## [x] M33: Pixelart für Planetenoberflächen & alle Gebäude
+**Status:** Erledigt
 **Ziel:** Jedes Planeten-Biom erhält ein eigenes Pixelart-Panorama und jedes Gebäude aus `buildings.ron` ein eigenes transparentes Pixelart-Sprite – gestochen scharf gerendert in `egui`.
 
 - **Pixelart-Spezifikation & Assets (`assets/sprites/`):**
