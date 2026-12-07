@@ -165,6 +165,11 @@ pub enum GameCommand {
         fleet_id: FleetId,
         colony_id: ColonyId,
     },
+    /// Verhängt oder hebt eine Blockade über eine feindliche Kolonie (kappt Handel, M99).
+    BlockadeColony {
+        fleet_id: FleetId,
+        colony_id: ColonyId,
+    },
     /// Führt eine Bodeninvasion mit Truppentransportern zur Eroberung einer feindlichen Kolonie durch.
     InvadeColony {
         fleet_id: FleetId,
@@ -707,6 +712,8 @@ pub enum GameEvent {
     RepeatableTechCompleted { tech: RepeatableTech, new_level: u32 },
     /// Ein System, Planet, Schiff oder eine Flotte wurde umbenannt (M94).
     EntityRenamed { new_name: String },
+    /// Eine Kolonie wurde blockiert oder die Blockade aufgehoben (M99).
+    ColonyBlockaded { colony_id: ColonyId, active: bool },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

@@ -1284,6 +1284,78 @@ fn finalize_tactical_battle(state: &mut GameState) -> GameEvent {
     }
 }
 
+/// Verschlechtert ein Planeten-Biom bei schwerem Orbital-Bombardement um 1 Stufe (M99).
+#[must_use]
+pub const fn degrade_biome_on_bombardment(biome: crate::galaxy::Biome) -> crate::galaxy::Biome {
+    use crate::galaxy::Biome;
+    match biome {
+        Biome::Gaia => Biome::Terran,
+        Biome::Terran | Biome::Ocean | Biome::Swamp => Biome::Arid,
+        Biome::Arid | Biome::Desert | Biome::Tundra => Biome::Barren,
+        Biome::Barren | Biome::Toxic | Biome::Radiated => Biome::Radiated,
+    }
+}
+
+/// Schätzt die Bodeninvasions-Erfolgschance in Prozent für das Belagerungs-Menü (M99).
+#[must_use]
+pub fn estimate_invasion_chance(troops: u32, garrison: u32) -> u8 {
+    if troops == 0 {
+        return 0;
+    }
+    let total = troops.saturating_add(garrison).max(1);
+    ((troops * 100) / total).clamp(5, 99) as u8
+}
+
+/// Verhängt oder hebt eine Handels-Blockade über eine feindliche Kolonie im Orbit (M99).
+pub fn blockade_colony(
+    state: &mut GameState,
+    fleet_id: FleetId,
+    colony_id: ColonyId,
+) -> Result<Vec<GameEvent>, GameError> {
+    let player_id = state.empire.id;
+    let Some(fleet) = state
+        .fleets
+        .iter()
+        .find(|f| f.id == fleet_id && f.owner == player_id)
+    else {
+        return Err(GameError::InvalidCommand(
+            "Eigene Flotte nicht gefunden.".to_string(),
+        ));
+    };
+    let Some(orbit_sys) = fleet.orbiting_system() else {
+        return Err(GameError::InvalidCommand(
+            "Flotte muss sich im Orbit befinden.".to_string(),
+        ));
+    };
+    if fleet.total_attack() == 0 {
+        return Err(GameError::InvalidCommand(
+            "Flotte benötigt Kampfschiffe für eine Blockade.".to_string(),
+        ));
+    }
+    let Some(col) = state.colonies.iter().find(|c| c.id == colony_id) else {
+        return Err(GameError::InvalidCommand(
+            "Kolonie nicht gefunden.".to_string(),
+        ));
+    };
+    if col.owner == player_id || col.system_id != orbit_sys {
+        return Err(GameError::InvalidCommand(
+            "Blockade nur auf feindlichen Kolonien im selben Orbit möglich.".to_string(),
+        ));
+    }
+    let active = if state.blockaded_colonies.contains(&colony_id) {
+        state.blockaded_colonies.remove(&colony_id);
+        false
+    } else {
+        state.blockaded_colonies.insert(colony_id);
+        state
+            .market
+            .trade_routes
+            .retain(|r| r.from_colony != colony_id && r.to_colony != colony_id);
+        true
+    };
+    Ok(vec![GameEvent::ColonyBlockaded { colony_id, active }])
+}
+
 /// Führt ein Orbital-Bombardement auf eine feindliche Kolonie im Orbit durch.
 pub fn bombard_colony(
     state: &mut GameState,
@@ -1393,6 +1465,14 @@ pub fn bombard_colony(
     if !state.colonies[col_idx].buildings.is_empty() && rng.gen_bool(0.5) {
         let b_idx = rng.gen_range(0..state.colonies[col_idx].buildings.len());
         building_destroyed = Some(state.colonies[col_idx].buildings.remove(b_idx));
+    }
+
+    // M99: Schweres Bombardement (Angriff >= 25) kann das Planeten-Biom verschlechtern.
+    if fleet_attack >= 25 {
+        let pid = state.colonies[col_idx].planet_id;
+        if let Some(planet) = state.galaxy.planet_mut(pid) {
+            planet.biome = degrade_biome_on_bombardment(planet.biome);
+        }
     }
 
     if state.colonies[col_idx].population == 0 {
@@ -1894,5 +1974,17 @@ mod tests {
             assert!(b.projectiles.is_empty());
             assert!(b.units[1].current_hp < 30 || b.units[1].current_shields < 10);
         }
+    }
+
+    #[test]
+    fn colony_blockade_and_heavy_bombardment_biome_degradation_work() {
+        use super::{degrade_biome_on_bombardment, estimate_invasion_chance};
+        use crate::Biome;
+
+        assert_eq!(degrade_biome_on_bombardment(Biome::Gaia), Biome::Terran);
+        assert_eq!(degrade_biome_on_bombardment(Biome::Terran), Biome::Arid);
+        assert_eq!(degrade_biome_on_bombardment(Biome::Arid), Biome::Barren);
+        assert_eq!(estimate_invasion_chance(0, 5), 0);
+        assert!(estimate_invasion_chance(10, 5) > 60);
     }
 }

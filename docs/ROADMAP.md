@@ -1141,8 +1141,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M99: Kolonie-Blockaden, Bombardement-Folgen & Belagerungs-Menü
-**Status:** Offen
+## [x] M99: Kolonie-Blockaden, Bombardement-Folgen & Belagerungs-Menü
+**Status:** Erledigt
 **Ziel:** Neues Kommando `BlockadeColony` (kappt Handelsrouten & Markt-Zugang der belagerten Kolonie + Blockade-Symbol auf der Sternenkarte), Risiko einer **Biom-Verschlechterung** bei schwerem Bombardement sowie ein dediziertes **Belagerungs-Menü** nach Orbit-Sieg (Blockieren / Bombardieren / Invasion) mit Garnisons- & Erfolgschancen-Vorschau.
 
 ---

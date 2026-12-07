@@ -698,6 +698,14 @@ impl EventLog {
                     key: "events.log.entity_renamed",
                     args: vec![("turn", turn.to_string()), ("name", new_name.clone())],
                 }),
+                GameEvent::ColonyBlockaded { active, .. } => Some(LogEntry::Keyed {
+                    key: if *active {
+                        "events.log.colony_blockaded"
+                    } else {
+                        "events.log.colony_unblockaded"
+                    },
+                    args: vec![("turn", turn.to_string())],
+                }),
             };
 
             if let Some(entry) = entry {

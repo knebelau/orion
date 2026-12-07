@@ -1184,5 +1184,11 @@
   "tactical.ability.overcharge": "Shield+",
   "tactical.ability.repair": "Repair",
 
+  "colony.btn_blockade": "Blockade",
+  "colony.btn_unblockade": "Lift Blockade",
+  "colony.siege_chance": "Invasion: {pct}%",
+  "events.log.colony_blockaded": "[T{turn}] Trade blockade established over enemy colony!",
+  "events.log.colony_unblockaded": "[T{turn}] Colony blockade lifted.",
+
   "system.unknown_name": "Unknown System"
 }

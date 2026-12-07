@@ -108,9 +108,10 @@ pub use state::{
     VictoryKind, AI_EMPIRE_ID, BASE_DETECTION_RADIUS, BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
 };
 pub use tactical::{
-    determine_hit_arc, ShieldArc, ShieldQuadrants, TacticalAbility, TacticalBattle,
-    TacticalFacing, TacticalProjectile, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID,
-    STAR_BASE_BUILDING_ID, TACTICAL_GRID_H, TACTICAL_GRID_W,
+    degrade_biome_on_bombardment, determine_hit_arc, estimate_invasion_chance, ShieldArc,
+    ShieldQuadrants, TacticalAbility, TacticalBattle, TacticalFacing, TacticalProjectile,
+    TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID, TACTICAL_GRID_H,
+    TACTICAL_GRID_W,
 };
 pub use tech::{
     compute_tech_path, RepeatableTech, ResearchBreakthrough, ResearchDiscipline, ResearchState,
@@ -600,6 +601,10 @@ impl GameEngine {
                 fleet_id,
                 colony_id,
             } => tactical::bombard_colony(&mut self.state, fleet_id, colony_id),
+            GameCommand::BlockadeColony {
+                fleet_id,
+                colony_id,
+            } => tactical::blockade_colony(&mut self.state, fleet_id, colony_id),
             GameCommand::InvadeColony {
                 fleet_id,
                 colony_id,

@@ -625,6 +625,18 @@ fn draw_foreign_colony_section(
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 if let Some(f) = bombard_fleet {
+                    let is_blockaded = state.blockaded_colonies.contains(&colony.id);
+                    let blk_key = if is_blockaded {
+                        "colony.btn_unblockade"
+                    } else {
+                        "colony.btn_blockade"
+                    };
+                    if ui.button(i18n.t(blk_key)).clicked() {
+                        cmd = Some(GameCommand::BlockadeColony {
+                            fleet_id: f.id,
+                            colony_id: colony.id,
+                        });
+                    }
                     if ui
                         .button(
                             RichText::new(i18n.t("colony.btn_bombard"))
@@ -640,6 +652,11 @@ fn draw_foreign_colony_section(
                 }
                 if let Some(f) = invade_fleet {
                     let troops = f.troop_capacity();
+                    let chance = moo_core::estimate_invasion_chance(troops, colony.population);
+                    ui.small(i18n.tf(
+                        "colony.siege_chance",
+                        &[("pct", &chance.to_string())],
+                    ));
                     if ui
                         .button(
                             RichText::new(i18n.tf(

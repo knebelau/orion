@@ -1184,5 +1184,11 @@
   "tactical.ability.overcharge": "Schild+",
   "tactical.ability.repair": "Reparatur",
 
+  "colony.btn_blockade": "Blockieren",
+  "colony.btn_unblockade": "Blockade aufheben",
+  "colony.siege_chance": "Invasion: {pct}%",
+  "events.log.colony_blockaded": "[R{turn}] Handelsblockade über feindliche Kolonie verhängt!",
+  "events.log.colony_unblockaded": "[R{turn}] Kolonie-Blockade aufgehoben.",
+
   "system.unknown_name": "Unbekanntes System"
 }

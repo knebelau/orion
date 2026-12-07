@@ -372,6 +372,20 @@ pub fn draw_starmap(
             }
         }
 
+        // M99: Rotes Blockade-Symbol für belagerte Kolonien im System
+        if explored
+            && state
+                .colonies
+                .iter()
+                .any(|c| c.system_id == system.id && state.blockaded_colonies.contains(&c.id))
+        {
+            painter.circle_stroke(
+                pos,
+                core_radius + 8.0,
+                Stroke::new(2.0_f32, Color32::from_rgb(255, 75, 75)),
+            );
+        }
+
         // Dezenter Entdeckungs-Ring für `Detected`-Systeme.
         if !explored {
             painter.circle_stroke(

@@ -182,6 +182,9 @@ pub struct GameState {
     /// Systeme mit aktivem Subraum-Blockierer (M83).
     #[serde(default)]
     pub snared_systems: BTreeSet<SystemId>,
+    /// Blockierte Kolonien (Handelsrouten & Markt-Zugang gekappt, M99).
+    #[serde(default)]
+    pub blockaded_colonies: BTreeSet<ColonyId>,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -516,6 +519,7 @@ impl GameState {
             midgame_crisis: crate::diplomacy::MidGameCrisisState::default(),
             precursor: crate::diplomacy::PrecursorState::default(),
             snared_systems: BTreeSet::new(),
+            blockaded_colonies: BTreeSet::new(),
             relations,
             game_result: None,
             next_colony_id,
