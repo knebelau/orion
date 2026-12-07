@@ -659,3 +659,17 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Echte Pixelart-Schiffssprites auf dem Taktik-Raster, animierte Laser-/Plasma-/Raketen-Projektile, Schild-Aufleuchten und kleine Pixel-Explosionen.
 - **WebAudio-Ambient-Synth (`crates/moo-ui/src/audio.rs`):**
   - Dezente, abschaltbare prozedurale Weltraum-Atmosphäre per WebAudio API (keine externen Audio-Dateien nötig).
+
+---
+
+## [ ] M45: Visueller Forschungsbaum (Interaktiver Tech-Graph)
+**Status:** Offen
+**Ziel:** Den bestehenden Forschungs-Screen um eine echte, grafische Baum-Ansicht mit Knoten, Stufen-Spalten und Verbindungslinien (Voraussetzungen -> Folge-Techs) erweitern.
+
+- **Darstellung (`crates/moo-ui/src/views/tech.rs`):**
+  - Umschaltbar zwischen kompakter Listen-/Felder-Ansicht und **Forschungsbaum-Ansicht** (`egui::Painter` in horizontal/vertikal scrollbarem Canvas).
+  - Technologien nach Forschungsfeld (farbcodiert) und Tech-Stufe (Spalten Tier 1 -> Tier 5) angeordnet.
+  - Sichtbare Verbindungslinien zwischen Voraussetzungen und Folge-Techs (hervorgehoben bei Hover/Auswahl).
+  - Status-Badges pro Knoten: *Erforscht* (Grün), *Aktiv* (Cyan + Fortschrittsbalken), *Verfügbar* (Klick startet Forschung), *Gesperrt* (Gedimmt) und *Übersprungen* (bei 1-aus-N-Stufenwahl).
+  - Hover-/Detail-Tooltip zeigt alle freigeschalteten Gebäude, Waffen, Rümpfe und Subsysteme inkl. Pixelart-Icons.
+- **Mobile-Support:** Horizontal scrollbarer Baum oder automatischer Wechsel in die kompakte Felder-Ansicht.
