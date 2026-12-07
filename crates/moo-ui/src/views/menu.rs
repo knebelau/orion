@@ -33,6 +33,7 @@ pub struct NewGameSetupState {
     pub custom_race_name: String,
     pub custom_traits: Vec<TraitId>,
     pub hyperlane_mode: bool,
+    pub galaxy_shape: moo_core::GalaxyShape,
     pub ethic: moo_core::EmpireEthic,
     seed_nonce: u64,
 }
@@ -51,6 +52,7 @@ impl Default for NewGameSetupState {
             custom_race_name: "Nova-Republik".to_string(),
             custom_traits: vec![TraitId("thrifty".to_string())],
             hyperlane_mode: false,
+            galaxy_shape: moo_core::GalaxyShape::Elliptical,
             ethic: moo_core::EmpireEthic::default(),
             seed_nonce: 1,
         }
@@ -142,6 +144,7 @@ impl NewGameSetupState {
             custom_system_count: None,
             player_race,
             hyperlane_mode: self.hyperlane_mode,
+            galaxy_shape: self.galaxy_shape,
             ethic: self.ethic,
         })
     }
@@ -374,6 +377,20 @@ pub fn draw_new_game_setup(
                                         .clicked()
                                     {
                                         setup.galaxy_size = size;
+                                    }
+                                }
+                            });
+
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(i18n.t("setup.galaxy_shape")).strong());
+                            ui.horizontal_wrapped(|ui| {
+                                for shape in moo_core::GalaxyShape::all() {
+                                    let key = format!("setup.shape.{}", shape.key());
+                                    if ui
+                                        .selectable_label(setup.galaxy_shape == shape, i18n.t(&key))
+                                        .clicked()
+                                    {
+                                        setup.galaxy_shape = shape;
                                     }
                                 }
                             });

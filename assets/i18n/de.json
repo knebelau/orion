@@ -1142,5 +1142,12 @@
   "turn_report.item.crisis": "ALARM: Galaktische Bedrohung bei {system}!",
   "turn_report.item.leader_level": "Anführer erreichte Stufe {level}",
 
+  "setup.galaxy_shape": "Galaxie-Form:",
+  "setup.shape.elliptical": "Elliptisch",
+  "setup.shape.spiral2": "2-Arm-Spirale",
+  "setup.shape.spiral4": "4-Arm-Spirale",
+  "setup.shape.ring": "Ring-Galaxie",
+  "setup.shape.cluster": "Insel-Cluster",
+
   "system.unknown_name": "Unbekanntes System"
 }

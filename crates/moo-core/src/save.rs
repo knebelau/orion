@@ -104,6 +104,7 @@ mod tests {
             player_race: RaceSelection::Preset(RaceId("terrans".to_string())),
             hyperlane_mode: false,
             ethic: crate::EmpireEthic::default(),
+            galaxy_shape: crate::GalaxyShape::Elliptical,
         };
         let mut engine = GameEngine::from_config(&cfg).expect("New game");
         let colony_id = engine.player_colony_ids()[0];

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     data::GameDatabase,
-    galaxy::{DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT},
+    galaxy::{GalaxyShape, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT},
     politics::EmpireEthic,
     race::{validate_trait_selection, RaceSelection},
 };
@@ -139,6 +139,9 @@ pub struct GameConfig {
     /// Politische Ausrichtung / Ethik des Spieler-Imperiums (M67).
     #[serde(default)]
     pub ethic: EmpireEthic,
+    /// Galaxie-Topologie / Form (M91).
+    #[serde(default)]
+    pub galaxy_shape: GalaxyShape,
 }
 
 impl Default for GameConfig {
@@ -152,6 +155,7 @@ impl Default for GameConfig {
             player_race: RaceSelection::default(),
             hyperlane_mode: false,
             ethic: EmpireEthic::default(),
+            galaxy_shape: GalaxyShape::Elliptical,
         }
     }
 }
@@ -374,5 +378,28 @@ mod tests {
             1000,
             "All 1,000 star systems must have unique names"
         );
+    }
+
+    #[test]
+    fn galaxy_shapes_generate_distinct_deterministic_topologies() {
+        use crate::{Galaxy, GalaxyShape};
+
+        for shape in GalaxyShape::all() {
+            let g1 = Galaxy::generate_with_options(123, 40, true, shape);
+            let g2 = Galaxy::generate_with_options(123, 40, true, shape);
+            assert_eq!(g1.systems.len(), 40);
+            assert_eq!(g1, g2, "Shape {:?} must be deterministic", shape);
+        }
+
+        // Ring-Galaxie lässt das Zentrum frei
+        let ring = Galaxy::generate_with_options(123, 40, false, GalaxyShape::Ring);
+        let cx = ring.width * 0.5;
+        let cy = ring.height * 0.5;
+        let in_core = ring
+            .systems
+            .iter()
+            .filter(|s| (s.x - cx).hypot(s.y - cy) < ring.height * 0.18)
+            .count();
+        assert_eq!(in_core, 0, "Ring galaxy must keep the galactic core empty");
     }
 }

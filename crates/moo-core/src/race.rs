@@ -224,6 +224,7 @@ mod tests {
             },
             hyperlane_mode: false,
             ethic: crate::EmpireEthic::default(),
+            galaxy_shape: crate::GalaxyShape::Elliptical,
         };
         let baseline = GameEngine::from_config(&baseline_cfg).expect("Baseline");
         let base_home_id = baseline.player_colony_ids()[0];
@@ -247,6 +248,7 @@ mod tests {
             },
             hyperlane_mode: false,
             ethic: crate::EmpireEthic::default(),
+            galaxy_shape: crate::GalaxyShape::Elliptical,
         };
         let mut custom = GameEngine::new(1).expect("Engine");
         custom

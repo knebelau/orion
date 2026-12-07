@@ -273,6 +273,43 @@ pub struct StarSystem {
     pub in_nebula: bool,
 }
 
+/// Wählbare Galaxie-Topologie beim Spielstart (M91).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GalaxyShape {
+    #[default]
+    Elliptical,
+    Spiral2,
+    Spiral4,
+    Ring,
+    Cluster,
+}
+
+impl GalaxyShape {
+    /// Alle 5 Galaxie-Formen.
+    #[must_use]
+    pub const fn all() -> [Self; 5] {
+        [
+            Self::Elliptical,
+            Self::Spiral2,
+            Self::Spiral4,
+            Self::Ring,
+            Self::Cluster,
+        ]
+    }
+
+    /// i18n-Schlüssel-Suffix für die Galaxie-Form.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Elliptical => "elliptical",
+            Self::Spiral2 => "spiral2",
+            Self::Spiral4 => "spiral4",
+            Self::Ring => "ring",
+            Self::Cluster => "cluster",
+        }
+    }
+}
+
 /// Generierte 2D-Galaxie.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Galaxy {
@@ -301,6 +338,17 @@ impl Galaxy {
     /// Generiert deterministisch eine neue Galaxie mit optionalem Hyperraum-Korridor-Netz (M60).
     #[must_use]
     pub fn generate_with_hyperlanes(seed: u64, system_count: usize, hyperlane_mode: bool) -> Self {
+        Self::generate_with_options(seed, system_count, hyperlane_mode, GalaxyShape::Elliptical)
+    }
+
+    /// Generiert deterministisch eine neue Galaxie mit Hyperraum-Modus und wählbarer Topologie (M91).
+    #[must_use]
+    pub fn generate_with_options(
+        seed: u64,
+        system_count: usize,
+        hyperlane_mode: bool,
+        shape: GalaxyShape,
+    ) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         let count = system_count.clamp(MIN_SYSTEM_COUNT, MAX_SYSTEM_COUNT);
 
@@ -321,7 +369,11 @@ impl Galaxy {
         let mut next_planet_id: u32 = 1;
 
         for idx in 0..count {
-            let (x, y) = find_valid_position(&mut rng, &systems, width, height, margin);
+            let (x, y) = if shape == GalaxyShape::Elliptical {
+                find_valid_position(&mut rng, &systems, width, height, margin)
+            } else {
+                find_shaped_position(&mut rng, &systems, width, height, margin, shape, idx, count)
+            };
 
             let name = if idx < name_indices.len() {
                 STAR_NAMES[name_indices[idx]].to_string()
@@ -730,6 +782,68 @@ fn find_valid_position(
         rng.gen_range(margin..max_x),
         rng.gen_range(margin..max_y),
     )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn find_shaped_position(
+    rng: &mut StdRng,
+    existing: &[StarSystem],
+    width: f32,
+    height: f32,
+    margin: f32,
+    shape: GalaxyShape,
+    idx: usize,
+    total: usize,
+) -> (f32, f32) {
+    let min_dist_sq = MIN_STAR_DISTANCE * MIN_STAR_DISTANCE;
+    let cx = width * 0.5;
+    let cy = height * 0.5;
+    let rx = (width * 0.5 - margin).max(30.0);
+    let ry = (height * 0.5 - margin).max(30.0);
+    let max_x = (width - margin).max(margin + 1.0);
+    let max_y = (height - margin).max(margin + 1.0);
+    let tau = std::f32::consts::TAU;
+
+    for _ in 0..400 {
+        let (x, y) = match shape {
+            GalaxyShape::Elliptical => (rng.gen_range(margin..max_x), rng.gen_range(margin..max_y)),
+            GalaxyShape::Spiral2 | GalaxyShape::Spiral4 => {
+                let arms = if shape == GalaxyShape::Spiral2 { 2 } else { 4 };
+                let arm = (idx % arms) as f32;
+                let t = rng.gen_range(0.12_f32..0.98_f32);
+                let base_angle = (arm / arms as f32) * tau + t * 2.6;
+                let jitter = rng.gen_range(-0.32_f32..0.32_f32);
+                let angle = base_angle + jitter;
+                let px = cx + angle.cos() * rx * t;
+                let py = cy + angle.sin() * ry * t;
+                (px.clamp(margin, max_x), py.clamp(margin, max_y))
+            }
+            GalaxyShape::Ring => {
+                let angle = rng.gen_range(0.0_f32..tau);
+                let rad = rng.gen_range(0.62_f32..0.96_f32);
+                let px = cx + angle.cos() * rx * rad;
+                let py = cy + angle.sin() * ry * rad;
+                (px.clamp(margin, max_x), py.clamp(margin, max_y))
+            }
+            GalaxyShape::Cluster => {
+                let clusters = if total >= 80 { 6 } else { 4 };
+                let c_idx = idx % clusters;
+                let c_angle = (c_idx as f32 / clusters as f32) * tau + 0.35;
+                let ccx = cx + c_angle.cos() * rx * 0.62;
+                let ccy = cy + c_angle.sin() * ry * 0.62;
+                let a = rng.gen_range(0.0_f32..tau);
+                let r = rng.gen_range(0.0_f32..0.34_f32);
+                let px = ccx + a.cos() * rx * r;
+                let py = ccy + a.sin() * ry * r;
+                (px.clamp(margin, max_x), py.clamp(margin, max_y))
+            }
+        };
+        if is_far_enough(existing, x, y, min_dist_sq) {
+            return (x, y);
+        }
+    }
+
+    find_valid_position(rng, existing, width, height, margin)
 }
 
 fn is_far_enough(existing: &[StarSystem], x: f32, y: f32, min_dist_sq: f32) -> bool {

@@ -1142,5 +1142,12 @@
   "turn_report.item.crisis": "ALERT: Galactic threat detected at {system}!",
   "turn_report.item.leader_level": "Leader reached Level {level}",
 
+  "setup.galaxy_shape": "Galaxy Shape:",
+  "setup.shape.elliptical": "Elliptical",
+  "setup.shape.spiral2": "2-Arm Spiral",
+  "setup.shape.spiral4": "4-Arm Spiral",
+  "setup.shape.ring": "Ring Galaxy",
+  "setup.shape.cluster": "Island Clusters",
+
   "system.unknown_name": "Unknown System"
 }

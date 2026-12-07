@@ -213,7 +213,12 @@ impl GameState {
     fn build_from_config(config: &GameConfig, db: Option<&GameDatabase>) -> Self {
         let seed = config.resolved_seed();
         let system_count = config.effective_system_count();
-        let galaxy = Galaxy::generate_with_hyperlanes(seed, system_count, config.hyperlane_mode);
+        let galaxy = Galaxy::generate_with_options(
+            seed,
+            system_count,
+            config.hyperlane_mode,
+            config.galaxy_shape,
+        );
         let mut empire = Empire::new_player();
         empire.credits = config.difficulty.player_starting_credits();
         empire.ethic = config.ethic;

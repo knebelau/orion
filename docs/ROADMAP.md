@@ -1093,8 +1093,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M91: Galaxie-Topologien (Spiral-Arme, Ring, Cluster & Kern)
-**Status:** Offen
+## [x] M91: Galaxie-Topologien (Spiral-Arme, Ring, Cluster & Kern)
+**Status:** Erledigt
 **Ziel:** Wählbare Galaxie-Formen beim Spielstart (*Elliptisch*, *2-Arm-Spirale*, *4-Arm-Spirale*, *Ring-Galaxie*, *Insel-Cluster*) für völlig unterschiedliche strategische Engpässe, Frontlinien und Sternenpfad-Netze.
 
 ---
