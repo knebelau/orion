@@ -65,6 +65,7 @@ impl StarmapCamera {
 
 /// Zeichnet die interaktive 2D-Sternenkarte mit Zoom, Pan, Fog of War, Flotten
 /// und Zielwahl. Gibt bei Flottenbefehl ggf. ein `GameCommand::MoveFleet` zurück.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_starmap(
     ui: &mut egui::Ui,
     engine: &GameEngine,
@@ -73,6 +74,7 @@ pub fn draw_starmap(
     camera: &mut StarmapCamera,
     selected: &mut Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
+    open_system_view: &mut Option<SystemId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
@@ -143,6 +145,9 @@ pub fn draw_starmap(
                 *selected_fleet = None;
             } else {
                 *selected = clicked_sys;
+                if let Some(sys_id) = clicked_sys {
+                    *open_system_view = Some(sys_id);
+                }
             }
         }
     }

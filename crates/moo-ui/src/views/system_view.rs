@@ -1,6 +1,6 @@
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use moo_core::{
-    Biome, BuildingId, ColonyId, GameCommand, GameEngine, PlanetSize, SystemId,
+    Biome, BuildingId, ColonyId, FleetId, GameCommand, GameEngine, PlanetSize, SystemId,
     STAR_BASE_BUILDING_ID,
 };
 
@@ -14,6 +14,7 @@ use crate::{
 
 /// Zeichnet die visuelle MoO2-System-Ansicht (Stern, Umlaufbahnen, Planeten & Orbit-Stationen).
 /// Öffnet sich als Vollbild-Modal über der Galaxiekarte; ESC oder „Zurück zur Galaxie“ schließt sie.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_system_view(
     ctx: &egui::Context,
     engine: &GameEngine,
@@ -21,6 +22,7 @@ pub fn draw_system_view(
     i18n: &I18n,
     open_system: &mut Option<SystemId>,
     open_colony: &mut Option<ColonyId>,
+    selected_fleet: &mut Option<FleetId>,
 ) -> Option<GameCommand> {
     let system_id = (*open_system)?;
     if open_colony.is_some() {
@@ -88,6 +90,27 @@ pub fn draw_system_view(
                         Color32::from_rgb(195, 130, 255),
                         i18n.t("starmap.nebula_tag"),
                     );
+                }
+
+                // Eigene Flotten im Orbit direkt aus der System-Ansicht auswählbar
+                let own_fleets: Vec<_> = state
+                    .fleets
+                    .iter()
+                    .filter(|f| {
+                        f.owner == state.empire.id && f.orbiting_system() == Some(system_id)
+                    })
+                    .collect();
+                if !own_fleets.is_empty() {
+                    ui.separator();
+                    for fleet in own_fleets {
+                        if ui
+                            .button(format!("🚀 {} ({})", fleet.name, fleet.ships.len()))
+                            .clicked()
+                        {
+                            *selected_fleet = Some(fleet.id);
+                            close_view = true;
+                        }
+                    }
                 }
             });
 

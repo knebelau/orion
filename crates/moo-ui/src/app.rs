@@ -790,6 +790,7 @@ impl eframe::App for OrionApp {
                     &mut self.camera,
                     &mut self.selected_system,
                     &mut self.selected_fleet,
+                    &mut self.open_system_view,
                 );
             });
 
@@ -822,6 +823,7 @@ impl eframe::App for OrionApp {
             &self.i18n,
             &mut self.open_system_view,
             &mut self.open_colony,
+            &mut self.selected_fleet,
         ) {
             self.execute_command(sys_cmd);
         }
