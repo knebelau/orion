@@ -691,3 +691,17 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - **UI & i18n (`moo-ui`, `assets/i18n/`):**
   - Alle 3 neuen Größen im „Neues Spiel“-Setup wählbar (DE & EN).
   - Kamera-Mindestzoom (`MIN_ZOOM`) und Minimap sauber auf Mega-Galaxien abstimmen.
+
+---
+
+## [ ] M47: Hochauflösende Planeten- & Stadtansicht (Art-Pass v2 / Civ-3-Qualität)
+**Status:** Offen
+**Ziel:** Die Planetenoberfläche und alle Gebäude visuell auf ein deutlich höheres, echtes 16-Bit-/Civ-3-Niveau heben (weg von einfachen geometrischen Formen hin zu detailreicher, malerischer Pixelart).
+
+- **Hochauflösende Biom-Panoramen (`assets/sprites/biomes/*.png`, `640×240` px):**
+  - Deutlich feinere, organische Landschaften pro Biom (realistischere Gebirgsketten, Wolkenformationen, Wasserreflexionen, Vegetation, Ruinen/Geologie, atmosphärische Perspektive und Tiefennebel).
+  - Optionale Erzeugung per Bildgenerator (`image-generator`) mit anschließender Retro-Pixelart-Quantisierung auf eine einheitliche Sci-Fi-Palette, damit alle 10 Biome wie echte handgemalte 16-Bit-Hintergründe wirken.
+- **Detailreiche isometrische Gebäude-Sprites (`assets/sprites/buildings/*.png`, `48×48` oder `64×64` px):**
+  - Echte isometrische Architektur-Details (Dachterrassen, Rohrleitungen, Kuppeln, Antennen, Landebuchten, Beleuchtung & Bodenschatten) für alle 16 Gebäude.
+- **Lebendige Kolonie-Komposition (`crates/moo-ui/src/views/planet_screen.rs`):**
+  - Organische isometrische Bau-Parzellen entlang von Terrassen/Straßen statt linearer Reihen, echte Vorder-/Mittel-/Hintergrund-Tiefenstaffelung (inkl. Verdeckung), größere Panorama-Fläche im Planeten-Screen und fließendere Integration von Stadt-Skyline und Gebäuden.
