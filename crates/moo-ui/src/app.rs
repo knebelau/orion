@@ -542,7 +542,21 @@ impl eframe::App for OrionApp {
                         self.i18n.t("app.audio.on")
                     };
                     if ui.selectable_label(!self.audio.muted, audio_label).clicked() {
-                        self.audio.muted = !self.audio.muted;
+                        self.audio.toggle_muted();
+                    }
+                    let ambient_label = if self.audio.ambient_enabled && !self.audio.muted {
+                        self.i18n.t("app.ambient.on")
+                    } else {
+                        self.i18n.t("app.ambient.off")
+                    };
+                    if ui
+                        .selectable_label(
+                            self.audio.ambient_enabled && !self.audio.muted,
+                            ambient_label,
+                        )
+                        .clicked()
+                    {
+                        self.audio.toggle_ambient();
                     }
 
                     ui.separator();
@@ -647,7 +661,21 @@ impl eframe::App for OrionApp {
                         self.i18n.t("app.audio.on")
                     };
                     if ui.selectable_label(!self.audio.muted, audio_label).clicked() {
-                        self.audio.muted = !self.audio.muted;
+                        self.audio.toggle_muted();
+                    }
+                    let ambient_label = if self.audio.ambient_enabled && !self.audio.muted {
+                        self.i18n.t("app.ambient.on")
+                    } else {
+                        self.i18n.t("app.ambient.off")
+                    };
+                    if ui
+                        .selectable_label(
+                            self.audio.ambient_enabled && !self.audio.muted,
+                            ambient_label,
+                        )
+                        .clicked()
+                    {
+                        self.audio.toggle_ambient();
                     }
 
                     ui.separator();

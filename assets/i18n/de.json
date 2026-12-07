@@ -780,5 +780,8 @@
   "tech.planetary_terraforming.name": "Planetares Terraforming",
   "tech.planetary_terraforming.desc": "Ermöglicht den schrittweisen Klima-Umbau feindlicher Welten bis hin zu Gaia-Biomen.",
   "planet_screen.terraform_build": "Terraforming",
-  "events.log.planet_terraformed": "[R{turn}] {planet} wurde erfolgreich zu {biome} terraformiert (+2 Max-Pop)!"
+  "events.log.planet_terraformed": "[R{turn}] {planet} wurde erfolgreich zu {biome} terraformiert (+2 Max-Pop)!",
+
+  "app.ambient.on": "Ambient: An",
+  "app.ambient.off": "Ambient: Aus"
 }

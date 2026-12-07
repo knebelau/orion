@@ -780,5 +780,8 @@
   "tech.planetary_terraforming.name": "Planetary Terraforming",
   "tech.planetary_terraforming.desc": "Enables stepwise climate transformation of hostile worlds all the way to Gaia biomes.",
   "planet_screen.terraform_build": "Terraforming",
-  "events.log.planet_terraformed": "[T{turn}] {planet} has been terraformed into {biome} (+2 Max Pop)!"
+  "events.log.planet_terraformed": "[T{turn}] {planet} has been terraformed into {biome} (+2 Max Pop)!",
+
+  "app.ambient.on": "Ambient: On",
+  "app.ambient.off": "Ambient: Off"
 }

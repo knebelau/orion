@@ -1,14 +1,18 @@
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use moo_core::{
-    GameCommand, GameEngine, TacticalBattle, TACTICAL_GRID_H, TACTICAL_GRID_W,
+    BuildingId, GameCommand, GameEngine, TacticalBattle, STAR_BASE_BUILDING_ID, TACTICAL_GRID_H,
+    TACTICAL_GRID_W,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
-/// UI-lokaler Auswahlzustand für die 2D-Taktik-Kampfarena.
+/// UI-lokaler Auswahl- und VFX-Zustand für die 2D-Taktik-Kampfarena (M44).
 #[derive(Debug, Default)]
 pub struct TacticalUiState {
     pub selected_unit_id: Option<u32>,
+    pub last_seen_round: u32,
+    pub last_seen_shots: usize,
+    pub vfx_start_time: f64,
 }
 
 /// Zeichnet das interaktive 2D-Taktikkampf-Modal, solange `state.active_tactical_combat` aktiv ist.
@@ -91,8 +95,32 @@ pub fn draw_tactical_combat_modal(
             let (rect, response) = ui.allocate_exact_size(canvas_size, Sense::click());
             let painter = ui.painter_at(rect);
 
-            // Weltraum-Hintergrund
-            painter.rect_filled(rect, 4.0, Color32::from_rgb(10, 14, 28));
+            // Weltraum-Hintergrund + feines Sternenfeld (M44)
+            painter.rect_filled(rect, 4.0, Color32::from_rgb(8, 12, 24));
+            for si in 0..36_u32 {
+                let h = si.wrapping_mul(2_654_435_761);
+                let sx = rect.min.x + ((h & 0xFFFF) as f32 / 65535.0) * rect.width();
+                let sy = rect.min.y + (((h >> 16) & 0xFFFF) as f32 / 65535.0) * rect.height();
+                painter.circle_filled(
+                    Pos2::new(sx, sy),
+                    1.0_f32,
+                    Color32::from_rgba_unmultiplied(185, 205, 240, 85),
+                );
+            }
+
+            let now_sec = ctx.input(|i| i.time);
+            if battle.round != ui_state.last_seen_round
+                || battle.last_shots.len() != ui_state.last_seen_shots
+            {
+                ui_state.last_seen_round = battle.round;
+                ui_state.last_seen_shots = battle.last_shots.len();
+                ui_state.vfx_start_time = now_sec;
+            }
+            let vfx_elapsed = (now_sec - ui_state.vfx_start_time).max(0.0) as f32;
+            let vfx_active = !battle.last_shots.is_empty() && vfx_elapsed < 0.65;
+            if vfx_active {
+                ctx.request_repaint();
+            }
 
             let selected_unit = ui_state
                 .selected_unit_id
@@ -130,8 +158,9 @@ pub fn draw_tactical_combat_modal(
                 }
             }
 
-            // Schuss-Linien (Laser / Raketen)
-            for shot in &battle.last_shots {
+            // Animierte Schuss-Effekte (Laser-Glow, Projektil, Schild-Flash & Pixel-Explosion, M44)
+            let anim_t = (vfx_elapsed / 0.55).clamp(0.0, 1.0);
+            for (s_idx, shot) in battle.last_shots.iter().enumerate() {
                 let p1 = Pos2::new(
                     rect.min.x + (shot.from_x as f32 + 0.5) * cell_size,
                     rect.min.y + (shot.from_y as f32 + 0.5) * cell_size,
@@ -140,18 +169,82 @@ pub fn draw_tactical_combat_modal(
                     rect.min.x + (shot.to_x as f32 + 0.5) * cell_size,
                     rect.min.y + (shot.to_y as f32 + 0.5) * cell_size,
                 );
-                let color = if shot.is_attacker {
-                    if shot.hit {
-                        Color32::from_rgb(90, 240, 140)
-                    } else {
-                        Color32::from_rgba_unmultiplied(90, 240, 140, 90)
-                    }
-                } else if shot.hit {
-                    Color32::from_rgb(255, 95, 95)
+                let base_col = if shot.is_attacker {
+                    Color32::from_rgb(90, 245, 160)
                 } else {
-                    Color32::from_rgba_unmultiplied(255, 95, 95, 90)
+                    Color32::from_rgb(255, 95, 95)
                 };
-                painter.line_segment([p1, p2], Stroke::new(2.2_f32, color));
+                let alpha = if shot.hit { 220 } else { 95 };
+                let glow_col = Color32::from_rgba_unmultiplied(
+                    base_col.r(),
+                    base_col.g(),
+                    base_col.b(),
+                    alpha / 3,
+                );
+                let beam_col = Color32::from_rgba_unmultiplied(
+                    base_col.r(),
+                    base_col.g(),
+                    base_col.b(),
+                    alpha,
+                );
+
+                // Äußerer Beam-Glow + heller Kern
+                painter.line_segment([p1, p2], Stroke::new(5.0_f32, glow_col));
+                painter.line_segment([p1, p2], Stroke::new(2.0_f32, beam_col));
+
+                // Fliegendes Projektil entlang p1 -> p2
+                if vfx_active {
+                    let bolt = Pos2::new(
+                        p1.x + (p2.x - p1.x) * anim_t,
+                        p1.y + (p2.y - p1.y) * anim_t,
+                    );
+                    painter.circle_filled(bolt, 3.6_f32, Color32::WHITE);
+                    painter.circle_filled(bolt, 2.2_f32, base_col);
+                }
+
+                // Treffer-Funken, Schild-Aufleuchten & Pixel-Explosion am Ziel
+                if shot.hit {
+                    let target_unit = battle
+                        .units
+                        .iter()
+                        .find(|u| u.x == shot.to_x && u.y == shot.to_y);
+                    let had_shields = target_unit.is_some_and(|u| u.max_shields > 0);
+                    let destroyed = target_unit.is_some_and(|u| !u.is_active());
+
+                    if had_shields {
+                        let sh_r = cell_size * (0.34 + 0.14 * anim_t);
+                        painter.circle_stroke(
+                            p2,
+                            sh_r,
+                            Stroke::new(
+                                2.4_f32,
+                                Color32::from_rgba_unmultiplied(95, 215, 255, 195),
+                            ),
+                        );
+                    }
+
+                    // Pixel-Funken / Explosionspartikel
+                    let spark_count = if destroyed { 8 } else { 5 };
+                    let spark_spread = cell_size * (if destroyed { 0.42 } else { 0.26 }) * (0.4 + anim_t * 0.6);
+                    for k in 0..spark_count {
+                        let angle = (k as f32 / spark_count as f32) * std::f32::consts::TAU
+                            + s_idx as f32 * 0.7;
+                        let sp = Pos2::new(
+                            p2.x + angle.cos() * spark_spread,
+                            p2.y + angle.sin() * spark_spread,
+                        );
+                        let spark_col = if k % 2 == 0 {
+                            Color32::from_rgb(255, 225, 95)
+                        } else {
+                            Color32::from_rgb(255, 130, 55)
+                        };
+                        painter.rect_filled(
+                            Rect::from_center_size(sp, Vec2::splat(if destroyed { 5.0 } else { 3.5 })),
+                            0.0,
+                            spark_col,
+                        );
+                    }
+                }
             }
 
             // Einheiten zeichnen (Sprites, Auswahlrahmen, HP-/Schildbalken)
@@ -184,22 +277,28 @@ pub fn draw_tactical_combat_modal(
                     }
                 }
 
-                // Sprite oder Sternenbasis-Symbol
-                let sprite_rect = cell_rect.shrink(cell_size * 0.16);
+                // Sprite oder Sternenbasis-Pixelart-Sprite (M44)
+                let sprite_rect = cell_rect.shrink(cell_size * 0.14);
+                let sb_id = BuildingId(STAR_BASE_BUILDING_ID.to_string());
                 if unit.is_starbase {
-                    let c = cell_rect.center();
-                    let r = cell_size * 0.32;
-                    let pts = vec![
-                        Pos2::new(c.x, c.y - r),
-                        Pos2::new(c.x + r, c.y),
-                        Pos2::new(c.x, c.y + r),
-                        Pos2::new(c.x - r, c.y),
-                    ];
-                    painter.add(egui::Shape::convex_polygon(
-                        pts,
-                        Color32::from_rgb(235, 175, 65),
-                        Stroke::new(1.5_f32, Color32::WHITE),
-                    ));
+                    if let Some(tex) = sprites.building(&sb_id) {
+                        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                        painter.image(tex.id(), sprite_rect, uv, Color32::WHITE);
+                    } else {
+                        let c = cell_rect.center();
+                        let r = cell_size * 0.32;
+                        let pts = vec![
+                            Pos2::new(c.x, c.y - r),
+                            Pos2::new(c.x + r, c.y),
+                            Pos2::new(c.x, c.y + r),
+                            Pos2::new(c.x - r, c.y),
+                        ];
+                        painter.add(egui::Shape::convex_polygon(
+                            pts,
+                            Color32::from_rgb(235, 175, 65),
+                            Stroke::new(1.5_f32, Color32::WHITE),
+                        ));
+                    }
                 } else if let Some(tex) = sprites.ship(&unit.hull_id, !unit.is_attacker) {
                     let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
                     painter.image(tex.id(), sprite_rect, uv, Color32::WHITE);

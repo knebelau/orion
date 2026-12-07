@@ -651,8 +651,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M44: 2D-Taktikkampf-Effekte & WebAudio-Ambient-Soundtrack
-**Status:** Offen
+## [x] M44: 2D-Taktikkampf-Effekte & WebAudio-Ambient-Soundtrack
+**Status:** Erledigt
 **Ziel:** Taktische Raumschlachten visuell aufwerten und eine optionale Sci-Fi-Klangkulisse per WebAudio erzeugen.
 
 - **2D-Taktikkampf (`moo-ui`):**
