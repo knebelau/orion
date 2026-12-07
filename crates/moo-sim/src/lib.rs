@@ -55,6 +55,48 @@ pub struct BalanceReport {
     pub dead_content_techs: Vec<String>,
 }
 
+fn clear_turn_blockers(engine: &mut GameEngine) {
+    for _ in 0..32 {
+        let mut progressed = false;
+        if engine.state().active_tactical_combat.is_some()
+            && engine.execute(GameCommand::TacticalAutoResolve).is_ok()
+        {
+            progressed = true;
+        }
+        if let Some(council) = engine.state().active_council.clone() {
+            let candidate = council.candidates.first().map(|(id, _)| *id);
+            if engine.execute(GameCommand::VoteCouncil { candidate }).is_ok()
+                || engine
+                    .execute(GameCommand::VoteCouncil { candidate: None })
+                    .is_ok()
+            {
+                progressed = true;
+            }
+        }
+        if let Some(ev) = engine.state().pending_events.first().cloned() {
+            let mut resolved = false;
+            for choice_index in 0..4 {
+                if engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index,
+                    })
+                    .is_ok()
+                {
+                    resolved = true;
+                    break;
+                }
+            }
+            if resolved {
+                progressed = true;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+}
+
 /// Simuliert eine einzelne deterministische KI-vs-KI-Partie bis `max_turns` oder Spielende (M113).
 pub fn simulate_single_game(
     seed: u64,
@@ -76,19 +118,14 @@ pub fn simulate_single_game(
         if engine.state().game_result.is_some() {
             break;
         }
-        // Ausstehende Events deterministisch auflösen
-        while let Some(ev) = engine.state().pending_events.first().cloned() {
-            let _ = engine.execute(GameCommand::ResolveEvent {
-                active_id: ev.id,
-                choice_index: 0,
-            });
-        }
+        clear_turn_blockers(&mut engine);
         // Spieler-Imperium durch KI-Kommandos steuern
         let player_id = engine.state().empire.id;
         let cmds = generate_ai_commands(engine.state(), engine.db(), player_id);
         for cmd in cmds {
             let _ = engine.execute(cmd);
         }
+        clear_turn_blockers(&mut engine);
         if engine.state().empire.credits < 0 {
             bankrupt_turns += 1;
         }
