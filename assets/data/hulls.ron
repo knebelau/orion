@@ -99,4 +99,15 @@
         can_colonize: false,
         required_tech: Some("zero_point_cells"),
     ),
+    (
+        id: "science_vessel_hull",
+        name: "Wissenschaftsschiff",
+        space: 30,
+        power: 16,
+        hit_points: 18,
+        speed: 145.0,
+        cost: 55,
+        can_colonize: false,
+        required_tech: None,
+    ),
 ]

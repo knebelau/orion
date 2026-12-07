@@ -802,6 +802,7 @@ fn finalize_tactical_battle(state: &mut GameState) -> GameEvent {
     state.next_combat_report_id += 1;
     let system_id = battle.system_id;
 
+    let total_lost = battle.attacker_ships_lost.len() + battle.defender_ships_lost.len();
     state.combat_reports.push(CombatReport {
         id: report_id,
         turn: state.turn,
@@ -816,6 +817,7 @@ fn finalize_tactical_battle(state: &mut GameState) -> GameEvent {
         attacker_survivors,
         defender_survivors,
     });
+    crate::archaeology::spawn_debris_field(state, system_id, total_lost);
 
     GameEvent::CombatResolved {
         report_id,

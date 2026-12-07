@@ -219,6 +219,8 @@ pub enum GameCommand {
     StartExcavation { system_id: SystemId },
     /// Aktiviert den aktiven Effekt eines entdeckten Relikts aus dem Relikt-Tresor (M70).
     ActivateRelic { relic: RelicId },
+    /// Bergt ein Raumschlacht-Trümmerfeld mit einem Wissenschaftsschiff im Orbit (M71).
+    SalvageDebris { system_id: SystemId },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -586,6 +588,12 @@ pub enum GameEvent {
     RelicDiscovered { system_id: SystemId, relic: RelicId },
     /// Der aktive Effekt eines Relikts wurde ausgelöst (M70).
     RelicActivated { relic: RelicId },
+    /// Ein Raumschlacht-Trümmerfeld wurde durch ein Wissenschaftsschiff geborgen (M71).
+    DebrisSalvaged {
+        system_id: SystemId,
+        research_gained: i32,
+        alloys_gained: u32,
+    },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

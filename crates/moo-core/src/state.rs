@@ -148,6 +148,9 @@ pub struct GameState {
     /// Entdeckte antike Relikte im Relikt-Tresor des Spielers (M70).
     #[serde(default)]
     pub relics: Vec<crate::archaeology::OwnedRelic>,
+    /// Raumschlacht-Trümmerfelder zur Bergung durch Wissenschaftsschiffe (M71).
+    #[serde(default)]
+    pub debris_fields: Vec<crate::archaeology::DebrisField>,
     #[serde(default)]
     pub crisis: CrisisState,
     pub relations: Vec<DiplomaticRelation>,
@@ -464,6 +467,7 @@ impl GameState {
             history: Vec::new(),
             excavation_sites,
             relics: Vec::new(),
+            debris_fields: Vec::new(),
             crisis: CrisisState::default(),
             relations,
             game_result: None,

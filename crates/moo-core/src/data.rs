@@ -247,7 +247,7 @@ impl HullDef {
                 s(0.45, 0.76, Armor),
                 s(0.78, 0.50, Weapon),
             ],
-            "colony_hull" | "troop_transport_hull" => vec![
+            "colony_hull" | "troop_transport_hull" | "science_vessel_hull" => vec![
                 s(0.18, 0.50, Drive),
                 s(0.34, 0.50, FuelCell),
                 s(0.50, 0.24, Shield),

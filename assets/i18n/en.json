@@ -98,6 +98,10 @@
   "relic.genesis_seed_vault.desc": "Passive: +15% growth & +1 max pop · Active: +1 pop & +20 Biomass.",
   "relic.solar_forge_core.name": "Solar Forge Core",
   "relic.solar_forge_core.desc": "Passive: +1 Prod./worker · Active: +100 Credits & +10 Alloys.",
+  "debris.heading": "Space Battle Debris Field",
+  "debris.details": "+{rp} Research · +{alloys} Alloys ({turns} T remaining)",
+  "debris.salvage": "Salvage Debris",
+  "debris.need_science_vessel": "Requires an own Science Vessel in orbit.",
   "setup.players": "Players:",
   "setup.players_solo": "1 (Solo)",
   "setup.players_option": "{total} ({ai} AI)",
@@ -638,6 +642,7 @@
   "hull.battleship_hull.name": "Battleship",
   "hull.titan_hull.name": "Titan",
   "hull.doom_star_hull.name": "Doom Star",
+  "hull.science_vessel_hull.name": "Science Vessel",
 
   "weapon.laser_cannon.name": "Laser Cannon",
   "weapon.missile_rack.name": "Missile Rack",
@@ -960,6 +965,7 @@
   "events.log.excavation_chapter": "[T{turn}] Excavation at {system}: Chapter {chapter}/3 deciphered.",
   "events.log.relic_discovered": "[T{turn}] ANCIENT RELIC RECOVERED at {system}! Now available in the Relic Vault (Politics).",
   "events.log.relic_activated": "[T{turn}] Ancient Relic activated from the Vault!",
+  "events.log.debris_salvaged": "[T{turn}] Debris field salvaged at {system}: +{rp} Research, +{alloys} Alloys!",
 
   "tech.planetary_terraforming.name": "Planetary Terraforming",
   "tech.planetary_terraforming.desc": "Enables stepwise climate transformation of hostile worlds all the way to Gaia biomes.",

@@ -87,7 +87,9 @@ pub fn resolve_system_combats(state: &mut GameState) -> Vec<GameEvent> {
         let report = resolve_single_combat(state, system_id, system_name);
         let report_id = report.id;
         let outcome = report.outcome;
+        let total_lost = report.attacker_ships_lost.len() + report.defender_ships_lost.len();
         state.combat_reports.push(report);
+        crate::archaeology::spawn_debris_field(state, system_id, total_lost);
         events.push(GameEvent::CombatResolved {
             report_id,
             system_id,
@@ -432,11 +434,11 @@ mod tests {
 
         assert!(matches!(
             events.as_slice(),
-            [GameEvent::ShipDesignSaved { design_id: ShipDesignId(3), .. }]
+            [GameEvent::ShipDesignSaved { design_id: ShipDesignId(4), .. }]
         ));
         let saved = engine
             .state()
-            .ship_design(ShipDesignId(3))
+            .ship_design(ShipDesignId(4))
             .expect("Gespeichertes Design muss im State existieren");
         assert_eq!(saved.attack, 8);
         assert_eq!(saved.cost, 50);
@@ -617,7 +619,7 @@ mod tests {
             })
             .expect("Subsystem-Design speichern");
 
-        let new_design_id = ShipDesignId(3);
+        let new_design_id = ShipDesignId(4);
         let design = engine.state().ship_design(new_design_id).expect("Design");
         assert_eq!(design.shields, 5);
         assert_eq!(design.armor, 2);

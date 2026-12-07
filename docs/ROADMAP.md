@@ -958,8 +958,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M71: Wissenschaftsschiffe & Trümmerfeld-Bergung
-**Status:** Offen
+## [x] M71: Wissenschaftsschiffe & Trümmerfeld-Bergung
+**Status:** Erledigt
 **Ziel:** Eigene Forschungsschiff-Klasse zum gezielten Scannen gefährlicher Anomalien sowie zum Bergen von Raumschlacht-Trümmern für direkten Forschungsfortschritt.
 
 ---

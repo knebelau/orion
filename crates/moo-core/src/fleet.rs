@@ -349,6 +349,27 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             can_colonize: true,
             troop_capacity: 0,
         },
+        ShipDesign {
+            id: ShipDesignId(3),
+            name: "Wissenschaftsschiff Mk I".to_string(),
+            hull_id: HullId("science_vessel_hull".to_string()),
+            weapons: Vec::new(),
+            systems: Vec::new(),
+            cost: 55,
+            max_hp: 18,
+            attack: 0,
+            shields: 0,
+            armor: 0,
+            hit_chance_bonus: 0,
+            evasion: 5,
+            initiative: 2,
+            fuel_range_bonus: 40.0,
+            space_used: 0,
+            power_used: 0,
+            speed: 145.0,
+            can_colonize: false,
+            troop_capacity: 0,
+        },
     ]
 }
 

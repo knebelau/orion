@@ -515,6 +515,24 @@ impl EventLog {
                     key: "events.log.relic_activated",
                     args: vec![("turn", turn.to_string())],
                 }),
+                GameEvent::DebrisSalvaged {
+                    system_id,
+                    research_gained,
+                    alloys_gained,
+                } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.debris_salvaged",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("system", sys),
+                            ("rp", research_gained.to_string()),
+                            ("alloys", alloys_gained.to_string()),
+                        ],
+                    })
+                }
                 GameEvent::LeaderRetired { successor_name, .. } => Some(LogEntry::Keyed {
                     key: "events.log.leader_retired",
                     args: vec![

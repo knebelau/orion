@@ -14,6 +14,93 @@ pub const MAX_EXCAVATION_CHAPTERS: u8 = 3;
 pub const RELIC_ACTIVATION_COST: i32 = 15;
 /// Abklingzeit eines Relikts in Runden nach der Aktivierung (M70).
 pub const RELIC_COOLDOWN_TURNS: u32 = 10;
+/// Rumpf-ID für Wissenschaftsschiffe (M71).
+pub const SCIENCE_VESSEL_HULL_ID: &str = "science_vessel_hull";
+/// Standard-Lebensdauer eines Raumschlacht-Trümmerfelds in Runden (M71).
+pub const DEBRIS_FIELD_DURATION_TURNS: u32 = 12;
+
+/// Ein nach einer Raumschlacht entstandenes Trümmerfeld zur Bergung durch Wissenschaftsschiffe (M71).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DebrisField {
+    pub system_id: SystemId,
+    pub research_value: i32,
+    pub alloys_value: u32,
+    pub turns_remaining: u32,
+}
+
+/// Prüft, ob eine Spieler-Flotte im Orbit des Systems mindestens ein Wissenschaftsschiff enthält (M71).
+#[must_use]
+pub fn player_has_science_vessel_in_system(state: &GameState, system_id: SystemId) -> bool {
+    let player_id = state.empire.id;
+    state.fleets.iter().any(|f| {
+        f.owner == player_id
+            && matches!(f.status, crate::FleetStatus::Orbiting(sid) if sid == system_id)
+            && f.ships
+                .iter()
+                .any(|s| s.hull_id.as_str() == SCIENCE_VESSEL_HULL_ID)
+    })
+}
+
+/// Erzeugt oder erweitert ein Raumschlacht-Trümmerfeld im betroffenen System (M71).
+pub fn spawn_debris_field(state: &mut GameState, system_id: SystemId, ships_lost: usize) {
+    if ships_lost == 0 {
+        return;
+    }
+    let rp_gain = ((ships_lost as i32) * 25).clamp(25, 150);
+    let alloys_gain = ((ships_lost as u32) * 3).clamp(3, 18);
+    if let Some(existing) = state
+        .debris_fields
+        .iter_mut()
+        .find(|d| d.system_id == system_id)
+    {
+        existing.research_value = (existing.research_value + rp_gain).min(200);
+        existing.alloys_value = existing.alloys_value.saturating_add(alloys_gain).min(30);
+        existing.turns_remaining = DEBRIS_FIELD_DURATION_TURNS;
+    } else {
+        state.debris_fields.push(DebrisField {
+            system_id,
+            research_value: rp_gain,
+            alloys_value: alloys_gain,
+            turns_remaining: DEBRIS_FIELD_DURATION_TURNS,
+        });
+    }
+}
+
+/// Bergung eines Raumschlacht-Trümmerfelds durch ein Wissenschaftsschiff im Orbit (M71).
+pub fn salvage_debris(
+    state: &mut GameState,
+    system_id: SystemId,
+) -> Result<Vec<GameEvent>, GameError> {
+    if !player_has_science_vessel_in_system(state, system_id) {
+        return Err(GameError::InvalidCommand(
+            "Ein eigenes Wissenschaftsschiff im Orbit wird benötigt, um das Trümmerfeld zu bergen."
+                .to_string(),
+        ));
+    }
+    let Some(pos) = state
+        .debris_fields
+        .iter()
+        .position(|d| d.system_id == system_id)
+    else {
+        return Err(GameError::InvalidCommand(
+            "In diesem System gibt es kein Trümmerfeld zu bergen.".to_string(),
+        ));
+    };
+    let field = state.debris_fields.remove(pos);
+    state.empire.research_points += field.research_value;
+    if state.empire.research.active_tech.is_some() {
+        state.empire.research.progress += field.research_value;
+    }
+    let alloys = GoodId("alloys".to_string());
+    let entry = state.market.stockpile.entry(alloys).or_insert(0);
+    *entry = entry.saturating_add(field.alloys_value).min(MAX_GOOD_STORAGE);
+
+    Ok(vec![GameEvent::DebrisSalvaged {
+        system_id,
+        research_gained: field.research_value,
+        alloys_gained: field.alloys_value,
+    }])
+}
 
 /// Eindeutige antike Relikte mit passivem + aktivierbarem Effekt (M70).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -232,12 +319,35 @@ pub fn advance_archaeology_turn(state: &mut GameState) -> Vec<GameEvent> {
         owned.cooldown_turns = owned.cooldown_turns.saturating_sub(1);
     }
 
+    // M71: Abgelaufene Trümmerfelder aufräumen
+    state.debris_fields.retain_mut(|d| {
+        if d.turns_remaining <= 1 {
+            false
+        } else {
+            d.turns_remaining -= 1;
+            true
+        }
+    });
+
+    // Wissenschaftsschiffe im Orbit verdoppeln den Ausgrabungs-Fortschritt (M71)
+    let boosted_systems: Vec<SystemId> = state
+        .excavation_sites
+        .iter()
+        .filter(|s| s.excavating && !s.completed && player_has_science_vessel_in_system(state, s.system_id))
+        .map(|s| s.system_id)
+        .collect();
+
     let mut newly_discovered = Vec::new();
     for site in &mut state.excavation_sites {
         if !site.excavating || site.completed {
             continue;
         }
-        site.chapter = site.chapter.saturating_add(1).min(MAX_EXCAVATION_CHAPTERS);
+        let step = if boosted_systems.contains(&site.system_id) {
+            2
+        } else {
+            1
+        };
+        site.chapter = site.chapter.saturating_add(step).min(MAX_EXCAVATION_CHAPTERS);
         events.push(GameEvent::ExcavationChapterCompleted {
             system_id: site.system_id,
             relic: site.relic,
@@ -341,5 +451,66 @@ mod tests {
                     || m.production_per_worker_bonus > 0
             );
         }
+    }
+
+    #[test]
+    fn science_vessel_salvages_combat_debris_and_accelerates_excavation() {
+        use crate::{GoodId, HullId, SystemId, SCIENCE_VESSEL_HULL_ID};
+
+        let mut engine = GameEngine::new(42).expect("engine");
+        assert!(engine
+            .db()
+            .hull(&HullId(SCIENCE_VESSEL_HULL_ID.to_string()))
+            .is_some());
+        assert!(engine
+            .state()
+            .ship_designs
+            .iter()
+            .any(|d| d.hull_id.as_str() == SCIENCE_VESSEL_HULL_ID));
+
+        let target_sys = SystemId(0);
+        let mut st = engine.state().clone();
+        super::spawn_debris_field(&mut st, target_sys, 2);
+        assert_eq!(st.debris_fields.len(), 1);
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        // Ohne Wissenschaftsschiff im Orbit muss die Bergung fehlschlagen
+        assert!(engine
+            .execute(GameCommand::SalvageDebris {
+                system_id: target_sys,
+            })
+            .is_err());
+
+        // Flotte 0 mit einem Wissenschaftsschiff ausstatten
+        let mut st2 = engine.state().clone();
+        st2.fleets[0].ships[0].hull_id = HullId(SCIENCE_VESSEL_HULL_ID.to_string());
+        let ron2 = ron::to_string(&st2).expect("ser2");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron2,
+            })
+            .expect("load2");
+
+        let rp_before = engine.state().empire.research_points;
+        let alloys_before = engine.state().market.stock(&GoodId("alloys".to_string()));
+        let evs = engine
+            .execute(GameCommand::SalvageDebris {
+                system_id: target_sys,
+            })
+            .expect("salvage debris");
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, GameEvent::DebrisSalvaged { .. })));
+        assert!(engine.state().debris_fields.is_empty());
+        assert_eq!(engine.state().empire.research_points, rp_before + 50);
+        assert_eq!(
+            engine.state().market.stock(&GoodId("alloys".to_string())),
+            alloys_before + 6
+        );
     }
 }

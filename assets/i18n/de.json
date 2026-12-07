@@ -98,6 +98,10 @@
   "relic.genesis_seed_vault.desc": "Passiv: +15 % Wachstum & +1 max. Pop · Aktiv: +1 Pop & +20 Biomasse.",
   "relic.solar_forge_core.name": "Sonnen-Schmiedekern",
   "relic.solar_forge_core.desc": "Passiv: +1 Prod./Arbeiter · Aktiv: +100 Credits & +10 Legierungen.",
+  "debris.heading": "Raumschlacht-Trümmerfeld",
+  "debris.details": "+{rp} Forschung · +{alloys} Legierungen ({turns} R. verbleibend)",
+  "debris.salvage": "Trümmer bergen",
+  "debris.need_science_vessel": "Benötigt ein eigenes Wissenschaftsschiff im Orbit.",
   "setup.players": "Spieleranzahl:",
   "setup.players_solo": "1 (Solo)",
   "setup.players_option": "{total} ({ai} KI)",
@@ -638,6 +642,7 @@
   "hull.battleship_hull.name": "Schlachtschiff",
   "hull.titan_hull.name": "Titan",
   "hull.doom_star_hull.name": "Todesstern",
+  "hull.science_vessel_hull.name": "Wissenschaftsschiff",
 
   "weapon.laser_cannon.name": "Laserkanone",
   "weapon.missile_rack.name": "Raketenwerfer",
@@ -960,6 +965,7 @@
   "events.log.excavation_chapter": "[R{turn}] Ausgrabung in {system}: Kapitel {chapter}/3 entschlüsselt.",
   "events.log.relic_discovered": "[R{turn}] ANTIKES RELIKT GEBORGEN in {system}! Jetzt im Relikt-Tresor (Politik) verfügbar.",
   "events.log.relic_activated": "[R{turn}] Antikes Relikt aus dem Tresor aktiviert!",
+  "events.log.debris_salvaged": "[R{turn}] Trümmerfeld in {system} geborgen: +{rp} Forschung, +{alloys} Legierungen!",
 
   "tech.planetary_terraforming.name": "Planetares Terraforming",
   "tech.planetary_terraforming.desc": "Ermöglicht den schrittweisen Klima-Umbau feindlicher Welten bis hin zu Gaia-Biomen.",

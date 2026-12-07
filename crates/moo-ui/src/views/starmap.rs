@@ -673,6 +673,23 @@ fn draw_nebulae_and_wormholes(
             );
         }
     }
+
+    // M71: Raumschlacht-Trümmerfelder auf der Sternenkarte markieren
+    for debris in &state.debris_fields {
+        if !state.is_explored(debris.system_id) {
+            continue;
+        }
+        if let Some(sys) = galaxy.system(debris.system_id) {
+            let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
+            painter.text(
+                p + Vec2::new(15.0, 11.0),
+                Align2::LEFT_CENTER,
+                "[D]",
+                FontId::proportional(10.0),
+                Color32::from_rgb(130, 230, 245),
+            );
+        }
+    }
 }
 
 fn draw_minimap(

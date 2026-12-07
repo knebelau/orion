@@ -154,6 +154,36 @@ pub fn draw_system_panel(
                 }
             });
         }
+
+        // M71: Raumschlacht-Trümmerfeld zur Bergung durch Wissenschaftsschiffe
+        if let Some(debris) = state
+            .debris_fields
+            .iter()
+            .find(|d| d.system_id == system_id)
+        {
+            ui.add_space(4.0);
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.colored_label(
+                    Color32::from_rgb(130, 230, 245),
+                    RichText::new(i18n.t("debris.heading")).strong(),
+                );
+                ui.small(i18n.tf(
+                    "debris.details",
+                    &[
+                        ("rp", &debris.research_value.to_string()),
+                        ("alloys", &debris.alloys_value.to_string()),
+                        ("turns", &debris.turns_remaining.to_string()),
+                    ],
+                ));
+                if moo_core::player_has_science_vessel_in_system(state, system_id) {
+                    if ui.button(i18n.t("debris.salvage")).clicked() {
+                        pending_cmd = Some(GameCommand::SalvageDebris { system_id });
+                    }
+                } else {
+                    ui.weak(i18n.t("debris.need_science_vessel"));
+                }
+            });
+        }
     }
 
     ui.add_space(6.0);

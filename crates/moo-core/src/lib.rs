@@ -22,8 +22,9 @@ pub mod tech;
 
 pub use ai::generate_ai_commands;
 pub use archaeology::{
-    ExcavationSite, OwnedRelic, RelicId, MAX_EXCAVATION_CHAPTERS, RELIC_ACTIVATION_COST,
-    RELIC_COOLDOWN_TURNS,
+    player_has_science_vessel_in_system, DebrisField, ExcavationSite, OwnedRelic, RelicId,
+    DEBRIS_FIELD_DURATION_TURNS, MAX_EXCAVATION_CHAPTERS, RELIC_ACTIVATION_COST,
+    RELIC_COOLDOWN_TURNS, SCIENCE_VESSEL_HULL_ID,
 };
 pub use colony::{
     next_terraform_biome, BuildQueueItem, BuildTarget, CitizenTier, Colony, ColonyAutoBuild,
@@ -648,6 +649,9 @@ impl GameEngine {
             }
             GameCommand::ActivateRelic { relic } => {
                 archaeology::activate_relic(&mut self.state, relic)
+            }
+            GameCommand::SalvageDebris { system_id } => {
+                archaeology::salvage_debris(&mut self.state, system_id)
             }
             GameCommand::StartMegastructure {
                 system_id,
