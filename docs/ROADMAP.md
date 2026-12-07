@@ -755,8 +755,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M51: Hochdetaillierte Pixelart für alle 16 Gebäude (Art-Pass v3)
-**Status:** Offen
+## [x] M51: Hochdetaillierte Pixelart für alle 16 Gebäude (Art-Pass v3)
+**Status:** Erledigt
 **Ziel:** Alle 16 Koloniegebäude aus `assets/data/buildings.ron` erhalten hochwertige, isometrische 16-Bit-Pixelart-Sprites (`48×48` oder `64×64` px, transparentes PNG, via Nano Banana / hochwertiger Pixelart-Pipeline) analog zur Qualität der neuen Planeten-Panoramen und Fraktions-Porträts.
 
 - **Assets (`assets/sprites/buildings/<building_id>.png`):**

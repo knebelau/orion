@@ -39,7 +39,7 @@ const SHIP_TITAN: &[u8] = include_bytes!("../../../assets/sprites/ships/titan.pn
 const SHIP_DOOM_STAR: &[u8] = include_bytes!("../../../assets/sprites/ships/doom_star.png");
 const SHIP_TRANSPORT: &[u8] = include_bytes!("../../../assets/sprites/ships/transport.png");
 
-// 1:1 Koloniegebäude-Sprites (32x32 Pixelart PNGs mit transparentem Hintergrund, M33)
+// 1:1 Koloniegebäude-Sprites (64x64 isometrische Pixelart PNGs mit transparentem Hintergrund, M51)
 const BUILDING_SPRITES_EMBEDDED: &[(&str, &[u8])] = &[
     (
         "hydroponic_farm",
@@ -414,7 +414,7 @@ mod tests {
             assert_eq!((img.width(), img.height()), (32, 32));
         }
 
-        // 100%-Abdeckung: Jedes Gebäude aus buildings.ron hat ein eigenes 32x32 PNG!
+        // 100%-Abdeckung: Jedes Gebäude aus buildings.ron hat ein eigenes 64x64 PNG (M51)!
         let db = moo_core::GameDatabase::load_embedded().expect("Embedded DB");
         for b in &db.buildings {
             let found = BUILDING_SPRITES_EMBEDDED
@@ -425,7 +425,7 @@ mod tests {
                 });
             let img = image::load_from_memory_with_format(found.1, image::ImageFormat::Png)
                 .expect("Gebäude-PNG muss dekodierbar sein");
-            assert_eq!((img.width(), img.height()), (32, 32));
+            assert_eq!((img.width(), img.height()), (64, 64));
         }
 
         let dyson = image::load_from_memory_with_format(MEGA_DYSON_SPHERE, image::ImageFormat::Png)
