@@ -398,6 +398,124 @@ pub fn draw_system_view(
     command
 }
 
+/// Bestätigungsdialog vor der Kolonisierung eines Planeten (M61b: Schutz vor Fehlklicks).
+pub fn draw_colonize_confirm_modal(
+    ctx: &egui::Context,
+    engine: &GameEngine,
+    sprites: &SpriteAtlas,
+    i18n: &I18n,
+    pending: &mut Option<(FleetId, moo_core::PlanetId)>,
+) -> Option<GameCommand> {
+    let (fleet_id, planet_id) = (*pending)?;
+
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        *pending = None;
+        return None;
+    }
+
+    let state = engine.state();
+    let Some(planet) = state.galaxy.planet(planet_id) else {
+        *pending = None;
+        return None;
+    };
+    let Some(fleet) = state.fleet(fleet_id) else {
+        *pending = None;
+        return None;
+    };
+
+    let mut command = None;
+    let mut close = false;
+    let mut window_open = true;
+    let modal_w = UiLayout::from_ctx(ctx).card_width(420.0);
+
+    egui::Window::new(i18n.t("colonize.confirm.title"))
+        .id(egui::Id::new("orion_colonize_confirm_modal"))
+        .order(egui::Order::Foreground)
+        .open(&mut window_open)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(modal_w)
+        .max_width(modal_w)
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if let Some(tex) = sprites.planet(planet.biome) {
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.add(egui::Image::new((tex.id(), Vec2::splat(64.0))));
+                    });
+                }
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(i18n.tf(
+                            "colonize.confirm.question",
+                            &[("planet", &planet.name)],
+                        ))
+                        .strong()
+                        .size(15.0),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(format!(
+                        "{} · {} · {}",
+                        i18n.biome(planet.biome),
+                        i18n.planet_size(planet.size),
+                        i18n.minerals(planet.minerals)
+                    ));
+                    if let Some(special) = planet.special {
+                        ui.colored_label(
+                            Color32::from_rgb(255, 215, 95),
+                            RichText::new(format!(
+                                "{} ({})",
+                                i18n.planet_special_name(special),
+                                i18n.planet_special_desc(special)
+                            ))
+                            .small()
+                            .strong(),
+                        );
+                    }
+                });
+            });
+
+            ui.add_space(8.0);
+            ui.colored_label(
+                Color32::from_rgb(255, 200, 110),
+                RichText::new(i18n.tf(
+                    "colonize.confirm.ship_warning",
+                    &[("fleet", &fleet.name)],
+                ))
+                .small(),
+            );
+            ui.add_space(12.0);
+
+            ui.horizontal(|ui| {
+                if ui
+                    .add(theme::primary_button(i18n.t("colonize.confirm.ok"), 14.0))
+                    .clicked()
+                {
+                    command = Some(GameCommand::ColonizePlanet {
+                        fleet_id,
+                        planet_id,
+                    });
+                    close = true;
+                }
+                if ui
+                    .add(theme::secondary_button(
+                        i18n.t("colonize.confirm.cancel"),
+                        14.0,
+                    ))
+                    .clicked()
+                {
+                    close = true;
+                }
+            });
+        });
+
+    if close || !window_open {
+        *pending = None;
+    }
+
+    command
+}
+
 fn biome_color(biome: Biome) -> Color32 {
     match biome {
         Biome::Gaia => Color32::from_rgb(70, 215, 130),

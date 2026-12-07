@@ -894,8 +894,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M61b: Kolonisierungs-Bestätigungsdialog (Schutz vor Fehlklicks)
-**Status:** Offen
+## [x] M61b: Kolonisierungs-Bestätigungsdialog (Schutz vor Fehlklicks)
+**Status:** Erledigt
 **Ziel:** Verhindern, dass ein versehentlicher Klick auf einen Planeten (z. B. im Heimatsystem bei vorhandenem Kolonieschiff im Orbit) sofort eine Kolonie gründet und das Kolonieschiff verbraucht.
 
 - **UI (`crates/moo-ui/src/views/system_view.rs`, `system_panel.rs`, `app.rs`, `assets/i18n/{de,en}.json`):**

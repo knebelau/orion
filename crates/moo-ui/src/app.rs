@@ -1,7 +1,7 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    ColonyId, CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, SystemId,
-    MAX_TAX_RATE,
+    ColonyId, CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, PlanetId,
+    SystemId, MAX_TAX_RATE,
 };
 
 use crate::{
@@ -30,7 +30,7 @@ use crate::{
         ship_designer::{draw_ship_designer_window, ShipDesignerState},
         starmap::{draw_starmap, StarmapCamera},
         system_panel::draw_system_panel,
-        system_view::draw_system_view,
+        system_view::{draw_colonize_confirm_modal, draw_system_view},
         tactical_combat::{draw_tactical_combat_modal, TacticalUiState},
         tech::draw_tech_window,
     },
@@ -90,6 +90,7 @@ pub struct OrionApp {
     selected_system: Option<SystemId>,
     selected_fleet: Option<FleetId>,
     open_system_view: Option<SystemId>,
+    pending_colonize: Option<(FleetId, PlanetId)>,
     open_colony: Option<ColonyId>,
     open_fleet_view: Option<FleetId>,
     show_tech_window: bool,
@@ -150,6 +151,7 @@ impl OrionApp {
             selected_system,
             selected_fleet: None,
             open_system_view: None,
+            pending_colonize: None,
             open_colony: None,
             open_fleet_view: None,
             show_tech_window: false,
@@ -206,6 +208,7 @@ impl OrionApp {
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
                     self.selected_fleet = None;
                     self.open_system_view = None;
+                    self.pending_colonize = None;
                     self.open_colony = None;
                     self.open_fleet_view = None;
                     self.show_tech_window = false;
@@ -842,7 +845,15 @@ impl eframe::App for OrionApp {
         }
 
         if let Some(cmd) = panel_cmd {
-            self.execute_command(cmd);
+            if let GameCommand::ColonizePlanet {
+                fleet_id,
+                planet_id,
+            } = cmd
+            {
+                self.pending_colonize = Some((fleet_id, planet_id));
+            } else {
+                self.execute_command(cmd);
+            }
         }
 
         let prev_selected = self.selected_system;
@@ -894,7 +905,25 @@ impl eframe::App for OrionApp {
             &mut self.open_colony,
             &mut self.open_fleet_view,
         ) {
-            self.execute_command(sys_cmd);
+            if let GameCommand::ColonizePlanet {
+                fleet_id,
+                planet_id,
+            } = sys_cmd
+            {
+                self.pending_colonize = Some((fleet_id, planet_id));
+            } else {
+                self.execute_command(sys_cmd);
+            }
+        }
+
+        if let Some(col_cmd) = draw_colonize_confirm_modal(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.pending_colonize,
+        ) {
+            self.execute_command(col_cmd);
         }
 
         if let Some(fleet_cmd) = draw_fleet_view(
