@@ -321,3 +321,149 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Besonderes **Orion-System** (bewacht vom Guardian, belohnt mit Spitzen-Tech) sowie Nebel und Wurmlöcher auf der Sternenkarte.
 - **UI (`moo-ui`):**
   - WebAudio-Soundeffekte (Klicks, Laser, Rundenende, stummschaltbar), Tastenkürzel (z. B. `Space`/`Enter` für Rundenende), Parallax-Sternenhintergrund und Minimap.
+
+---
+
+## [ ] M22: Zentrales UI-Theme & Kontrast-Korrektur (`egui` Dark Theme)
+**Status:** Offen
+**Ziel:** Einheitliches, gut lesbares Sci-Fi-Dark-Theme für alle Screens ohne Kontrastfehler (WCAG-taugliche Lesbarkeit).
+
+- **UI (`moo-ui`):**
+  - Eigenes `theme.rs`-Modul anlegen, das einmalig beim App-Start `egui::Visuals::dark()` als Basis setzt und eine feste Farbpalette definiert (keine hartcodierten `Color32::BLACK`- oder `Visuals::light()`-Mischungen mehr in einzelnen Views).
+  - **Konkrete Korrekturen:**
+    - Alle Abschnitt-Überschriften und Labels (z. B. *Galaxie-Größe*, *Spieleranzahl*, *Schwierigkeitsgrad*, *Galaxie-Seed*, *Volk & Spezies-Traits*) auf helles Grau/Weiß (`#E2E8F0`) statt Schwarz umstellen.
+    - Inaktive Auswahl-Buttons und Checkbox-Labels (*Zufällig*, inaktive Völker/Optionen) deutlich aufhellen (z. B. `#94A3B8` auf dunklem Button-Hintergrund `#1E293B` mit sichtbarem Rahmen).
+    - Aktive/Primäre Buttons (*Spiel starten*) mit dunklem oder sattem Akzent-Hintergrund und kontrastreicher Schrift versehen (keine hellgrüne Schrift auf weißem Button).
+    - Sekundäre Buttons (*Zurück*) an das Dark-Theme anpassen statt heller Standard-Buttons.
+    - Alle bestehenden Screens (MainMenu, NewGame, Galaxiekarte, Planeten-Screen) auf die zentralen Theme-Konstanten umstellen.
+- **Akzeptanzkriterium:** Kein dunkler Text auf dunklem Grund und kein heller Text auf hellem Grund auf allen Screens (Desktop & Mobile).
+
+---
+
+## [ ] M23: Auto-Save & Spiel fortsetzen (`localStorage` Persistence)
+**Status:** Offen
+**Ziel:** Der aktuelle Spielstand überlebt einen Browser-Reload und lässt sich nahtlos fortsetzen.
+
+- **Core (`moo-core`):**
+  - `Serialize` und `Deserialize` (`serde`) für `GameState` und alle enthaltenen Sub-Structs implementieren (RNG-Zustand bzw. Seed + Turn-Counter deterministisch mitspeichern).
+  - `SaveFile`-Wrapper mit `save_version: u32` und `state: GameState` anlegen.
+  - Hilfsfunktionen `to_json(&self) -> Result<String, ...>` und `from_json(raw: &str) -> Result<GameState, ...>` (prüft `save_version` und liefert bei Abweichung einen sauberen Fehler statt Panic).
+  - Unit-Tests: Roundtrip-Serialisierung (Speichern → Laden → identischer Zustand) sowie Fehlerbehandlung bei veralteter `save_version` oder kaputtem JSON.
+- **UI (`moo-ui`):**
+  - Feature `persistence` bei `eframe` in der `Cargo.toml` aktivieren.
+  - Spielstand automatisch im `eframe::Storage` (`localStorage`) sichern – mindestens nach jedem `EndTurn` und in `eframe::App::save()`.
+  - Beim App-Start prüfen, ob ein valider Spielstand existiert:
+    - Falls ja: Direkt fortsetzen **oder** im Hauptmenü prominent den Button **„Spiel fortsetzen“** (inkl. i18n-Key für DE/EN) anzeigen.
+    - Falls veraltet/defekt: Still verwerfen und sauber im Hauptmenü starten (kein Absturz).
+- **Akzeptanzkriterium:** Spiel starten, 3 Runden spielen, Seite im Browser neu laden → exakt gleicher Spielstand (Runde, Kolonien, Flotten) ist wieder da.
+
+---
+
+## [ ] M24: Spielstand-Export & -Import (JSON-Datei)
+**Status:** Offen
+**Ziel:** Spielstände lassen sich lokal als `.json`-Datei sichern und auf anderen Geräten (z. B. Desktop ↔ Mobile) wieder laden.
+
+- **UI (`moo-ui`):**
+  - Buttons **„Spielstand exportieren“** und **„Spielstand importieren“** im Menü/Topbar (mit DE/EN i18n-Keys).
+  - Export löst im Browser (WASM) einen Datei-Download (`orion4x-save-turn-X.json`) aus.
+  - Import öffnet den Browser-Dateidialog, validiert das JSON über `moo-core` und lädt den Spielstand (bei ungültiger Datei erscheint eine verständliche Fehlermeldung im UI).
+- **Akzeptanzkriterium:** Exportierte Datei lässt sich nach einem „Neues Spiel“ fehlerfrei wieder importieren und stellt den alten Stand komplett her.
+
+---
+
+## [ ] M25: Automatisierter Browser-Playtest & Bug-Hunt (Desktop & Mobile)
+**Status:** Offen
+**Ziel:** Die KI startet das Spiel selbst im Browser, spielt eine Testpartie durch und behebt gefundene Bugs.
+
+- **Setup & Durchführung:**
+  - Lokalen Server starten (`trunk serve`).
+  - Spiel per Browser-Automation (z. B. Playwright oder integriertes Browser-Tool) in zwei Viewports öffnen: **Desktop (`1440x900`)** und **Mobile (`390x844`)**.
+- **Test-Szenario (End-to-End):**
+  1. Sprache umschalten (DE ↔ EN) und prüfen, ob keine rohen i18n-Keys sichtbar sind.
+  2. Neues Spiel mit eigenen Einstellungen starten.
+  3. Kolonie öffnen, Gebäude in die Bauschleife legen, 5–10 Runden weiterklicken.
+  4. Flotte auswählen und zu einem Nachbarstern schicken.
+  5. Browser-Konsole auf WASM-Panics, JavaScript-Fehler oder Layout-Überlappungen prüfen.
+- **Ergebnis:** Gefundene Bugs direkt fixen, Regressionstests in `moo-core` ergänzen und kurzen Testbericht in `docs/QA_REPORT.md` ablegen.
+
+---
+
+## [ ] M26: MoO2-Forschungsbaum & Vollständige Content-Datenbank (Data-Driven)
+**Status:** Offen
+**Ziel:** Alle klassischen MoO2-Inhalte als strukturierte Daten-Dateien ausbauen und den vollständigen MoO2-Forschungsbaum spielbar machen.
+
+- **Data (`assets/data/`):**
+  - `technologies.json` / Ausbau `techs`: Alle 8 MoO2-Forschungsfelder (Construction, Power, Chemistry, Sociology, Computers, Biology, Physics, Force Fields) inkl. Tech-Level, Forschungskosten und gegenseitigem Ausschluss (1 aus 3 wählbar, außer bei „Creative“).
+  - `buildings.json` / Ausbau `buildings`: Vollständige Liste aller MoO2-Koloniegebäude (von Automated Factory & Hydroponic Farm bis Star Fortress & Artemis System Net) mit Tech-Voraussetzung, Kosten, Unterhalt und Effekten.
+  - `weapons.json` / Ausbau `weapons`: Vollständige Liste aller MoO2-Waffen (Strahlenwaffen wie Laser/Plasma/Stellar Converter, Raketen, Torpedos, Bomben) inkl. Schaden, Platzbedarf (Space) und Modifikatoren.
+  - `ship_systems.json` / Ausbau `systems`: Vollständige Liste aller Schiffssysteme & Specials (Antriebe, Schilde, Panzerung, Zielcomputer, Battle Pods, Cloaking Device, Damper Field etc.).
+- **Core (`moo-core`):**
+  - Forschungs-State pro Spieler (`current_tech`, `research_points`, `unlocked_techs`).
+  - `GameCommand::SelectResearch { tech_id }`.
+  - Gebäude, Waffen und Systeme werden erst verfügbar, wenn die zugehörige Tech erforscht ist.
+  - Unit-Tests für Deserialisierung (alle Referenzen/IDs müssen valide sein) und Forschungs-Fortschritt.
+- **UI (`moo-ui`):**
+  - Forschungs-Screen (8 Felder, Fortschrittsbalken, Auswahl der nächsten Tech).
+
+---
+
+## [ ] M27: Erweiterter Schiffsdesigner (Großkampfschiffe bis Doom Star)
+**Status:** Offen
+**Ziel:** Eigene Schiffsklassen aus allen MoO2-Rümpfen, Waffen und Systemen zusammenbauen.
+
+- **Core (`moo-core`):**
+  - Schiffsrümpfe (Frigate, Destroyer, Cruiser, Battleship, Titan, Doom Star) mit festem Platzlimit (`max_space`).
+  - `ShipDesign`-Struct + Validierung (gewählte Waffen + Systeme dürfen `max_space` nicht überschreiten und müssen erforscht sein).
+  - `GameCommand::SaveShipDesign` und `QueueShip { colony_id, design_id }`.
+  - Unit-Tests für Platzberechnung, Kostenberechnung und Validierung.
+- **UI (`moo-ui`):**
+  - Schiffsdesigner-Screen: Rumpf wählen, Waffen/Systeme per Klick hinzufügen/entfernen, Live-Anzeige von freiem Platz, Baukosten und Kampfwert.
+
+---
+
+## [ ] M28: Handel, Produktionsketten & Zufallshändler (Anno-inspiriert)
+**Status:** Offen
+**Ziel:** Tiefe Wirtschaft mit weiterverarbeiteten Gütern, Galaxie-Markt und wandernden Händlern.
+
+- **Data (`assets/data/goods.json` & Erweiterung `buildings`):**
+  - Rohstoffe (z. B. Erz, Kristalle, Helium-3, Bio-Masse) und weiterverarbeitete Güter (z. B. Legierungen, Mikrochips, Luxusgüter, Antimaterie).
+  - Produktionsgebäude mit klaren Input → Output-Ketten (z. B. `2 Erz + 1 Energie -> 1 Legierung`).
+- **Core (`moo-core`):**
+  - Lagerbestand pro Reich/Kolonie und automatische Verarbeitung pro Runde (inkl. Engpass-Logik, wenn Inputs fehlen).
+  - Markt-System mit dynamischen Kauf-/Verkaufspreisen (`GameCommand::TradeGood { good_id, amount, is_buy }`).
+  - Zufällige Wanderhändler über das bestehende `EventSystem` (tauchen für X Runden in einem System auf, bieten seltene Güter, Rabatte oder Spezial-Techs).
+  - Unit-Tests für Produktionsketten, Lagerlimits, Preisberechnung und Händler-Events.
+- **UI (`moo-ui`):**
+  - Handels- & Lager-Screen (Übersicht aller Güter, Netto-Produktion pro Runde, Kaufen/Verkaufen-Buttons).
+  - Event-Popup bei Ankunft eines Zufallshändlers.
+
+---
+
+## [ ] M29: Megastrukturen (Stellaris-inspiriert – Dyson-Sphäre)
+**Status:** Offen
+**Ziel:** Mehrstufige galaktische Großprojekte im Sternensystem, beginnend mit der Dyson-Sphäre.
+
+- **Data (`assets/data/megastructures.json`):**
+  - Definition der **Dyson-Sphäre** in 4 Baustufen (Site/Fundament → Rahmen → Teil-Sphäre → Vollständige Dyson-Sphäre) mit jeweils eigenen Ressourcen-/Produktionskosten, Bauzeit und Effekten (z. B. massiver Energie-/Credits-Output für das gesamte Reich).
+- **Core (`moo-core`):**
+  - Megastruktur-State am Sternensystem (`Option<MegastructureInstance>`).
+  - `GameCommand::StartMegastructure { system_id, structure_id }` und `UpgradeMegastructure { system_id }`.
+  - Voraussetzungen prüfen (Tech erforscht, eigenes System, keine andere Megastruktur am Stern).
+  - Unit-Tests für Stufen-Fortschritt, Ressourcenabzug und globale Boni.
+- **UI (`moo-ui`):**
+  - Bau- und Upgrade-Option in der Systemansicht; visuelles Symbol/Ring um den Stern auf der Galaxiekarte je nach Baustufe.
+
+---
+
+## [ ] M30: Pixelart-Grafik-Pipeline (Schiffe, Gebäude, Planetenoberflächen & Dyson-Sphäre)
+**Status:** Offen
+**Ziel:** Platzhalter-Formen durch gestochen scharfe Pixelart-Sprites ersetzen, ohne `moo-core` anzufassen.
+
+- **Assets (`assets/sprites/`):**
+  - PNG-Spritesheets oder Einzel-PNGs für: Schiffsrümpfe, Koloniegebäude, Planeten-Biome/Oberflächen und die Dyson-Sphäre (eingebettet via `include_bytes!`).
+- **UI (`moo-ui`):**
+  - `AssetManager` zum einmaligen Laden der PNGs in `egui::TextureHandle` (z. B. via `image`-Crate).
+  - **Wichtig:** Immer `egui::TextureOptions::NEAREST` verwenden, damit Pixelart beim Skalieren scharf bleibt und nicht verschwimmt.
+  - Fallback auf die bisherigen geometrischen Formen, falls ein Sprite fehlt.
+  - Planeten-Screen zeigt die Planetenoberfläche als Pixelart-Hintergrund mit den gebauten Gebäuden.
+- **Akzeptanzkriterium:** Alle Sprites rendern scharf in WASM/GitHub Pages ohne spürbare Ladeverzögerung.
