@@ -756,5 +756,14 @@
   "codex.tab.goods": "Goods",
   "codex.tab.biomes": "Biomes",
   "codex.section.weapons": "Weapons",
-  "codex.section.systems": "Ship Systems"
+  "codex.section.systems": "Ship Systems",
+
+  "colony.auto_build.heading": "Colony Governor (Auto-Build):",
+  "colony.auto_build.manual": "Manual",
+  "colony.auto_build.balanced": "Balanced",
+  "colony.auto_build.research": "Research",
+  "colony.auto_build.industry": "Industry",
+  "colony.auto_build.growth": "Growth",
+  "colony.rally.label": "Rally Point:",
+  "colony.rally.none": "None (Orbit)"
 }

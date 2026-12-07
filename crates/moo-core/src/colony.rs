@@ -104,6 +104,30 @@ pub enum EndlessProject {
     TradeGoods,
 }
 
+/// Auto-Bau-Priorität für den Kolonie-Verwalter (M41).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ColonyAutoBuild {
+    #[default]
+    Manual,
+    Balanced,
+    Research,
+    Industry,
+    Growth,
+}
+
+impl ColonyAutoBuild {
+    #[must_use]
+    pub const fn all() -> [Self; 5] {
+        [
+            Self::Manual,
+            Self::Balanced,
+            Self::Research,
+            Self::Industry,
+            Self::Growth,
+        ]
+    }
+}
+
 /// Ziel eines Eintrags in der Kolonie-Bauqueue (Gebäude, Schiff, Frachter oder Endlos-Projekt).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuildTarget {
@@ -175,6 +199,10 @@ pub struct Colony {
     pub scientists: u32,
     pub buildings: Vec<BuildingId>,
     pub build_queue: Vec<BuildQueueItem>,
+    #[serde(default)]
+    pub auto_build: ColonyAutoBuild,
+    #[serde(default)]
+    pub rally_point: Option<SystemId>,
 }
 
 impl Colony {
@@ -208,6 +236,8 @@ impl Colony {
             scientists,
             buildings: Vec::new(),
             build_queue: Vec::new(),
+            auto_build: ColonyAutoBuild::Manual,
+            rally_point: None,
         }
     }
 
@@ -237,6 +267,8 @@ impl Colony {
             scientists: 0,
             buildings: Vec::new(),
             build_queue: Vec::new(),
+            auto_build: ColonyAutoBuild::Manual,
+            rally_point: None,
         }
     }
 
@@ -446,6 +478,62 @@ impl Colony {
             }
         }
         None
+    }
+    /// Wählt deterministisch das nächste Gebäude für den Auto-Verwalter (M41).
+    #[must_use]
+    pub fn pick_auto_build_building(
+        &self,
+        unlocked_techs: &std::collections::BTreeSet<crate::data::TechId>,
+        db: &GameDatabase,
+    ) -> Option<BuildingId> {
+        if self.auto_build == ColonyAutoBuild::Manual {
+            return None;
+        }
+        let mut best: Option<(i32, i32, &BuildingId)> = None;
+        for b in &db.buildings {
+            if self.buildings.contains(&b.id) {
+                continue;
+            }
+            let already_queued = self
+                .build_queue
+                .iter()
+                .any(|q| matches!(&q.target, BuildTarget::Building(id) if id == &b.id));
+            if already_queued {
+                continue;
+            }
+            if let Some(req) = &b.required_tech {
+                if !unlocked_techs.contains(req) {
+                    continue;
+                }
+            }
+            let score = match self.auto_build {
+                ColonyAutoBuild::Manual => continue,
+                ColonyAutoBuild::Research => {
+                    b.research_bonus * 12 + b.production_bonus * 2 - b.cost / 25
+                }
+                ColonyAutoBuild::Industry => {
+                    b.production_bonus * 12 + b.food_bonus * 2 - b.cost / 25
+                }
+                ColonyAutoBuild::Growth => b.food_bonus * 12 + b.production_bonus * 2 - b.cost / 25,
+                ColonyAutoBuild::Balanced => {
+                    (b.food_bonus + b.production_bonus + b.research_bonus + b.credits_bonus) * 6
+                        - b.cost / 20
+                }
+            };
+            let is_better = match best {
+                None => true,
+                Some((best_score, best_cost, best_id)) => {
+                    score > best_score
+                        || (score == best_score
+                            && (b.cost < best_cost
+                                || (b.cost == best_cost && b.id.as_str() < best_id.as_str())))
+                }
+            };
+            if is_better {
+                best = Some((score, b.cost, &b.id));
+            }
+        }
+        best.map(|(_, _, id)| id.clone())
     }
 }
 
@@ -695,5 +783,100 @@ mod tests {
                 ..
             } if *credits_refunded > 0
         )));
+    }
+
+    #[test]
+    fn auto_build_governor_queues_priority_buildings_automatically() {
+        use super::{BuildTarget, ColonyAutoBuild};
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let colony_id = engine.state().colonies[0].id;
+        assert!(engine.state().colonies[0].build_queue.is_empty());
+
+        engine
+            .execute(GameCommand::SetColonyAutoBuild {
+                colony_id,
+                mode: ColonyAutoBuild::Research,
+            })
+            .expect("Set auto build");
+
+        assert_eq!(
+            engine.state().colonies[0].auto_build,
+            ColonyAutoBuild::Research
+        );
+        assert_eq!(
+            engine.state().colonies[0].build_queue[0].target,
+            BuildTarget::Building(BuildingId("research_lab".to_string()))
+        );
+    }
+
+    #[test]
+    fn rally_point_dispatches_new_ship_and_merges_with_orbiting_fleet() {
+        let mut engine = GameEngine::new(42).expect("Engine");
+        let colony_id = engine.state().colonies[0].id;
+        let home_sys = engine.state().colonies[0].system_id;
+        let rally_sys = engine
+            .state()
+            .galaxy
+            .systems
+            .iter()
+            .find(|s| s.id != home_sys && engine.is_system_in_player_fuel_range(s.id))
+            .expect("Zielsystem in Reichweite")
+            .id;
+
+        // Bestehende eigene Flotte ins Sammelpunkt-System bewegen.
+        let scout_fleet_id = engine.state().fleets[0].id;
+        engine
+            .execute(GameCommand::MoveFleet {
+                fleet_id: scout_fleet_id,
+                target_system: rally_sys,
+            })
+            .expect("Scout losgeschickt");
+
+        // Sammelpunkt auf der Heimatkolonie setzen & ein Schiff in die Bauqueue legen.
+        engine
+            .execute(GameCommand::SetRallyPoint {
+                colony_id,
+                target_system: Some(rally_sys),
+            })
+            .expect("Rally point gesetzt");
+        assert_eq!(engine.state().colonies[0].rally_point, Some(rally_sys));
+
+        let design_id = engine.state().ship_designs[0].id;
+        engine
+            .execute(GameCommand::QueueShip {
+                colony_id,
+                design_id,
+            })
+            .expect("Schiff gequeued");
+
+        // Genug Runden simulieren, bis das Schiff gebaut, angekommen und mit der Scout-Flotte vereint ist.
+        for _ in 0..35 {
+            if let Some(ev) = engine.state().pending_events.first().cloned() {
+                let _ = engine.execute(GameCommand::ResolveEvent {
+                    active_id: ev.id,
+                    choice_index: 0,
+                });
+            }
+            if engine.state().active_council.is_some() {
+                let _ = engine.execute(GameCommand::VoteCouncil { candidate: None });
+            }
+            let _ = engine.execute(GameCommand::EndTurn);
+            if let Some(f) = engine.state().fleet(scout_fleet_id) {
+                if f.orbiting_system() == Some(rally_sys) && f.ships.len() >= 2 {
+                    break;
+                }
+            }
+        }
+
+        let merged = engine
+            .state()
+            .fleet(scout_fleet_id)
+            .expect("Ziel-Flotte muss existieren");
+        assert_eq!(merged.orbiting_system(), Some(rally_sys));
+        assert!(
+            merged.ships.len() >= 2,
+            "Neu gebautes Schiff hätte sich am Sammelpunkt mit der Flotte vereinen müssen (aktuell: {})",
+            merged.ships.len()
+        );
     }
 }

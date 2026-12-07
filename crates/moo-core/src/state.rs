@@ -91,6 +91,8 @@ pub struct GameState {
     pub market: MarketState,
     #[serde(default)]
     pub megastructures: BTreeMap<SystemId, MegastructureInstance>,
+    #[serde(default)]
+    pub rally_fleets: BTreeSet<FleetId>,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -395,6 +397,7 @@ impl GameState {
             orion_defeated: false,
             market: MarketState::default(),
             megastructures: BTreeMap::new(),
+            rally_fleets: BTreeSet::new(),
             relations,
             game_result: None,
             next_colony_id,

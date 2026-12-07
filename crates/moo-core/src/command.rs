@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    colony::{ColonyId, EmpireId, EndlessProject},
+    colony::{ColonyAutoBuild, ColonyId, EmpireId, EndlessProject},
     combat::{CombatOutcome, CombatReportId},
     config::GameConfig,
     data::{BuildingId, HullId, ShipSystemId, TechId, WeaponId},
@@ -187,6 +187,16 @@ pub enum GameCommand {
     },
     /// Startet die nächste Ausbaustufe einer bestehenden Megastruktur (M29).
     UpgradeMegastructure { system_id: SystemId },
+    /// Setzt den Auto-Bau-Modus einer eigenen Kolonie (M41).
+    SetColonyAutoBuild {
+        colony_id: ColonyId,
+        mode: ColonyAutoBuild,
+    },
+    /// Setzt oder entfernt den Flotten-Sammelpunkt einer eigenen Kolonie (M41).
+    SetRallyPoint {
+        colony_id: ColonyId,
+        target_system: Option<SystemId>,
+    },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -433,6 +443,16 @@ pub enum GameEvent {
         system_id: SystemId,
         structure_id: MegastructureId,
         stage: u8,
+    },
+    /// Der Auto-Bau-Modus einer Kolonie wurde geändert (M41).
+    ColonyAutoBuildUpdated {
+        colony_id: ColonyId,
+        mode: ColonyAutoBuild,
+    },
+    /// Der Flotten-Sammelpunkt einer Kolonie wurde geändert (M41).
+    RallyPointUpdated {
+        colony_id: ColonyId,
+        target_system: Option<SystemId>,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },

@@ -616,8 +616,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M41: Kolonie-Auto-Verwalter & Flotten-Sammelpunkte (Late-Game-Komfort)
-**Status:** Offen
+## [x] M41: Kolonie-Auto-Verwalter & Flotten-Sammelpunkte (Late-Game-Komfort)
+**Status:** Erledigt
 **Ziel:** Mikromanagement bei großen Imperien (10+ Kolonien) drastisch reduzieren.
 
 - **Kolonie-Gouverneur (`moo-core` & `moo-ui`):**

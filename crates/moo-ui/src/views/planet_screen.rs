@@ -1,7 +1,7 @@
 use egui::{Align2, Color32, ProgressBar, RichText, ScrollArea, Vec2};
 use moo_core::{
-    BuildTarget, BuildingDef, Colony, ColonyId, EndlessProject, GameCommand, GameEngine,
-    FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
+    BuildTarget, BuildingDef, Colony, ColonyAutoBuild, ColonyId, EndlessProject, GameCommand,
+    GameEngine, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
@@ -442,6 +442,75 @@ fn draw_population_and_focus_card(
                 });
             }
         }
+
+        // M41: Auto-Verwalter & Flotten-Sammelpunkt
+        ui.add_space(8.0);
+        ui.separator();
+        ui.label(
+            RichText::new(i18n.t("colony.auto_build.heading"))
+                .small()
+                .strong(),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for mode in ColonyAutoBuild::all() {
+                let label = match mode {
+                    ColonyAutoBuild::Manual => i18n.t("colony.auto_build.manual"),
+                    ColonyAutoBuild::Balanced => i18n.t("colony.auto_build.balanced"),
+                    ColonyAutoBuild::Research => i18n.t("colony.auto_build.research"),
+                    ColonyAutoBuild::Industry => i18n.t("colony.auto_build.industry"),
+                    ColonyAutoBuild::Growth => i18n.t("colony.auto_build.growth"),
+                };
+                if ui
+                    .selectable_label(colony.auto_build == mode, label)
+                    .clicked()
+                    && colony.auto_build != mode
+                {
+                    cmd = Some(GameCommand::SetColonyAutoBuild {
+                        colony_id: colony.id,
+                        mode,
+                    });
+                }
+            }
+        });
+
+        ui.add_space(4.0);
+        let rally_label = colony
+            .rally_point
+            .and_then(|sid| engine.state().galaxy.system(sid))
+            .map_or_else(
+                || i18n.t("colony.rally.none").to_string(),
+                |s| s.name.clone(),
+            );
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(i18n.t("colony.rally.label")).small().strong());
+            egui::ComboBox::from_id_salt(("colony_rally_combo", colony.id.0))
+                .selected_text(rally_label)
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(colony.rally_point.is_none(), i18n.t("colony.rally.none"))
+                        .clicked()
+                        && colony.rally_point.is_some()
+                    {
+                        cmd = Some(GameCommand::SetRallyPoint {
+                            colony_id: colony.id,
+                            target_system: None,
+                        });
+                    }
+                    for sys in &engine.state().galaxy.systems {
+                        if engine.state().is_explored(sys.id)
+                            && engine.is_system_in_player_fuel_range(sys.id)
+                        {
+                            let selected = colony.rally_point == Some(sys.id);
+                            if ui.selectable_label(selected, &sys.name).clicked() && !selected {
+                                cmd = Some(GameCommand::SetRallyPoint {
+                                    colony_id: colony.id,
+                                    target_system: Some(sys.id),
+                                });
+                            }
+                        }
+                    }
+                });
+        });
     });
 
     cmd

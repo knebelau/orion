@@ -20,10 +20,10 @@ pub mod tech;
 
 pub use ai::generate_ai_commands;
 pub use colony::{
-    BuildQueueItem, BuildTarget, Colony, ColonyId, ColonyOverview, ColonyYields, Empire, EmpireId,
-    EmpireIncome, EndlessProject, BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD, FREIGHTER_BUILD_COST,
-    GROWTH_THRESHOLD, HOME_START_POPULATION, MAX_TAX_RATE, POLLUTION_TOLERANCE,
-    STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
+    BuildQueueItem, BuildTarget, Colony, ColonyAutoBuild, ColonyId, ColonyOverview, ColonyYields,
+    Empire, EmpireId, EmpireIncome, EndlessProject, BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD,
+    FREIGHTER_BUILD_COST, GROWTH_THRESHOLD, HOME_START_POPULATION, MAX_TAX_RATE,
+    POLLUTION_TOLERANCE, STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
 };
 pub use combat::{
     CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, GUARDIAN_EMPIRE_ID,
@@ -567,6 +567,13 @@ impl GameEngine {
             GameCommand::UpgradeMegastructure { system_id } => {
                 megastructures::upgrade_megastructure(&mut self.state, &self.db, system_id)
             }
+            GameCommand::SetColonyAutoBuild { colony_id, mode } => {
+                self.set_colony_auto_build(colony_id, mode)
+            }
+            GameCommand::SetRallyPoint {
+                colony_id,
+                target_system,
+            } => self.set_rally_point(colony_id, target_system),
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -1017,6 +1024,73 @@ impl GameEngine {
             },
         );
         Ok(vec![GameEvent::EndlessProjectQueued { colony_id, project }])
+    }
+
+    fn set_colony_auto_build(
+        &mut self,
+        colony_id: ColonyId,
+        mode: ColonyAutoBuild,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let unlocked = self.state.empire.research.unlocked_techs.clone();
+        let Some(colony) = self
+            .state
+            .colonies
+            .iter_mut()
+            .find(|c| c.id == colony_id && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+        colony.auto_build = mode;
+        let mut events = vec![GameEvent::ColonyAutoBuildUpdated { colony_id, mode }];
+        if mode != ColonyAutoBuild::Manual && colony.build_queue.is_empty() {
+            if let Some(next_bld) = colony.pick_auto_build_building(&unlocked, &self.db) {
+                colony.build_queue.push(BuildQueueItem {
+                    target: BuildTarget::Building(next_bld.clone()),
+                    progress: 0,
+                });
+                events.push(GameEvent::BuildingQueued {
+                    colony_id,
+                    building_id: next_bld,
+                });
+            }
+        }
+        Ok(events)
+    }
+
+    fn set_rally_point(
+        &mut self,
+        colony_id: ColonyId,
+        target_system: Option<SystemId>,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        if let Some(sys_id) = target_system {
+            if self.state.galaxy.system(sys_id).is_none() {
+                return Err(GameError::InvalidCommand(format!(
+                    "Zielsystem {:?} existiert nicht.",
+                    sys_id
+                )));
+            }
+        }
+        let Some(colony) = self
+            .state
+            .colonies
+            .iter_mut()
+            .find(|c| c.id == colony_id && c.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Kolonie {:?} existiert nicht.",
+                colony_id
+            )));
+        };
+        colony.rally_point = target_system;
+        Ok(vec![GameEvent::RallyPointUpdated {
+            colony_id,
+            target_system,
+        }])
     }
 
     fn buyout_build_item(&mut self, colony_id: ColonyId) -> Result<Vec<GameEvent>, GameError> {
@@ -1688,6 +1762,25 @@ impl GameEngine {
                     new_population,
                 });
             }
+
+            // M41: Kolonie-Auto-Verwalter füllt leere Bauschleife automatisch.
+            if colony.owner == self.state.empire.id
+                && colony.auto_build != ColonyAutoBuild::Manual
+                && colony.build_queue.is_empty()
+            {
+                if let Some(next_bld) = colony
+                    .pick_auto_build_building(&self.state.empire.research.unlocked_techs, &self.db)
+                {
+                    colony.build_queue.push(BuildQueueItem {
+                        target: BuildTarget::Building(next_bld.clone()),
+                        progress: 0,
+                    });
+                    events.push(GameEvent::BuildingQueued {
+                        colony_id: colony.id,
+                        building_id: next_bld,
+                    });
+                }
+            }
         }
 
         for (colony_id, owner) in built_freighters {
@@ -1700,7 +1793,8 @@ impl GameEngine {
             });
         }
 
-        // Fertiggestellte Schiffe als neue Flotten im Orbit der jeweiligen Kolonie spawnen.
+        // Fertiggestellte Schiffe als neue Flotten im Orbit der jeweiligen Kolonie spawnen
+        // und bei gesetztem Sammelpunkt (M41) automatisch dorthin entsenden.
         for (colony_id, system_id, owner, design_id) in built_ships {
             if let Some(design) = self.state.ship_design(design_id).cloned() {
                 let fleet_id = FleetId(self.state.next_fleet_id);
@@ -1708,13 +1802,44 @@ impl GameEngine {
                 let ship_id = ShipId(self.state.next_ship_id);
                 self.state.next_ship_id += 1;
                 let ship = Ship::from_design(ship_id, &design);
+                let ship_speed = ship.speed;
+
+                let rally_dst = self
+                    .state
+                    .colonies
+                    .iter()
+                    .find(|c| c.id == colony_id)
+                    .and_then(|c| c.rally_point);
+
+                let mut status = FleetStatus::Orbiting(system_id);
+                if owner == self.state.empire.id {
+                    if let Some(dst) = rally_dst {
+                        if dst != system_id && self.is_system_in_player_fuel_range(dst) {
+                            if let (Some(a), Some(b)) = (
+                                self.state.galaxy.system(system_id),
+                                self.state.galaxy.system(dst),
+                            ) {
+                                let dist = (a.x - b.x).hypot(a.y - b.y);
+                                let speed = (ship_speed * 20.0).max(1.0);
+                                let turns = (dist / speed).ceil().max(1.0) as u32;
+                                status = FleetStatus::InTransit {
+                                    origin: system_id,
+                                    destination: dst,
+                                    turns_remaining: turns,
+                                    total_turns: turns,
+                                };
+                                self.state.rally_fleets.insert(fleet_id);
+                            }
+                        }
+                    }
+                }
 
                 self.state.fleets.push(Fleet {
                     id: fleet_id,
                     owner,
                     name: format!("{} #{}", design.name, fleet_id.0),
                     ships: vec![ship],
-                    status: FleetStatus::Orbiting(system_id),
+                    status,
                 });
 
                 events.push(GameEvent::ShipBuilt {
@@ -1763,6 +1888,41 @@ impl GameEngine {
                         turns_remaining: next_remaining,
                         total_turns,
                     };
+                }
+            }
+        }
+
+        // M41: Eingetroffene Sammelpunkt-Flotten automatisch mit bestehenden eigenen Flotten im Orbit vereinen.
+        let arrived_rally: Vec<(FleetId, SystemId)> = self
+            .state
+            .fleets
+            .iter()
+            .filter_map(|f| {
+                if f.owner == self.state.empire.id && self.state.rally_fleets.contains(&f.id) {
+                    f.orbiting_system().map(|sys| (f.id, sys))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for (src_id, sys_id) in arrived_rally {
+            self.state.rally_fleets.remove(&src_id);
+            let target_id = self
+                .state
+                .fleets
+                .iter()
+                .find(|f| {
+                    f.owner == self.state.empire.id
+                        && f.id != src_id
+                        && f.orbiting_system() == Some(sys_id)
+                })
+                .map(|f| f.id);
+            if let Some(dst_id) = target_id {
+                if let Some(src_pos) = self.state.fleets.iter().position(|f| f.id == src_id) {
+                    let mut ships = self.state.fleets.remove(src_pos).ships;
+                    if let Some(dst) = self.state.fleets.iter_mut().find(|f| f.id == dst_id) {
+                        dst.ships.append(&mut ships);
+                    }
                 }
             }
         }

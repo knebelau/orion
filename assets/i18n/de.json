@@ -756,5 +756,14 @@
   "codex.tab.goods": "Güter",
   "codex.tab.biomes": "Biome",
   "codex.section.weapons": "Waffen",
-  "codex.section.systems": "Schiffssysteme"
+  "codex.section.systems": "Schiffssysteme",
+
+  "colony.auto_build.heading": "Kolonie-Verwalter (Auto-Bau):",
+  "colony.auto_build.manual": "Manuell",
+  "colony.auto_build.balanced": "Ausgewogen",
+  "colony.auto_build.research": "Forschung",
+  "colony.auto_build.industry": "Industrie",
+  "colony.auto_build.growth": "Wachstum",
+  "colony.rally.label": "Sammelpunkt:",
+  "colony.rally.none": "Keiner (Orbit)"
 }

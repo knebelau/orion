@@ -473,7 +473,9 @@ impl EventLog {
                 | GameEvent::LeaderAssigned { .. }
                 | GameEvent::SpyRecruited { .. }
                 | GameEvent::SpyAssigned { .. }
-                | GameEvent::CouncilResult { winner: Some(_), .. } => None,
+                | GameEvent::CouncilResult { winner: Some(_), .. }
+                | GameEvent::ColonyAutoBuildUpdated { .. }
+                | GameEvent::RallyPointUpdated { .. } => None,
             };
 
             if let Some(entry) = entry {
