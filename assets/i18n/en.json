@@ -167,6 +167,7 @@
   "system.planet_count": "Planets: {count}",
   "system.unexplored": "Status: Unexplored",
   "system.orbits": "Orbits",
+  "system.send_fleet_to_explore": "Send a fleet to explore",
   "system.explore_hint": "Send a fleet to this system to reveal its planets.",
   "system.no_planets": "No planets in this system.",
   "system.orbit_title": "Orbit {index} – {name}",

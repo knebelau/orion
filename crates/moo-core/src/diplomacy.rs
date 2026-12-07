@@ -198,8 +198,11 @@ pub fn propose_treaty(
             }
             rel.stance = DiplomaticStance::Alliance;
             rel.adjust_trust(20);
+            let player_id = state.empire.id;
             if let Some(ai_seen) = state.ai_explored_systems.get(&target_empire).cloned() {
-                state.explored_systems.extend(ai_seen);
+                for sys_id in ai_seen {
+                    state.mark_system_explored(player_id, sys_id);
+                }
             }
         }
     }
@@ -380,17 +383,18 @@ pub fn advance_diplomacy_turn(state: &mut GameState) -> (i32, Vec<(EmpireId, i32
         }
     }
 
-    // M42: Fog-of-War-Teilung mit alliierten Fraktionen
+    // M42/M54: Fog-of-War-Teilung mit alliierten Fraktionen
+    let player_id = state.empire.id;
     for ally_id in alliance_empires {
         if let Some(ai_seen) = state.ai_explored_systems.get(&ally_id).cloned() {
-            state.explored_systems.extend(ai_seen);
+            for sys_id in ai_seen {
+                state.mark_system_explored(player_id, sys_id);
+            }
         }
-        let player_seen = state.explored_systems.clone();
-        state
-            .ai_explored_systems
-            .entry(ally_id)
-            .or_default()
-            .extend(player_seen);
+        let player_seen: Vec<_> = state.explored_systems.iter().copied().collect();
+        for sys_id in player_seen {
+            state.mark_system_explored(ally_id, sys_id);
+        }
     }
 
     (player_trade_bonus, ai_trade_bonuses)
@@ -454,7 +458,8 @@ pub fn advance_crisis_turn(state: &mut GameState) -> Vec<GameEvent> {
                 ships,
                 status: FleetStatus::Orbiting(origin_id),
             });
-            state.explored_systems.insert(origin_id);
+            let player_id = state.empire.id;
+            state.mark_system_explored(player_id, origin_id);
             state.crisis.spawned = true;
             state.crisis.origin_system = Some(origin_id);
             state.crisis.waves_spawned = 1;

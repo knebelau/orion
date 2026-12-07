@@ -74,7 +74,10 @@ pub use race::{
     CUSTOM_RACE_POINT_BUDGET,
 };
 pub use save::{SaveFile, CURRENT_SAVE_VERSION};
-pub use state::{GameResult, GameState, VictoryKind, AI_EMPIRE_ID};
+pub use state::{
+    ExplorationState, GameResult, GameState, VictoryKind, AI_EMPIRE_ID, BASE_DETECTION_RADIUS,
+    BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
+};
 pub use tactical::{
     TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
     TACTICAL_GRID_H, TACTICAL_GRID_W,
@@ -1651,15 +1654,7 @@ impl GameEngine {
         let mut new_colony = Colony::new_outpost(colony_id, system_id, &planet, empire_id);
         new_colony.apply_max_pop_bonus(max_pop_bonus);
         self.state.colonies.push(new_colony);
-        if empire_id == self.state.empire.id {
-            self.state.explored_systems.insert(system_id);
-        } else {
-            self.state
-                .ai_explored_systems
-                .entry(empire_id)
-                .or_default()
-                .insert(system_id);
-        }
+        self.state.mark_system_explored(empire_id, system_id);
 
         let mut emitted = vec![GameEvent::PlanetColonized {
             colony_id,
@@ -1940,7 +1935,8 @@ impl GameEngine {
             }
         }
 
-        // 2. Flotten bewegen & neu erreichte Systeme aufdecken.
+        // 2. Flotten bewegen & neu erreichte Systeme aufdecken (M54: 3-stufiger Fog of War).
+        let mut arrived_for_exploration: Vec<(EmpireId, SystemId)> = Vec::new();
         for fleet in &mut self.state.fleets {
             if let FleetStatus::InTransit {
                 origin,
@@ -1956,20 +1952,7 @@ impl GameEngine {
                         fleet_id: fleet.id,
                         system_id: destination,
                     });
-                    if fleet.owner == self.state.empire.id
-                        && self.state.explored_systems.insert(destination)
-                    {
-                        newly_explored_systems.push(destination);
-                        events.push(GameEvent::SystemExplored {
-                            system_id: destination,
-                        });
-                    } else if fleet.owner != self.state.empire.id {
-                        self.state
-                            .ai_explored_systems
-                            .entry(fleet.owner)
-                            .or_default()
-                            .insert(destination);
-                    }
+                    arrived_for_exploration.push((fleet.owner, destination));
                 } else {
                     fleet.status = FleetStatus::InTransit {
                         origin,
@@ -1978,6 +1961,16 @@ impl GameEngine {
                         total_turns,
                     };
                 }
+            }
+        }
+        let player_id = self.state.empire.id;
+        for (owner, destination) in arrived_for_exploration {
+            let newly = self.state.mark_system_explored(owner, destination);
+            if owner == player_id && newly {
+                newly_explored_systems.push(destination);
+                events.push(GameEvent::SystemExplored {
+                    system_id: destination,
+                });
             }
         }
 

@@ -785,8 +785,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M54: 3-stufiger Fog of War & schrittweise Galaxie-Erkundung
-**Status:** Offen
+## [x] M54: 3-stufiger Fog of War & schrittweise Galaxie-Erkundung
+**Status:** Erledigt
 **Ziel:** Aufbauend auf M49 ist zu Spielbeginn nicht mehr die gesamte Galaxie sichtbar, sondern nur das eigene Heimatsystem und die direkt angrenzenden Systeme. Der Rest der Galaxie bleibt vollständig verborgen und muss nach und nach mit Flotten aufgedeckt werden.
 
 - **Core (`crates/moo-core`):**

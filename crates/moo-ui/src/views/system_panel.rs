@@ -38,7 +38,12 @@ pub fn draw_system_panel(
         return None;
     };
 
-    let explored = state.is_explored(system_id);
+    let vis = state.exploration_state(system_id);
+    if vis == moo_core::ExplorationState::Unknown {
+        ui.label(i18n.t("system.none_selected"));
+        return None;
+    }
+    let explored = vis == moo_core::ExplorationState::Explored;
 
     ui.horizontal(|ui| {
         let color = if explored {
@@ -107,6 +112,7 @@ pub fn draw_system_panel(
     ui.add_space(4.0);
 
     if !explored {
+        ui.label(RichText::new(i18n.t("system.send_fleet_to_explore")).strong());
         ui.label(RichText::new(i18n.t("system.explore_hint")).italics());
         return None;
     }
@@ -201,20 +207,20 @@ fn draw_fleets_section(
     open_fleet_view: &mut Option<FleetId>,
 ) {
     let state = engine.state();
-    let explored = state.is_explored(system_id);
     let orbiting: Vec<_> = state
         .fleets_orbiting(system_id)
         .into_iter()
-        .filter(|f| explored || f.owner == state.empire.id)
+        .filter(|f| state.is_fleet_visible(f))
         .collect();
     let incoming: Vec<_> = state
         .fleets
         .iter()
         .filter(|f| {
-            matches!(
-                f.status,
-                FleetStatus::InTransit { destination, .. } if destination == system_id
-            )
+            state.is_fleet_visible(f)
+                && matches!(
+                    f.status,
+                    FleetStatus::InTransit { destination, .. } if destination == system_id
+                )
         })
         .collect();
 

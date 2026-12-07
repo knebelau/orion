@@ -44,6 +44,27 @@ pub enum VictoryKind {
     Diplomatic,
 }
 
+/// Sensorradius (in Galaxie-Koordinaten), in dem Nachbarsysteme bei Erkundung aufgedeckt (`Detected`) werden.
+pub const BASE_DETECTION_RADIUS: f32 = 340.0;
+/// Mindestanzahl direkt angrenzender Systeme, die beim Erkunden eines Sterns als `Detected` sichtbar werden.
+pub const MIN_DETECTED_NEIGHBORS: usize = 3;
+/// Aktive Sensorreichweite eigener Kolonien und Flotten zur Ortung fremder Flotten.
+pub const BASE_SENSOR_RANGE: f32 = 280.0;
+
+/// Sichtbarkeits-Status eines Sternensystems für ein Reich (M54: 3-stufiger Fog of War).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+pub enum ExplorationState {
+    /// Komplett verborgen (wird auf der Galaxiekarte nicht angezeigt).
+    #[default]
+    Unknown,
+    /// Position und Stern als mögliches Flugziel sichtbar, aber Planeten & Gegner unbekannt.
+    Detected,
+    /// System wurde besucht; Planeten und Daten sind dauerhaft bekannt.
+    Explored,
+}
+
 /// Ergebnis einer abgeschlossenen Spielpartie.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameResult {
@@ -68,7 +89,11 @@ pub struct GameState {
     pub fleets: Vec<Fleet>,
     pub ship_designs: Vec<ShipDesign>,
     pub explored_systems: BTreeSet<SystemId>,
+    #[serde(default)]
+    pub detected_systems: BTreeSet<SystemId>,
     pub ai_explored_systems: BTreeMap<EmpireId, BTreeSet<SystemId>>,
+    #[serde(default)]
+    pub ai_detected_systems: BTreeMap<EmpireId, BTreeSet<SystemId>>,
     pub pending_events: Vec<ActiveEvent>,
     pub event_flags: BTreeSet<String>,
     pub triggered_events: BTreeSet<EventId>,
@@ -373,7 +398,7 @@ impl GameState {
             })
             .collect();
 
-        Self {
+        let mut state = Self {
             turn: 1,
             seed,
             difficulty: config.difficulty,
@@ -385,7 +410,9 @@ impl GameState {
             fleets,
             ship_designs,
             explored_systems,
+            detected_systems: BTreeSet::new(),
             ai_explored_systems,
+            ai_detected_systems: BTreeMap::new(),
             pending_events: Vec::new(),
             event_flags: BTreeSet::new(),
             triggered_events: BTreeSet::new(),
@@ -409,7 +436,26 @@ impl GameState {
             next_design_id,
             next_active_event_id: 1,
             next_combat_report_id: 1,
+        };
+
+        // M54: Direkt angrenzende Systeme der Heimatsysteme als `Detected` initialisieren.
+        let player_id = state.empire.id;
+        let player_explored: Vec<SystemId> = state.explored_systems.iter().copied().collect();
+        for sys_id in player_explored {
+            state.detect_neighbors(player_id, sys_id);
         }
+        let ai_starts: Vec<(EmpireId, Vec<SystemId>)> = state
+            .ai_explored_systems
+            .iter()
+            .map(|(&id, set)| (id, set.iter().copied().collect()))
+            .collect();
+        for (ai_id, systems) in ai_starts {
+            for sys_id in systems {
+                state.detect_neighbors(ai_id, sys_id);
+            }
+        }
+
+        state
     }
 
     /// Liefert ein Imperium (Spieler oder KI) anhand seiner `EmpireId`.
@@ -453,6 +499,211 @@ impl GameState {
     #[must_use]
     pub fn is_explored(&self, system_id: SystemId) -> bool {
         self.explored_systems.contains(&system_id)
+    }
+
+    /// Liefert den 3-stufigen Sichtbarkeits-Status eines Systems für den menschlichen Spieler (M54).
+    #[must_use]
+    pub fn exploration_state(&self, system_id: SystemId) -> ExplorationState {
+        self.empire_exploration_state(self.empire.id, system_id)
+    }
+
+    /// Liefert den 3-stufigen Sichtbarkeits-Status eines Systems für ein beliebiges Reich (M54).
+    #[must_use]
+    pub fn empire_exploration_state(
+        &self,
+        empire_id: EmpireId,
+        system_id: SystemId,
+    ) -> ExplorationState {
+        if empire_id == self.empire.id {
+            if self.explored_systems.contains(&system_id) {
+                ExplorationState::Explored
+            } else if self.detected_systems.contains(&system_id) {
+                ExplorationState::Detected
+            } else {
+                ExplorationState::Unknown
+            }
+        } else if self
+            .ai_explored_systems
+            .get(&empire_id)
+            .is_some_and(|set| set.contains(&system_id))
+        {
+            ExplorationState::Explored
+        } else if self
+            .ai_detected_systems
+            .get(&empire_id)
+            .is_some_and(|set| set.contains(&system_id))
+        {
+            ExplorationState::Detected
+        } else {
+            ExplorationState::Unknown
+        }
+    }
+
+    /// Prüft, ob ein Sternensystem für den Spieler zumindest entdeckt (`Detected` oder `Explored`) ist.
+    #[must_use]
+    pub fn is_detected_or_explored(&self, system_id: SystemId) -> bool {
+        self.exploration_state(system_id) != ExplorationState::Unknown
+    }
+
+    /// Liefert die direkt angrenzenden Nachbarsysteme eines Sterns (innerhalb `BASE_DETECTION_RADIUS`,
+    /// mindestens die `MIN_DETECTED_NEIGHBORS` nächstgelegenen Sterne sowie direkte Wurmloch-Partner).
+    #[must_use]
+    pub fn neighbor_systems(&self, origin_id: SystemId) -> Vec<SystemId> {
+        let Some(origin) = self.galaxy.system(origin_id) else {
+            return Vec::new();
+        };
+
+        let mut distances: Vec<(SystemId, f32)> = self
+            .galaxy
+            .systems
+            .iter()
+            .filter(|s| s.id != origin_id)
+            .map(|s| (s.id, (s.x - origin.x).hypot(s.y - origin.y)))
+            .collect();
+        distances.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+
+        let mut neighbors = BTreeSet::new();
+        for (idx, &(sys_id, dist)) in distances.iter().enumerate() {
+            if dist <= BASE_DETECTION_RADIUS || idx < MIN_DETECTED_NEIGHBORS {
+                neighbors.insert(sys_id);
+            }
+        }
+        for wh in &self.galaxy.wormholes {
+            if wh.from == origin_id {
+                neighbors.insert(wh.to);
+            } else if wh.to == origin_id {
+                neighbors.insert(wh.from);
+            }
+        }
+
+        neighbors.into_iter().collect()
+    }
+
+    /// Markiert alle direkten Nachbarn von `origin_id` für `empire_id` als `Detected` (sofern noch `Unknown`).
+    pub fn detect_neighbors(&mut self, empire_id: EmpireId, origin_id: SystemId) {
+        let neighbors = self.neighbor_systems(origin_id);
+        if empire_id == self.empire.id {
+            for sys_id in neighbors {
+                if !self.explored_systems.contains(&sys_id) {
+                    self.detected_systems.insert(sys_id);
+                }
+            }
+        } else {
+            let explored = self.ai_explored_systems.get(&empire_id).cloned();
+            let detected = self.ai_detected_systems.entry(empire_id).or_default();
+            for sys_id in neighbors {
+                let already_explored = explored
+                    .as_ref()
+                    .is_some_and(|set| set.contains(&sys_id));
+                if !already_explored {
+                    detected.insert(sys_id);
+                }
+            }
+        }
+    }
+
+    /// Markiert `system_id` für `empire_id` als `Explored` und deckt alle direkten Nachbarsysteme
+    /// als `Detected` auf. Gibt `true` zurück, falls das System erstmals erkundet wurde.
+    pub fn mark_system_explored(&mut self, empire_id: EmpireId, system_id: SystemId) -> bool {
+        let newly_explored = if empire_id == self.empire.id {
+            self.detected_systems.remove(&system_id);
+            self.explored_systems.insert(system_id)
+        } else {
+            if let Some(detected) = self.ai_detected_systems.get_mut(&empire_id) {
+                detected.remove(&system_id);
+            }
+            self.ai_explored_systems
+                .entry(empire_id)
+                .or_default()
+                .insert(system_id)
+        };
+        self.detect_neighbors(empire_id, system_id);
+        newly_explored
+    }
+
+    /// Berechnet die aktuelle Weltposition einer Flotte (Orbit-System oder interpolierte Transit-Position).
+    #[must_use]
+    pub fn fleet_world_position(&self, fleet: &Fleet) -> Option<(f32, f32)> {
+        match fleet.status {
+            FleetStatus::Orbiting(sys_id) => self.galaxy.system(sys_id).map(|s| (s.x, s.y)),
+            FleetStatus::InTransit {
+                origin,
+                destination,
+                turns_remaining,
+                total_turns,
+            } => {
+                let orig = self.galaxy.system(origin)?;
+                let dest = self.galaxy.system(destination)?;
+                let progress = if total_turns > 0 {
+                    1.0 - (turns_remaining as f32 / total_turns as f32)
+                } else {
+                    0.5
+                }
+                .clamp(0.0, 1.0);
+                Some((
+                    orig.x + (dest.x - orig.x) * progress,
+                    orig.y + (dest.y - orig.y) * progress,
+                ))
+            }
+        }
+    }
+
+    /// Prüft, ob eine Flotte für das angegebene Reich sichtbar ist (eigene Flotte, Verbündeter
+    /// oder innerhalb der aktiven Sensorreichweite `BASE_SENSOR_RANGE` einer eigenen/verbündeten Kolonie oder Flotte).
+    #[must_use]
+    pub fn is_fleet_visible_to(&self, viewer: EmpireId, fleet: &Fleet) -> bool {
+        if fleet.owner == viewer {
+            return true;
+        }
+        let is_allied_empire = |emp_id: EmpireId| -> bool {
+            if emp_id == viewer {
+                return true;
+            }
+            if viewer == self.empire.id {
+                self.relations
+                    .iter()
+                    .any(|r| r.empire_id == emp_id && r.stance == crate::DiplomaticStance::Alliance)
+            } else {
+                false
+            }
+        };
+        if is_allied_empire(fleet.owner) {
+            return true;
+        }
+
+        let Some((fx, fy)) = self.fleet_world_position(fleet) else {
+            return false;
+        };
+
+        // Sensor-Check gegen eigene/alliierten Kolonien.
+        for colony in &self.colonies {
+            if is_allied_empire(colony.owner) {
+                if let Some(sys) = self.galaxy.system(colony.system_id) {
+                    if (fx - sys.x).hypot(fy - sys.y) <= BASE_SENSOR_RANGE {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // Sensor-Check gegen eigene/alliierten Flotten.
+        for own_fleet in &self.fleets {
+            if is_allied_empire(own_fleet.owner) {
+                if let Some((sx, sy)) = self.fleet_world_position(own_fleet) {
+                    if (fx - sx).hypot(fy - sy) <= BASE_SENSOR_RANGE {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        false
+    }
+
+    /// Prüft, ob eine Flotte für den menschlichen Spieler sichtbar ist (M54).
+    #[must_use]
+    pub fn is_fleet_visible(&self, fleet: &Fleet) -> bool {
+        self.is_fleet_visible_to(self.empire.id, fleet)
     }
 
     /// Liefert eine Flotte anhand ihrer `FleetId`.
@@ -689,5 +940,182 @@ impl GameState {
             }
         }
         income
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{GameCommand, GameEngine, GameEvent};
+
+    #[test]
+    fn initial_exploration_state_reveals_home_and_direct_neighbors_only() {
+        let state = GameState::new(42);
+        let home_id = SystemId(0);
+
+        assert_eq!(state.exploration_state(home_id), ExplorationState::Explored);
+
+        let neighbors = state.neighbor_systems(home_id);
+        assert!(neighbors.len() >= MIN_DETECTED_NEIGHBORS);
+        for &n in &neighbors {
+            assert_eq!(state.exploration_state(n), ExplorationState::Detected);
+        }
+
+        let unknown_count = state
+            .galaxy
+            .systems
+            .iter()
+            .filter(|s| state.exploration_state(s.id) == ExplorationState::Unknown)
+            .count();
+        assert!(
+            unknown_count > 0,
+            "Distant systems should start as Unknown in a 24-system galaxy"
+        );
+    }
+
+    #[test]
+    fn fleet_arrival_explores_system_and_detects_next_ring() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        let home_id = SystemId(0);
+
+        // Pick a detected neighbor that is in fuel range and has at least one Unknown neighbor.
+        let target = engine
+            .state()
+            .detected_systems
+            .iter()
+            .copied()
+            .find(|&sys_id| {
+                engine.is_system_in_player_fuel_range(sys_id)
+                    && engine
+                        .state()
+                        .neighbor_systems(sys_id)
+                        .iter()
+                        .any(|&n| engine.state().exploration_state(n) == ExplorationState::Unknown)
+            })
+            .expect("should find a detected neighbor bordering Unknown space");
+
+        assert_eq!(
+            engine.state().exploration_state(target),
+            ExplorationState::Detected
+        );
+
+        let scout_id = engine
+            .state()
+            .fleets
+            .iter()
+            .find(|f| f.owner == engine.state().empire.id && f.orbiting_system() == Some(home_id))
+            .expect("player scout in home system")
+            .id;
+
+        engine
+            .execute(GameCommand::MoveFleet {
+                fleet_id: scout_id,
+                target_system: target,
+            })
+            .expect("move scout to detected neighbor");
+
+        let mut saw_explored_event = false;
+        for _ in 0..10 {
+            let events = engine.execute(GameCommand::EndTurn).expect("end turn");
+            if events.iter().any(|ev| {
+                matches!(ev, GameEvent::SystemExplored { system_id } if *system_id == target)
+            }) {
+                saw_explored_event = true;
+                break;
+            }
+        }
+
+        assert!(saw_explored_event, "SystemExplored event should fire on arrival");
+        assert_eq!(
+            engine.state().exploration_state(target),
+            ExplorationState::Explored
+        );
+        assert!(
+            !engine.state().detected_systems.contains(&target),
+            "Explored system should no longer be in detected_systems"
+        );
+        for neighbor in engine.state().neighbor_systems(target) {
+            assert_ne!(
+                engine.state().exploration_state(neighbor),
+                ExplorationState::Unknown,
+                "All direct neighbors of newly explored system must be Detected or Explored"
+            );
+        }
+    }
+
+    #[test]
+    fn players_do_not_see_each_others_exploration_or_distant_fleets() {
+        let state = GameState::new(77);
+        let player_id = state.empire.id;
+        let ai_empire = state.ai_empires.first().expect("at least one AI empire");
+        let ai_id = ai_empire.id;
+        let ai_home = *state
+            .ai_explored_systems
+            .get(&ai_id)
+            .and_then(|s| s.iter().next())
+            .expect("AI has home system");
+
+        // AI sees its own home as Explored, player does not.
+        assert_eq!(
+            state.empire_exploration_state(ai_id, ai_home),
+            ExplorationState::Explored
+        );
+        assert_ne!(
+            state.empire_exploration_state(player_id, ai_home),
+            ExplorationState::Explored
+        );
+        // Player sees SystemId(0) as Explored, AI does not.
+        assert_eq!(
+            state.empire_exploration_state(player_id, SystemId(0)),
+            ExplorationState::Explored
+        );
+        assert_ne!(
+            state.empire_exploration_state(ai_id, SystemId(0)),
+            ExplorationState::Explored
+        );
+
+        // AI fleet at distant AI homeworld is NOT visible to player sensors.
+        let ai_fleet = state
+            .fleets
+            .iter()
+            .find(|f| f.owner == ai_id)
+            .expect("AI has starting fleet");
+        assert!(
+            !state.is_fleet_visible(ai_fleet),
+            "Distant AI fleet outside sensor range must stay hidden"
+        );
+        assert!(
+            state.is_fleet_visible_to(ai_id, ai_fleet),
+            "AI sees its own fleet"
+        );
+
+        // Own fleet is always visible.
+        let player_fleet = state
+            .fleets
+            .iter()
+            .find(|f| f.owner == player_id)
+            .expect("player has starting fleet");
+        assert!(state.is_fleet_visible(player_fleet));
+    }
+
+    #[test]
+    fn exploration_state_survives_save_load_roundtrip() {
+        let mut state = GameState::new(99);
+        let target = *state
+            .detected_systems
+            .iter()
+            .next()
+            .expect("at least one detected system");
+        let player_id = state.empire.id;
+        assert!(state.mark_system_explored(player_id, target));
+
+        let serialized = state.to_json().expect("serialize save");
+        let loaded = GameState::from_json(&serialized).expect("deserialize save");
+
+        assert_eq!(loaded.explored_systems, state.explored_systems);
+        assert_eq!(loaded.detected_systems, state.detected_systems);
+        assert_eq!(loaded.ai_explored_systems, state.ai_explored_systems);
+        assert_eq!(loaded.ai_detected_systems, state.ai_detected_systems);
+        assert_eq!(loaded.exploration_state(target), ExplorationState::Explored);
     }
 }

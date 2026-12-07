@@ -1,5 +1,8 @@
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
-use moo_core::{FleetId, FleetStatus, Galaxy, GameCommand, GameEngine, StarType, SystemId};
+use moo_core::{
+    ExplorationState, FleetId, FleetStatus, Galaxy, GameCommand, GameEngine, GameState, StarType,
+    SystemId,
+};
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
@@ -129,13 +132,13 @@ pub fn draw_starmap(
 
     let hovered_pos = response.hover_pos();
     let hovered_system =
-        hovered_pos.and_then(|pos| pick_system(galaxy, camera, rect, pos, click_radius));
+        hovered_pos.and_then(|pos| pick_system(state, camera, rect, pos, click_radius));
 
     // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst Flotten-Icon oder System anklicken.
     if response.clicked() {
         if let Some(click_pos) = response.interact_pointer_pos() {
             if let Some(fleet_id) = *selected_fleet {
-                let clicked_sys = pick_system(galaxy, camera, rect, click_pos, click_radius);
+                let clicked_sys = pick_system(state, camera, rect, click_pos, click_radius);
                 if let Some(target_system) = clicked_sys {
                     pending_cmd = Some(GameCommand::MoveFleet {
                         fleet_id,
@@ -150,7 +153,7 @@ pub fn draw_starmap(
                 *selected = Some(sys_id);
                 *open_fleet_view = Some(clicked_fleet_id);
             } else {
-                let clicked_sys = pick_system(galaxy, camera, rect, click_pos, click_radius);
+                let clicked_sys = pick_system(state, camera, rect, click_pos, click_radius);
                 *selected = clicked_sys;
                 if let Some(sys_id) = clicked_sys {
                     if state.is_explored(sys_id) {
@@ -165,7 +168,7 @@ pub fn draw_starmap(
     if response.secondary_clicked() {
         if let (Some(fleet_id), Some(click_pos)) = (*selected_fleet, response.interact_pointer_pos())
         {
-            if let Some(target_system) = pick_system(galaxy, camera, rect, click_pos, click_radius)
+            if let Some(target_system) = pick_system(state, camera, rect, click_pos, click_radius)
             {
                 pending_cmd = Some(GameCommand::MoveFleet {
                     fleet_id,
@@ -185,8 +188,11 @@ pub fn draw_starmap(
     // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21/M49/M50).
     draw_nebulae_and_wormholes(&painter, state, sprites, i18n, camera, rect);
 
-    // Dyson-Sphären-Ringe & Pixelart-Sprite um Sterne mit Megastrukturen zeichnen (M29/M30).
+    // Dyson-Sphären-Ringe & Pixelart-Sprite um erkundete Sterne mit Megastrukturen zeichnen (M29/M30/M54).
     for (&sys_id, inst) in &state.megastructures {
+        if !state.is_explored(sys_id) {
+            continue;
+        }
         if let Some(sys) = galaxy.system(sys_id) {
             let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
             let ring_r = 14.0_f32 + f32::from(inst.completed_stage) * 2.5_f32;
@@ -272,18 +278,22 @@ pub fn draw_starmap(
         }
     }
 
-    // Sternensysteme zeichnen.
+    // Sternensysteme zeichnen (M54: 3-stufiger Fog of War — Unknown komplett verborgen).
     for system in &galaxy.systems {
+        let vis = state.exploration_state(system.id);
+        if vis == ExplorationState::Unknown {
+            continue;
+        }
         let pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
         if !rect.expand(48.0).contains(pos) {
             continue;
         }
 
-        let explored = state.is_explored(system.id);
+        let explored = vis == ExplorationState::Explored;
         let base_color = if explored {
             star_color(system.star_type)
         } else {
-            Color32::from_rgb(110, 120, 140)
+            Color32::from_rgb(105, 118, 145)
         };
         let core_radius = if explored {
             (5.5 * camera.zoom.sqrt()).clamp(3.5, 9.0)
@@ -294,7 +304,7 @@ pub fn draw_starmap(
         let is_hovered = hovered_system == Some(system.id);
 
         // Äußerer Schein.
-        let glow_alpha = if explored { 45 } else { 22 };
+        let glow_alpha = if explored { 45 } else { 20 };
         let glow_color = Color32::from_rgba_unmultiplied(
             base_color.r(),
             base_color.g(),
@@ -305,6 +315,15 @@ pub fn draw_starmap(
 
         // Sternkern.
         painter.circle_filled(pos, core_radius, base_color);
+
+        // Dezenter Entdeckungs-Ring für `Detected`-Systeme.
+        if !explored {
+            painter.circle_stroke(
+                pos,
+                core_radius + 3.0,
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(120, 140, 175, 110)),
+            );
+        }
 
         // Kolonie-Ring für eigene besiedelte Systeme.
         if state.system_has_colony(system.id) {
@@ -331,11 +350,11 @@ pub fn draw_starmap(
             painter.circle_stroke(pos, core_radius + 5.5, Stroke::new(1.4_f32, hover_color));
         }
 
-        // Orbitierende Flotten nur bei erkundeten Systemen oder eigenen Flotten anzeigen (M49).
+        // Orbitierende Flotten nur innerhalb aktiver Sensorreichweite oder bei eigenen Flotten anzeigen (M54).
         let orbiting: Vec<_> = state
             .fleets_orbiting(system.id)
             .into_iter()
-            .filter(|f| explored || f.owner == state.empire.id)
+            .filter(|f| state.is_fleet_visible(f))
             .collect();
         let orbiting_count = orbiting.len();
         if let Some(lead_fleet) = orbiting.first() {
@@ -372,12 +391,12 @@ pub fn draw_starmap(
             }
         }
 
-        // Systemname erst nach Erkundung anzeigen (M49: strikter Fog of War).
+        // Systemname erst nach Erkundung anzeigen (M49/M54: Detected zeigt `?`).
         let label_pos = pos + Vec2::new(0.0, core_radius + 11.0);
         let label_text = if explored {
             system.name.clone()
         } else {
-            "???".to_string()
+            "?".to_string()
         };
         let label_color = if is_selected {
             Color32::from_rgb(180, 240, 255)
@@ -511,7 +530,11 @@ fn draw_nebulae_and_wormholes(
 
     // Wurmloch-Verbindungen
     let wh_stroke = Stroke::new(1.6_f32, Color32::from_rgba_unmultiplied(190, 120, 255, 165));
+    // Wurmlöcher erst zeigen, wenn mindestens ein Endpunkt erkundet wurde (M54).
     for wh in &galaxy.wormholes {
+        if !state.is_explored(wh.from) && !state.is_explored(wh.to) {
+            continue;
+        }
         if let (Some(a), Some(b)) = (galaxy.system(wh.from), galaxy.system(wh.to)) {
             let p0 = camera.world_to_screen(Pos2::new(a.x, a.y), rect);
             let p1 = camera.world_to_screen(Pos2::new(b.x, b.y), rect);
@@ -568,8 +591,11 @@ fn draw_minimap(
                     let sx = mm_rect.width() / galaxy.width.max(1.0);
                     let sy = mm_rect.height() / galaxy.height.max(1.0);
 
-                    // Wurmlöcher auf Minimap
+                    // Wurmlöcher auf Minimap (M54: nur wenn mindestens ein Ende erkundet ist)
                     for wh in &galaxy.wormholes {
+                        if !state.is_explored(wh.from) && !state.is_explored(wh.to) {
+                            continue;
+                        }
                         if let (Some(a), Some(b)) = (galaxy.system(wh.from), galaxy.system(wh.to)) {
                             let p0 = Pos2::new(mm_rect.min.x + a.x * sx, mm_rect.min.y + a.y * sy);
                             let p1 = Pos2::new(mm_rect.min.x + b.x * sx, mm_rect.min.y + b.y * sy);
@@ -580,10 +606,14 @@ fn draw_minimap(
                         }
                     }
 
-                    // Systeme auf Minimap (M49: unerforschte Systeme neutral ohne Orion-Spoiler)
+                    // Systeme auf Minimap (M49/M54: Unknown komplett unsichtbar, Detected gedimmt)
                     for sys in &galaxy.systems {
+                        let vis = state.exploration_state(sys.id);
+                        if vis == ExplorationState::Unknown {
+                            continue;
+                        }
                         let pos = Pos2::new(mm_rect.min.x + sys.x * sx, mm_rect.min.y + sys.y * sy);
-                        let explored = state.is_explored(sys.id);
+                        let explored = vis == ExplorationState::Explored;
                         let color = if !explored {
                             Color32::from_rgb(85, 95, 115)
                         } else if sys.is_orion {
@@ -593,7 +623,13 @@ fn draw_minimap(
                         } else {
                             Color32::from_rgb(170, 195, 235)
                         };
-                        let r = if explored && sys.is_orion { 3.0 } else { 2.0 };
+                        let r = if explored && sys.is_orion {
+                            3.0
+                        } else if explored {
+                            2.0
+                        } else {
+                            1.5
+                        };
                         p.circle_filled(pos, r, color);
                     }
 
@@ -627,11 +663,15 @@ fn pick_orbiting_fleet(
     let state = engine.state();
     let hit_r = if is_mobile { 20.0_f32 } else { 14.0_f32 };
     for system in &state.galaxy.systems {
-        let explored = state.is_explored(system.id);
+        let vis = state.exploration_state(system.id);
+        if vis == ExplorationState::Unknown {
+            continue;
+        }
+        let explored = vis == ExplorationState::Explored;
         let orbiting: Vec<_> = state
             .fleets_orbiting(system.id)
             .into_iter()
-            .filter(|f| explored || f.owner == state.empire.id)
+            .filter(|f| state.is_fleet_visible(f))
             .collect();
         let Some(lead_fleet) = orbiting.first() else {
             continue;
@@ -651,14 +691,17 @@ fn pick_orbiting_fleet(
 }
 
 fn pick_system(
-    galaxy: &Galaxy,
+    state: &GameState,
     camera: &StarmapCamera,
     rect: Rect,
     pointer_pos: Pos2,
     click_radius: f32,
 ) -> Option<SystemId> {
     let mut closest: Option<(SystemId, f32)> = None;
-    for system in &galaxy.systems {
+    for system in &state.galaxy.systems {
+        if state.exploration_state(system.id) == ExplorationState::Unknown {
+            continue;
+        }
         let screen_pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
         let dist = screen_pos.distance(pointer_pos);
         if dist <= click_radius {
@@ -682,6 +725,9 @@ fn draw_transit_fleets(
     let galaxy = &state.galaxy;
 
     for fleet in &state.fleets {
+        if !state.is_fleet_visible(fleet) {
+            continue;
+        }
         let FleetStatus::InTransit {
             origin,
             destination,
