@@ -1183,14 +1183,14 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M106: Strategische Ressourcen-Anforderungen & Karten-Icons
-**Status:** Offen
+## [x] M106: Strategische Ressourcen-Anforderungen & Karten-Icons
+**Status:** Erledigt
 **Ziel:** Verknüpfung von High-End-Waffen, Top-Gebäuden und Megastrukturen mit strategischen Ressourcen-Beständen (*Exotische Kristalle*, *Helium-3*, *Erz*, *Biomasse*) sowie kompakte Ressourcen-Icons direkt an erkundeten Systemen auf der Sternenkarte.
 
 ---
 
-## [ ] M107: Animierte Handelsrouten-Linien & Frachter-Konvois auf der Galaxiekarte
-**Status:** Offen
+## [x] M107: Animierte Handelsrouten-Linien & Frachter-Konvois auf der Galaxiekarte
+**Status:** Erledigt
 **Ziel:** Umschaltbare Handelsrouten-Linien und animierte kleine Frachter-Konvoi-Icons entlang aktiver Handelsrouten auf der Sternenkarte inkl. Piraten-Warn-Indikator.
 
 ---

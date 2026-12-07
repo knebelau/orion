@@ -223,6 +223,40 @@ pub fn draw_starmap(
     // Flugrouten für Flotten im Transit zeichnen (unter den Sternen).
     draw_transit_fleets(&painter, engine, i18n, camera, rect);
 
+    // M107: Animierte Handelsrouten-Linien & Frachter-Konvois auf der Galaxiekarte
+    let anim_t = (ui.ctx().input(|i| i.time) * 0.25).fract() as f32;
+    for (r_idx, route) in state.market.trade_routes.iter().enumerate() {
+        let from_sys = state
+            .colonies
+            .iter()
+            .find(|c| c.id == route.from_colony)
+            .and_then(|c| galaxy.system(c.system_id));
+        let to_sys = state
+            .colonies
+            .iter()
+            .find(|c| c.id == route.to_colony)
+            .and_then(|c| galaxy.system(c.system_id));
+        if let (Some(a), Some(b)) = (from_sys, to_sys) {
+            let p0 = camera.world_to_screen(Pos2::new(a.x, a.y), rect);
+            let p1 = camera.world_to_screen(Pos2::new(b.x, b.y), rect);
+            let line_col = if route.escort_fleet.is_some() {
+                Color32::from_rgba_unmultiplied(115, 225, 165, 130)
+            } else {
+                Color32::from_rgba_unmultiplied(245, 200, 85, 130)
+            };
+            painter.line_segment([p0, p1], Stroke::new(1.5_f32, line_col));
+            let phase = (anim_t + (r_idx as f32 * 0.31)).fract();
+            let cx = p0.x + (p1.x - p0.x) * phase;
+            let cy = p0.y + (p1.y - p0.y) * phase;
+            let dot_col = if route.escort_fleet.is_some() {
+                Color32::from_rgb(130, 245, 175)
+            } else {
+                Color32::from_rgb(255, 215, 95)
+            };
+            painter.circle_filled(Pos2::new(cx, cy), 3.4_f32, dot_col);
+        }
+    }
+
     // Treibstoff-Reichweiten-Kreise um eigene Kolonien anzeigen, wenn eine Flotte gewählt ist.
     if selected_fleet.is_some() {
         let range_px = engine.player_fuel_range() * camera.zoom;
@@ -369,6 +403,25 @@ pub fn draw_starmap(
                         );
                     }
                 }
+            }
+        }
+
+        // M106: Kompakte strategische Ressourcen-Icons direkt neben erkundeten Systemen
+        if explored && camera.zoom >= 0.45 {
+            if let Some(dep) = system.planets.iter().find_map(|p| p.deposit) {
+                let (tag, col) = match dep {
+                    moo_core::ResourceDeposit::RichOreVeins => ("Fe", Color32::from_rgb(215, 155, 105)),
+                    moo_core::ResourceDeposit::CrystalVeins => ("Cr", Color32::from_rgb(175, 130, 255)),
+                    moo_core::ResourceDeposit::Helium3Pockets => ("He", Color32::from_rgb(105, 220, 255)),
+                    moo_core::ResourceDeposit::ExoticSpores => ("Bio", Color32::from_rgb(120, 235, 145)),
+                };
+                painter.text(
+                    Pos2::new(pos.x + core_radius + 5.0, pos.y - core_radius - 2.0),
+                    Align2::LEFT_CENTER,
+                    tag,
+                    FontId::proportional(9.5),
+                    col,
+                );
             }
         }
 

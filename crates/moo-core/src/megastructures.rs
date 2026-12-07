@@ -256,6 +256,17 @@ pub fn advance_megastructures_turn(
     (credits_bonus, research_bonus, events)
 }
 
+/// Liefert optionale strategische Ressourcen-Anforderung `(good_id, menge)` für Groß-Megastrukturen (M106).
+#[must_use]
+pub fn strategic_resource_requirement(id: &MegastructureId) -> Option<(&'static str, u32)> {
+    match id.as_str() {
+        "dyson_sphere" | "ringworld_sector" => Some(("alloys", 15)),
+        "science_nexus" => Some(("electronics", 12)),
+        "jump_gate_network" => Some(("antimatter_cells", 6)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{GameCommand, GameEngine, GameEvent, TechId};
@@ -434,5 +445,13 @@ mod tests {
                 .completed_stage,
             1
         );
+    }
+
+    #[test]
+    fn strategic_resource_requirements_map_to_high_end_megastructures() {
+        use super::{strategic_resource_requirement, MegastructureId};
+        assert!(strategic_resource_requirement(&MegastructureId("dyson_sphere".to_string())).is_some());
+        assert!(strategic_resource_requirement(&MegastructureId("science_nexus".to_string())).is_some());
+        assert!(strategic_resource_requirement(&MegastructureId("ringworld_sector".to_string())).is_some());
     }
 }
