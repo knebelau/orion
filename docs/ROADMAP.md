@@ -524,3 +524,18 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - **Tests & Akzeptanzkriterium:**
   - Automatisierter Test prüft: Für **jede** `building_id` in `assets/data/buildings.ron` und **jedes** Biom existiert eine valide, ladbare PNG-Datei im `SpriteAtlas` (100 % Abdeckung).
   - `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` und `cargo clippy --workspace --all-targets -- -D warnings` laufen fehlerfrei durch.
+
+---
+
+## [ ] M34: IP-Bereinigung & Eigenständige Fraktionen
+**Status:** Offen
+**Ziel:** Alle geschützten Fraktions- und Eigennamen aus *Master of Orion* durch ein eigenes, rechtssicheres Sci-Fi-Universum ersetzen, ohne Spielmechaniken zu verändern. Der Spieltitel **Orion 4X** bleibt bestehen.
+
+- **Völker & Spezies (`assets/data/`, `assets/i18n/`):**
+  - Alle geschützten MoO2-Völkernamen (*Psilon*, *Bulrathi*, *Sakkra*, *Klackon*, *Darlok*, *Mrrshan* etc.) durch eigene, originelle Fraktionsnamen und eigene Kurzbeschreibungen (DE & EN) ersetzen.
+  - Die dazugehörigen Spielwerte, Archetypen und Traits bleiben unverändert.
+- **Bestehende Inhalte prüfen:**
+  - Alle bisherigen Gebäude-, Tech-, Waffen-, Leader-, System- und Event-Texte auf geschützte Eigennamen prüfen und auf generische Sci-Fi-Begriffe oder eigene Namen umstellen.
+- **Tests & Akzeptanzkriterium:**
+  - Automatisierter Test in `moo-core` (oder `moo-ui`), der alle Daten- (`.ron`/`.json`) und i18n-Dateien gegen eine Sperrliste geschützter Begriffe (*Psilon*, *Bulrathi*, *Sakkra*, *Klackon*, *Darlok*, *Mrrshan*, *Alkari*, *Meklar*, *Silicoid*, *Trilarian*, *Gnolam*, *Elerian*, *Antaran*) prüft und bei Treffern fehlschlägt.
+  - `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` und `cargo clippy --workspace --all-targets -- -D warnings` sind grün.
