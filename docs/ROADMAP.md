@@ -1016,8 +1016,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M79: Ausgebauter Forschungsbaum & visuelle Knoten-Baumstruktur
-**Status:** Offen
+## [x] M79: Ausgebauter Forschungsbaum & visuelle Knoten-Baumstruktur
+**Status:** Erledigt
 **Ziel:** Deutlich tieferer, verzweigter Technologiebaum mit zusätzlichen Forschungszweigen, Stufen und Synergien sowie einer echten, visuell verbundenen Knoten-Baumstruktur statt einer einfachen flachen Liste.
 
 - **Daten & Core (`assets/data/techs.ron`, `crates/moo-core/src/tech.rs`):**

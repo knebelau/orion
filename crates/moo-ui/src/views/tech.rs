@@ -261,13 +261,38 @@ fn draw_tech_tree_graph(
         .collect();
 
     let max_tier = db.techs.iter().map(|t| t.tier).max().unwrap_or(1).max(1);
-    let left_label_w = 115.0_f32;
-    let col_w = 210.0_f32;
-    let node_w = 172.0_f32;
-    let node_h = 52.0_f32;
-    let node_gap_y = 10.0_f32;
-    let header_h = 30.0_f32;
-    let lane_pad_y = 14.0_f32;
+
+    // M79: Interaktiver Zoom für den tiefen 6-Tier-Forschungsbaum
+    let zoom_id = egui::Id::new("orion_tech_tree_zoom");
+    let mut zoom: f32 = ui.ctx().data(|d| d.get_temp::<f32>(zoom_id)).unwrap_or(1.0);
+    ui.horizontal(|ui| {
+        ui.weak(i18n.t("tech.zoom_label"));
+        if ui.small_button("−").clicked() {
+            zoom = (zoom - 0.1).clamp(0.65, 1.25);
+        }
+        ui.small(format!("{:.0}%", zoom * 100.0));
+        if ui.small_button("+").clicked() {
+            zoom = (zoom + 0.1).clamp(0.65, 1.25);
+        }
+        if ui.small_button("100%").clicked() {
+            zoom = 1.0;
+        }
+        ui.separator();
+        ui.colored_label(
+            Color32::from_rgb(255, 205, 95),
+            i18n.t("tech.synergy_legend"),
+        );
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(zoom_id, zoom));
+    ui.add_space(4.0);
+
+    let left_label_w = 115.0_f32 * zoom;
+    let col_w = 215.0_f32 * zoom;
+    let node_w = 168.0_f32 * zoom;
+    let node_h = 52.0_f32 * zoom;
+    let node_gap_y = 10.0_f32 * zoom;
+    let header_h = 30.0_f32 * zoom;
+    let lane_pad_y = 14.0_f32 * zoom;
 
     // Layout aller sichtbaren Knoten berechnen
     let mut node_rects: HashMap<TechId, (Rect, &TechDef, Color32)> = HashMap::new();
@@ -375,40 +400,84 @@ fn draw_tech_tree_graph(
                 })
             });
 
-            // Verbindungslinien (Voraussetzungen & Tier-Gruppen)
+            // M79: Geschwungene kubische Bézier-Verbindungslinien mit Pfeilspitzen & Quer-Synergien
             for (dst_id, (dst_local, dst_tech, _)) in &node_rects {
                 let dst_r = dst_local.translate(origin);
                 let dst_in = Pos2::new(dst_r.min.x, dst_r.center().y);
 
-                let mut parents: Vec<&TechId> = dst_tech.prerequisites.iter().collect();
+                let mut parents: Vec<(&TechId, bool)> = dst_tech
+                    .prerequisites
+                    .iter()
+                    .map(|p| (p, false))
+                    .collect();
                 if let Some(req_grp) = &dst_tech.required_tier_group {
-                    for src_tech in db.techs_in_tier_group(req_grp) {
-                        if !parents.contains(&&src_tech.id) {
-                            parents.push(&src_tech.id);
+                    // Für Tier-Gruppen nur den mittleren Knoten als sauberen Sammel-Anker nutzen,
+                    // um 3x3 Linien-Salat zu vermeiden (M79).
+                    let grp_techs = db.techs_in_tier_group(req_grp);
+                    if let Some(rep) = grp_techs.get(grp_techs.len() / 2) {
+                        if !parents.iter().any(|(id, _)| *id == &rep.id) {
+                            parents.push((&rep.id, true));
                         }
                     }
                 }
 
-                for parent_id in parents {
-                    if let Some((src_local, _, _)) = node_rects.get(parent_id) {
+                for (parent_id, is_group_link) in parents {
+                    if let Some((src_local, src_tech, _)) = node_rects.get(parent_id) {
                         let src_r = src_local.translate(origin);
                         let src_out = Pos2::new(src_r.max.x, src_r.center().y);
                         let highlighted = hovered_tech_id.as_ref() == Some(dst_id)
                             || hovered_tech_id.as_ref() == Some(parent_id);
-                        let unlocked = research_state.is_unlocked(parent_id);
-                        let (col, width) = if highlighted {
-                            (Color32::from_rgb(120, 230, 255), 2.2_f32)
-                        } else if unlocked {
-                            (Color32::from_rgba_unmultiplied(95, 210, 130, 175), 1.6_f32)
+                        let is_cross_branch = src_tech.category != dst_tech.category;
+                        let unlocked = if is_group_link {
+                            dst_tech
+                                .required_tier_group
+                                .as_deref()
+                                .is_some_and(|g| {
+                                    db.techs_in_tier_group(g)
+                                        .iter()
+                                        .any(|t| research_state.is_unlocked(&t.id))
+                                })
                         } else {
-                            (Color32::from_rgba_unmultiplied(90, 115, 155, 110), 1.1_f32)
+                            research_state.is_unlocked(parent_id)
                         };
-                        let mid_x = (src_out.x + dst_in.x) * 0.5;
-                        let p_a = Pos2::new(mid_x, src_out.y);
-                        let p_b = Pos2::new(mid_x, dst_in.y);
-                        painter.line_segment([src_out, p_a], Stroke::new(width, col));
-                        painter.line_segment([p_a, p_b], Stroke::new(width, col));
-                        painter.line_segment([p_b, dst_in], Stroke::new(width, col));
+                        let (col, width) = if highlighted {
+                            (Color32::from_rgb(120, 235, 255), 2.4_f32)
+                        } else if is_cross_branch {
+                            (
+                                if unlocked {
+                                    Color32::from_rgba_unmultiplied(255, 210, 95, 210)
+                                } else {
+                                    Color32::from_rgba_unmultiplied(215, 165, 75, 115)
+                                },
+                                1.5_f32,
+                            )
+                        } else if unlocked {
+                            (Color32::from_rgba_unmultiplied(95, 215, 135, 185), 1.8_f32)
+                        } else {
+                            (Color32::from_rgba_unmultiplied(95, 120, 165, 115), 1.2_f32)
+                        };
+
+                        let dx = ((dst_in.x - src_out.x).abs() * 0.48).max(24.0);
+                        let ctrl1 = Pos2::new(src_out.x + dx, src_out.y);
+                        let ctrl2 = Pos2::new(dst_in.x - dx, dst_in.y);
+                        let bezier = egui::epaint::CubicBezierShape::from_points_stroke(
+                            [src_out, ctrl1, ctrl2, dst_in],
+                            false,
+                            Color32::TRANSPARENT,
+                            Stroke::new(width, col),
+                        );
+                        painter.add(bezier);
+
+                        // Kleine Pfeilspitze am Ziel-Knoten
+                        let arrow_len = 5.5_f32;
+                        let tip = dst_in;
+                        let a1 = Pos2::new(tip.x - arrow_len, tip.y - 3.2);
+                        let a2 = Pos2::new(tip.x - arrow_len, tip.y + 3.2);
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![tip, a1, a2],
+                            col,
+                            Stroke::NONE,
+                        ));
                     }
                 }
             }

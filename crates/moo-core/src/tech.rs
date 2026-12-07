@@ -503,4 +503,33 @@ mod tests {
             })
             .expect("Creative kann Geschwister-Tech wählen");
     }
+
+    #[test]
+    fn m79_deep_tech_tree_has_tiers_4_to_6_and_cross_branch_prerequisites() {
+        let db = GameDatabase::load_embedded().expect("embedded db validates without cycles");
+        let max_tier = db.techs.iter().map(|t| t.tier).max().unwrap_or(0);
+        assert_eq!(max_tier, 6, "Expanded tech tree must reach Tier 6");
+
+        for tier in 4..=6_u8 {
+            assert!(
+                db.techs.iter().any(|t| t.tier == tier),
+                "Tech tree must contain Tier {tier} technologies"
+            );
+        }
+
+        let cross_branch_count = db
+            .techs
+            .iter()
+            .filter(|t| {
+                t.prerequisites.iter().any(|p| {
+                    db.tech(p)
+                        .is_some_and(|parent| parent.category != t.category)
+                })
+            })
+            .count();
+        assert!(
+            cross_branch_count >= 8,
+            "Expanded tech tree must feature rich cross-discipline synergies"
+        );
+    }
 }
