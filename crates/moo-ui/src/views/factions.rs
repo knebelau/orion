@@ -489,6 +489,17 @@ pub fn draw_game_over_modal(
                 );
             }
             ui.add_space(12.0);
+            if is_victory
+                && ui
+                    .add_sized(
+                        [ui.available_width(), 30.0],
+                        egui::Button::new(i18n.t("gameover.continue")),
+                    )
+                    .clicked()
+            {
+                command = Some(GameCommand::ContinueAfterVictory);
+            }
+            ui.add_space(4.0);
             if ui
                 .add_sized(
                     [ui.available_width(), 32.0],

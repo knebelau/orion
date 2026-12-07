@@ -586,6 +586,17 @@ impl eframe::App for OrionApp {
                     if ui.selectable_label(!self.audio.muted, audio_label).clicked() {
                         self.audio.toggle_muted();
                     }
+                    let mut vol = self.audio.master_volume;
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut vol, 0.0..=1.0)
+                                .show_value(false)
+                                .max_decimals(1),
+                        )
+                        .changed()
+                    {
+                        self.audio.set_volume(vol);
+                    }
                     let ambient_label = if self.audio.ambient_enabled && !self.audio.muted {
                         self.i18n.t("app.ambient.on")
                     } else {
@@ -704,6 +715,17 @@ impl eframe::App for OrionApp {
                     };
                     if ui.selectable_label(!self.audio.muted, audio_label).clicked() {
                         self.audio.toggle_muted();
+                    }
+                    let mut vol = self.audio.master_volume;
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut vol, 0.0..=1.0)
+                                .show_value(false)
+                                .max_decimals(1),
+                        )
+                        .changed()
+                    {
+                        self.audio.set_volume(vol);
                     }
                     let ambient_label = if self.audio.ambient_enabled && !self.audio.muted {
                         self.i18n.t("app.ambient.on")

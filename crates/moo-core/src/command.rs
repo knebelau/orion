@@ -309,6 +309,8 @@ pub enum GameCommand {
     },
     /// Aktualisiert das Imperiums-Wappen des Spielers (M94).
     SetEmpireEmblem { emblem: EmpireEmblem },
+    /// Erlaubt das Weiterspielen im Endlos-Modus nach einem Sieg (M102).
+    ContinueAfterVictory,
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.

@@ -1195,5 +1195,12 @@
   "ship.rank.elite": "★★ Elite",
   "tactical.ability.focus_fire": "★ Focus Fire",
 
+  "victory.score": "Score Victory",
+  "gameover.continue": "Continue Playing (Endless Mode)",
+  "setup.crisis_strength": "Endgame Crisis:",
+  "setup.crisis.off": "Off",
+  "setup.crisis.normal": "Normal",
+  "setup.crisis.strong": "Strong",
+
   "system.unknown_name": "Unknown System"
 }

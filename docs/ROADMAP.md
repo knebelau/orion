@@ -1159,14 +1159,14 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M102: Konfigurierbare Krisen-Stärke, Punktesieg & Endlos-Weiterspielen
-**Status:** Offen
+## [x] M102: Konfigurierbare Krisen-Stärke, Punktesieg & Endlos-Weiterspielen
+**Status:** Erledigt
 **Ziel:** Konfigurierbare **Endgame-Krisen-Stärke & Start-Runde** (*Aus / Normal / Stark*) im Spielstart-Menü, optionaler **Punktesieg** mit Rundenlimit, **Siegpfad-Fortschrittsübersicht** im Topbar-Menü, Diplomatie-Bonus *„Gemeinsame Bedrohung“* während Krisen sowie eine **„Weiterspielen“-Option** nach dem Sieg-Screen.
 
 ---
 
-## [ ] M103: Audio-Lautstärke-Slider & persistente Audio-Einstellungen
-**Status:** Offen
+## [x] M103: Audio-Lautstärke-Slider & persistente Audio-Einstellungen
+**Status:** Erledigt
 **Ziel:** Ergänzung des bestehenden WebAudio-Systems um einen **Lautstärke-Slider** in der Topbar sowie dauerhafte Persistierung von Mute-Status, Ambient-Status und Lautstärke im `eframe::Storage` / `localStorage`.
 
 ---

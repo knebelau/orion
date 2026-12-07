@@ -42,6 +42,8 @@ pub enum VictoryKind {
     Technology,
     /// Diplomatie: Wahl zum Galaktischen Imperator im Galaktischen Rat.
     Diplomatic,
+    /// Punktesieg: Höchster Gesamtwert bei Erreichen des Rundenlimits (M102).
+    Score,
 }
 
 /// Sensorradius (in Galaxie-Koordinaten), in dem Nachbarsysteme bei Erkundung aufgedeckt (`Detected`) werden.
@@ -185,6 +187,15 @@ pub struct GameState {
     /// Blockierte Kolonien (Handelsrouten & Markt-Zugang gekappt, M99).
     #[serde(default)]
     pub blockaded_colonies: BTreeSet<ColonyId>,
+    /// Konfigurierte Endgame-Krisen-Stärke (M102).
+    #[serde(default)]
+    pub crisis_strength: crate::config::CrisisStrength,
+    /// Optionales Rundenlimit für den Punktesieg (M102).
+    #[serde(default)]
+    pub turn_limit: Option<u32>,
+    /// Endlos-Modus nach Klick auf „Weiterspielen“ nach Sieg (M102).
+    #[serde(default)]
+    pub endless_mode: bool,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -536,6 +547,9 @@ impl GameState {
             precursor: crate::diplomacy::PrecursorState::default(),
             snared_systems: BTreeSet::new(),
             blockaded_colonies: BTreeSet::new(),
+            crisis_strength: config.crisis_strength,
+            turn_limit: config.turn_limit,
+            endless_mode: false,
             relations,
             game_result: None,
             next_colony_id,
@@ -1193,6 +1207,37 @@ impl GameState {
             headline: headline.into(),
             system_id,
         });
+    }
+
+    /// Berechnet den Gesamtpunktestand eines Imperiums für den Punktesieg (M102).
+    #[must_use]
+    pub fn empire_score(&self, empire_id: EmpireId) -> u32 {
+        let cols: u32 = self
+            .colonies
+            .iter()
+            .filter(|c| c.owner == empire_id)
+            .count() as u32;
+        let pop: u32 = self
+            .colonies
+            .iter()
+            .filter(|c| c.owner == empire_id)
+            .map(|c| c.population)
+            .sum();
+        let fleet_atk: u32 = self
+            .fleets
+            .iter()
+            .filter(|f| f.owner == empire_id)
+            .map(Fleet::total_attack)
+            .sum();
+        let (techs, credits) = self
+            .empire_by_id(empire_id)
+            .map_or((0_u32, 0_u32), |e| {
+                (
+                    e.research.unlocked_techs.len() as u32,
+                    e.credits.max(0) as u32,
+                )
+            });
+        cols * 100 + pop * 15 + techs * 30 + fleet_atk * 2 + credits / 20
     }
 }
 

@@ -22,13 +22,30 @@ pub enum AmbientMood {
     War,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct AudioManager {
     pub muted: bool,
     pub ambient_enabled: bool,
+    /// Master-Lautstärke (0.0..=1.0, persistiert im Browser-Storage, M103).
+    pub master_volume: f32,
     pub current_mood: AmbientMood,
     #[cfg(target_arch = "wasm32")]
     ambient_ctx: Option<web_sys::AudioContext>,
+}
+
+impl Default for AudioManager {
+    fn default() -> Self {
+        let mut mgr = Self {
+            muted: false,
+            ambient_enabled: false,
+            master_volume: 0.7,
+            current_mood: AmbientMood::Peace,
+            #[cfg(target_arch = "wasm32")]
+            ambient_ctx: None,
+        };
+        mgr.load_persisted_settings();
+        mgr
+    }
 }
 
 impl AudioManager {
@@ -88,6 +105,49 @@ impl AudioManager {
             self.stop_ambient_audio();
         } else if self.ambient_enabled {
             self.start_ambient_audio();
+        }
+        self.persist_settings();
+    }
+
+    pub fn set_volume(&mut self, volume: f32) {
+        self.master_volume = volume.clamp(0.0, 1.0);
+        self.persist_settings();
+    }
+
+    fn load_persisted_settings(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(win) = web_sys::window() {
+                if let Ok(Some(ls)) = win.local_storage() {
+                    if let Ok(Some(raw)) = ls.get_item("orion_4x_audio_v1") {
+                        let parts: Vec<&str> = raw.split(',').collect();
+                        if parts.len() == 3 {
+                            self.muted = parts[0] == "1";
+                            self.ambient_enabled = parts[1] == "1";
+                            if let Ok(v) = parts[2].parse::<f32>() {
+                                self.master_volume = v.clamp(0.0, 1.0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn persist_settings(&self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(win) = web_sys::window() {
+                if let Ok(Some(ls)) = win.local_storage() {
+                    let data = format!(
+                        "{},{},{:.2}",
+                        u8::from(self.muted),
+                        u8::from(self.ambient_enabled),
+                        self.master_volume
+                    );
+                    let _ = ls.set_item("orion_4x_audio_v1", &data);
+                }
+            }
         }
     }
 

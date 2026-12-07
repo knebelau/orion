@@ -69,6 +69,28 @@ impl GalaxySize {
     }
 }
 
+/// Konfigurierbare Stärke der Endgame-Krise im Spielstart-Menü (M102).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CrisisStrength {
+    Off,
+    #[default]
+    Normal,
+    Strong,
+}
+
+impl CrisisStrength {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Normal, Self::Strong];
+
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Normal => "normal",
+            Self::Strong => "strong",
+        }
+    }
+}
+
 /// Schwierigkeitsgrad einer Spielpartie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Difficulty {
@@ -146,6 +168,12 @@ pub struct GameConfig {
     /// Individuelles Imperiums-Wappen (M94).
     #[serde(default)]
     pub emblem: EmpireEmblem,
+    /// Konfigurierbare Stärke der Endgame-Krise (M102).
+    #[serde(default)]
+    pub crisis_strength: CrisisStrength,
+    /// Optionales Rundenlimit für den Punktesieg (M102).
+    #[serde(default)]
+    pub turn_limit: Option<u32>,
 }
 
 impl Default for GameConfig {
@@ -161,6 +189,8 @@ impl Default for GameConfig {
             ethic: EmpireEthic::default(),
             galaxy_shape: GalaxyShape::Elliptical,
             emblem: EmpireEmblem::default(),
+            crisis_strength: CrisisStrength::Normal,
+            turn_limit: None,
         }
     }
 }
@@ -429,5 +459,43 @@ mod tests {
         b.hazard = Some(SystemHazard::IonStorm);
         let stormy = calculate_travel_turns(&a, &b, 120.0);
         assert_eq!(stormy, normal + 1);
+    }
+
+    #[test]
+    fn crisis_strength_score_victory_and_continue_after_victory_work() {
+        use super::CrisisStrength;
+        use crate::{GameCommand, GameEngine, VictoryKind};
+
+        let cfg = GameConfig {
+            ai_count: 1,
+            crisis_strength: CrisisStrength::Off,
+            turn_limit: Some(2),
+            ..GameConfig::default()
+        };
+        let mut engine = GameEngine::from_config(&cfg).expect("engine");
+        assert!(engine.state().empire_score(engine.state().empire.id) > 0);
+
+        while let Some(ev) = engine.state().pending_events.first().cloned() {
+            engine
+                .execute(GameCommand::ResolveEvent {
+                    active_id: ev.id,
+                    choice_index: 0,
+                })
+                .expect("ev");
+        }
+        engine.execute(GameCommand::EndTurn).expect("turn 2");
+        assert!(
+            matches!(
+                engine.state().game_result,
+                Some(ref r) if r.kind == VictoryKind::Score
+            ),
+            "Score victory must trigger at turn_limit"
+        );
+
+        engine
+            .execute(GameCommand::ContinueAfterVictory)
+            .expect("continue playing");
+        assert!(engine.state().game_result.is_none());
+        assert!(engine.state().endless_mode);
     }
 }

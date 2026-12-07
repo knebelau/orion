@@ -36,6 +36,7 @@ pub struct NewGameSetupState {
     pub galaxy_shape: moo_core::GalaxyShape,
     pub ethic: moo_core::EmpireEthic,
     pub emblem: moo_core::EmpireEmblem,
+    pub crisis_strength: moo_core::CrisisStrength,
     seed_nonce: u64,
 }
 
@@ -56,6 +57,7 @@ impl Default for NewGameSetupState {
             galaxy_shape: moo_core::GalaxyShape::Elliptical,
             ethic: moo_core::EmpireEthic::default(),
             emblem: moo_core::EmpireEmblem::default(),
+            crisis_strength: moo_core::CrisisStrength::Normal,
             seed_nonce: 1,
         }
     }
@@ -149,6 +151,8 @@ impl NewGameSetupState {
             galaxy_shape: self.galaxy_shape,
             ethic: self.ethic,
             emblem: self.emblem,
+            crisis_strength: self.crisis_strength,
+            turn_limit: None,
         })
     }
 }
@@ -394,6 +398,20 @@ pub fn draw_new_game_setup(
                                         .clicked()
                                     {
                                         setup.galaxy_shape = shape;
+                                    }
+                                }
+                            });
+
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(i18n.t("setup.crisis_strength")).strong());
+                            ui.horizontal_wrapped(|ui| {
+                                for cs in moo_core::CrisisStrength::ALL {
+                                    let k = format!("setup.crisis.{}", cs.key());
+                                    if ui
+                                        .selectable_label(setup.crisis_strength == cs, i18n.t(&k))
+                                        .clicked()
+                                    {
+                                        setup.crisis_strength = cs;
                                     }
                                 }
                             });

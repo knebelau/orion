@@ -43,8 +43,8 @@ pub use combat::{
 };
 pub use command::{GameCommand, GameError, GameEvent};
 pub use config::{
-    Difficulty, GalaxySize, GameConfig, DEFAULT_AI_COUNT, DEFAULT_GAME_SEED, MAX_AI_COUNT,
-    MIN_AI_COUNT,
+    CrisisStrength, Difficulty, GalaxySize, GameConfig, DEFAULT_AI_COUNT, DEFAULT_GAME_SEED,
+    MAX_AI_COUNT, MIN_AI_COUNT,
 };
 pub use data::{
     BuildingDef, BuildingId, DataError, GameDatabase, HullBlueprintSlot, HullDef, HullId,
@@ -1020,6 +1020,11 @@ impl GameEngine {
             }
             GameCommand::SetEmpireEmblem { emblem } => {
                 self.state.empire.emblem = emblem;
+                Ok(vec![GameEvent::NoOpExecuted])
+            }
+            GameCommand::ContinueAfterVictory => {
+                self.state.game_result = None;
+                self.state.endless_mode = true;
                 Ok(vec![GameEvent::NoOpExecuted])
             }
             GameCommand::StartMegastructure {
@@ -2945,6 +2950,31 @@ impl GameEngine {
                         winner: ai.id,
                         winner_name: ai.name.clone(),
                         kind: VictoryKind::Technology,
+                        turn: self.state.turn,
+                    });
+                }
+            }
+        }
+
+        // M102: Optionaler Punktesieg bei Erreichen des Rundenlimits (falls nicht im Endlos-Modus)
+        if !self.state.endless_mode {
+            if let Some(limit) = self.state.turn_limit {
+                if self.state.turn >= limit {
+                    let mut best = (
+                        self.state.empire.id,
+                        self.state.empire.name.clone(),
+                        self.state.empire_score(self.state.empire.id),
+                    );
+                    for ai in &self.state.ai_empires {
+                        let sc = self.state.empire_score(ai.id);
+                        if sc > best.2 {
+                            best = (ai.id, ai.name.clone(), sc);
+                        }
+                    }
+                    return Some(GameResult {
+                        winner: best.0,
+                        winner_name: best.1,
+                        kind: VictoryKind::Score,
                         turn: self.state.turn,
                     });
                 }

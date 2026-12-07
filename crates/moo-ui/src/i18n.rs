@@ -218,6 +218,7 @@ impl I18n {
             VictoryKind::Conquest => "victory.conquest",
             VictoryKind::Technology => "victory.technology",
             VictoryKind::Diplomatic => "victory.diplomatic",
+            VictoryKind::Score => "victory.score",
         };
         self.t(key)
     }

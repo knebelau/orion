@@ -106,6 +106,8 @@ mod tests {
             ethic: crate::EmpireEthic::default(),
             galaxy_shape: crate::GalaxyShape::Elliptical,
             emblem: crate::EmpireEmblem::default(),
+            crisis_strength: crate::CrisisStrength::Normal,
+            turn_limit: None,
         };
         let mut engine = GameEngine::from_config(&cfg).expect("New game");
         let colony_id = engine.player_colony_ids()[0];
