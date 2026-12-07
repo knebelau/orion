@@ -811,3 +811,83 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
     - `Explored`-Systeme werden voll dargestellt und öffnen wie gewohnt die System-Ansicht.
   - Fehlende UI-Texte („Unerforscht“ / „Unexplored“, „Flotte zur Erkundung senden“) in `assets/i18n/de.json` und `assets/i18n/en.json` ergänzen.
 - **Akzeptanzkriterium:** Bei einem neuen Spiel sieht man nur das Heimatsystem und die direkten Nachbarn. Fliegt ein Schiff zu einem Nachbarstern, werden dessen Planeten und der nächste Ring an Nachbarsystemen aufgedeckt – und der Erkundungsstand überlebt einen Browser-Reload.
+
+---
+
+## [ ] M55: Automatisches Erkunden (Auto-Explore) & Flotten-Komfort
+**Status:** Offen
+**Ziel:** Aufklärer-Flotten können per Ein-Klick-Schalter selbstständig unerforschte `Detected`-Systeme in Reichweite anfliegen und bekannten Gefahren ausweichen – ideal für große Galaxien und den 3-stufigen Fog of War (M54).
+
+- **Core (`crates/moo-core`):**
+  - `GameCommand::ToggleAutoExplore { fleet_id }` sowie serialisierbare Menge `auto_explore_fleets: BTreeSet<FleetId>` (`#[serde(default)]`) im `GameState`.
+  - Beim Rundenende wählen freie Auto-Explore-Flotten deterministisch das nächstgelegene `Detected`-System in Treibstoffreichweite ohne bekannte feindliche Wächter und setzen Kurs dorthin; sind keine Ziele mehr erreichbar, schaltet sich der Modus sauber ab.
+  - Unit-Tests für automatische Zielwahl, Gefahren-Vermeidung, Abschaltung bei vollständiger Erkundung und Save/Load-Roundtrip.
+- **UI (`crates/moo-ui`):**
+  - „Auto-Erkunden“-Button im Flotten-Inspektor, System-Panel und Flotten-Screen inkl. Status-Badge auf der Sternenkarte + DE/EN-Übersetzungen.
+
+---
+
+## [ ] M56: Hochdetaillierte `64×64` Raumschiff- & Planeten-Sprites (Art-Pass v4)
+**Status:** Offen
+**Ziel:** Alle 10 Schiffsklassen (`scout` bis `doom_star`) und alle 10 Planeten-Kugeln (`gaia` bis `radiated`) analog zu den neuen `64×64`-Gebäuden (M51) auf scharfe `64×64`-16-Bit-Pixelart-Sprites aufwerten.
+
+- **Assets & UI (`assets/sprites/ships/*.png`, `assets/sprites/planets/*.png`, `crates/moo-ui/src/sprites.rs`):**
+  - Einheitliche `64×64` transparente RGBA-Pixelart mit Triebwerksglühen, Bewaffnung, Wolken, Atmosphären-Glow und dunkler 1px-Silhouette.
+  - 100-%-Abdeckungstest im `SpriteAtlas` aktualisiert auf `(64, 64)`.
+
+---
+
+## [ ] M57: Einzigartige Planeten-Besonderheiten (Planetary Specials)
+**Status:** Offen
+**Ziel:** Ausgewählte Planeten erhalten bei der Galaxie-Generierung einzigartige Merkmale, die jeden Planeten individuell machen und gezielte Erkundung sowie Kolonisierung belohnen.
+
+- **Core (`crates/moo-core`):**
+  - `PlanetSpecial`-Enum (`AncientArtifacts`, `PreciousCore`, `LushBiosphere`, `GravityAnomaly`, `OrbitalDebris`) als `#[serde(default)]` auf `Planet`, deterministisch beim Generieren verteilt.
+  - Wirtschaftliche und wissenschaftliche Boni wirken direkt in der Kolonie-Ertragsberechnung (`colony.rs`) + Unit-Tests.
+- **UI (`crates/moo-ui`):**
+  - Farbcodierte Spezial-Badges & Tooltips in der System-Ansicht, im System-Panel und im Planeten-Screen + DE/EN-Texte.
+
+---
+
+## [ ] M58: Erweiterte Erkundungs-Anomalien & Story-Ketten (Events v2)
+**Status:** Offen
+**Ziel:** Den `OnSystemExplored`-Trigger aus M54 mit 12–15 neuen, handgeschriebenen, mehrstufigen Sci-Fi-Erkundungsketten in `assets/data/events.ron` füllen.
+
+- **Data & Core (`assets/data/events.ron`, `crates/moo-core/src/events.rs`):**
+  - Abwechslungsreiche Anomalie-Ketten (z. B. verlassenes Generationenschiff, singender Kristallmond, antiker KI-Tresor, verschollene Forschungsstation) mit echten Risiko-/Belohnungs-Entscheidungen, Flag-Bedingungen und Folge-Events.
+  - Bestehende Daten- & IP-Validierungstests stellen Referenzintegrität und 100 % i18n-Abdeckung sicher.
+
+---
+
+## [ ] M59: Imperiums-Chronik & Verlaufsgraphen (History & Endgame-Statistik)
+**Status:** Offen
+**Ziel:** Rundenweise Verlaufsdaten aller bekannten Reiche aufzeichnen und als übersichtliche Liniendiagramme während des Spiels sowie bei Sieg/Niederlage darstellen.
+
+- **Core (`crates/moo-core`):**
+  - `TurnSnapshot` (Runde, Bevölkerung, Kolonien, Forschung/Runde, Credits/Runde, Flottenstärke pro Reich) in `GameState.history` (`#[serde(default)]`) beim Rundenwechsel speichern + Unit-Tests.
+- **UI (`crates/moo-ui`):**
+  - Neuer Statistik-/Chronik-Tab mit `egui`-Painter-Liniendiagrammen (umschaltbare Metriken, Fraktionslegende) sowie Einbindung im Sieg-/Niederlage-Screen.
+
+---
+
+## [ ] M60: Hyperraum-Routen & strategische Engpässe (optionaler Galaxie-Modus)
+**Status:** Offen
+**Ziel:** Optionaler Galaxie-Modus mit sichtbaren Hyperraum-Korridoren (Sternennetz mit strategischen Engpässen/Chokepoints) und automatischer Mehr-Sprung-Pfadfindung für Flotten.
+
+- **Core (`crates/moo-core`):**
+  - Deterministischer Hyperraum-Graph (`hyperlanes: Vec<(SystemId, SystemId)>`, Minimum Spanning Tree + kontrollierte Querverbindungen) in `Galaxy`, optional umschaltbar im „Neues Spiel“-Setup.
+  - Kürzester-Pfad-Routing (`find_hyperlane_path`) für Flotten inkl. schrittweisem Fog-of-War-Aufdecken entlang der Route + Unit-Tests.
+- **UI (`crates/moo-ui`):**
+  - Darstellung entdeckter Hyperraum-Verbindungen auf Sternenkarte & Minimap sowie Mehr-Sprung-Vorschau bei Flotten-Zielwahl.
+
+---
+
+## [ ] M61: Visueller Modul-Slot-Schiffsdesigner (Grafisches Rumpf-Blueprint-Raster)
+**Status:** Offen
+**Ziel:** Raumschiffe lassen sich im Schiffsdesigner grafisch direkt auf einem visuellen Rumpf-Blueprint-Raster ausrüsten – mit klickbaren Modul-Slots (Waffen, Antriebe, Schilde, Panzerung, Spezialsysteme), klaren Modul-Icons und direktem visuellem Feedback auf dem Schiffsrumpf.
+
+- **Core (`crates/moo-core`):**
+  - Typisierte Rumpf-Slot-Layouts pro Schiffsklasse (`ShipHullDef` in `assets/data/hulls.ron` erweitert um `slot_grid` / Slot-Positionen & -Typen) sowie saubere Validierung beim Einsetzen/Entfernen von Modulen in einzelne Slots (`GameCommand::SaveShipDesign`).
+  - Unit-Tests für Slot-Kapazitäten, Energie-/Raumbudget und deterministische Kampfwert-Berechnung aus den bestückten Slots.
+- **UI (`crates/moo-ui`):**
+  - Grafische Blueprint-Ansicht des gewählten Schiffsrumpfs mit interaktivem Modul-Raster (farbcodierte Slot-Sockel direkt auf der Schiffssilhouette), Modul-Palette zum Einsetzen/Tauschen per Klick, Pixelart-Modul-Icons und Live-Vorschau von HP, Schild, Angriff, Geschwindigkeit & Baukosten (responsiv für Desktop & Mobile).
