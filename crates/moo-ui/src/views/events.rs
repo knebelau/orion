@@ -482,7 +482,9 @@ impl EventLog {
                 | GameEvent::TradeRouteCancelled { .. }
                 | GameEvent::TradeEscortAssigned { .. }
                 | GameEvent::AutoTradeRuleUpdated { .. }
-                | GameEvent::EmpireEdictToggled { .. } => None,
+                | GameEvent::EmpireEdictToggled { .. }
+                | GameEvent::TraditionAdopted { .. }
+                | GameEvent::AscensionPerkUnlocked { .. } => None,
                 GameEvent::TradeRouteRaided {
                     good_id,
                     by_war_enemy,

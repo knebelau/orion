@@ -14,7 +14,7 @@ use crate::{
     leaders::{LeaderAssignment, LeaderId},
     market::{DeliveryContractId, GoodId, TradeRouteId},
     megastructures::MegastructureId,
-    politics::EmpireEdict,
+    politics::{AscensionPerk, EmpireEdict, TraditionTree},
     state::GameResult,
 };
 
@@ -205,6 +205,10 @@ pub enum GameCommand {
     },
     /// Aktiviert oder deaktiviert ein Imperiums-Edikt (M67).
     ToggleEmpireEdict { edict: EmpireEdict },
+    /// Schaltet die nächste Stufe eines Traditionsbaums gegen Einfluss frei (M68).
+    AdoptTradition { tree: TraditionTree },
+    /// Schaltet einen Aufstiegspfad nach Abschluss eines Traditionsbaums frei (M68).
+    UnlockAscensionPerk { perk: AscensionPerk },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -542,6 +546,14 @@ pub enum GameEvent {
     },
     /// Ein Imperiums-Edikt wurde aktiviert oder deaktiviert (M67).
     EmpireEdictToggled { edict: EmpireEdict, active: bool },
+    /// Eine neue Traditions-Stufe wurde gegen Einfluss freigeschaltet (M68).
+    TraditionAdopted {
+        tree: TraditionTree,
+        new_level: u8,
+        cost: i32,
+    },
+    /// Ein Aufstiegspfad wurde dauerhaft freigeschaltet (M68).
+    AscensionPerkUnlocked { perk: AscensionPerk },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

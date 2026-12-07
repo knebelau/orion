@@ -76,7 +76,10 @@ pub use market::{
 pub use megastructures::{
     MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
 };
-pub use politics::{EmpireEdict, EmpireEthic};
+pub use politics::{
+    influence_per_turn_for_colonies, AscensionPerk, EmpireEdict, EmpireEthic, TraditionTree,
+    MAX_TRADITION_LEVEL,
+};
 pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
     CUSTOM_RACE_POINT_BUDGET,
@@ -625,6 +628,10 @@ impl GameEngine {
             ),
             GameCommand::ToggleEmpireEdict { edict } => {
                 politics::toggle_empire_edict(&mut self.state, edict)
+            }
+            GameCommand::AdoptTradition { tree } => politics::adopt_tradition(&mut self.state, tree),
+            GameCommand::UnlockAscensionPerk { perk } => {
+                politics::unlock_ascension_perk(&mut self.state, perk)
             }
             GameCommand::StartMegastructure {
                 system_id,
@@ -2391,6 +2398,14 @@ impl GameEngine {
         credits_delta +=
             gov_credits + mega_cr + route_cr - leader_upkeep - spy_upkeep - edict_upkeep;
         research_delta += gov_research + mega_rp;
+        // M68: Einfluss pro Runde für das Spieler-Imperium gutschreiben
+        let player_colonies = self
+            .state
+            .colonies
+            .iter()
+            .filter(|c| c.owner == self.state.empire.id)
+            .count();
+        self.state.empire.influence += politics::influence_per_turn_for_colonies(player_colonies);
         events.extend(leader_events);
         events.extend(spy_events);
         events.extend(market_events);

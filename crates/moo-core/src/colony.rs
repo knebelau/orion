@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,10 @@ use crate::{
         Biome, MineralRichness, Planet, PlanetId, PlanetSize, PlanetSpecial, ResourceDeposit,
         SystemId,
     },
-    politics::{combine_modifiers, EmpireEdict, EmpireEthic},
+    politics::{
+        combine_modifiers, next_tradition_cost, AscensionPerk, EmpireEdict, EmpireEthic,
+        TraditionTree, MAX_TRADITION_LEVEL,
+    },
     race::{RaceId, RaceModifiers, TraitId},
     tech::ResearchState,
 };
@@ -74,6 +77,15 @@ pub struct Empire {
     /// Aktivierte Imperiums-Edikte mit laufendem Credits-Unterhalt (M67).
     #[serde(default)]
     pub active_edicts: BTreeSet<EmpireEdict>,
+    /// Imperiums-Einfluss zum Freischalten von Traditionsbäumen (M68).
+    #[serde(default)]
+    pub influence: i32,
+    /// Ausbaustufen (0..=3) der 4 Traditionsbäume (M68).
+    #[serde(default)]
+    pub traditions: BTreeMap<TraditionTree, u8>,
+    /// Freigeschaltete Aufstiegspfade (M68).
+    #[serde(default)]
+    pub ascension_perks: BTreeSet<AscensionPerk>,
     pub research: ResearchState,
 }
 
@@ -92,6 +104,9 @@ impl Empire {
             freighters: STARTING_FREIGHTERS,
             ethic: EmpireEthic::default(),
             active_edicts: BTreeSet::new(),
+            influence: 0,
+            traditions: BTreeMap::new(),
+            ascension_perks: BTreeSet::new(),
             research: ResearchState::default(),
         }
     }
@@ -110,16 +125,59 @@ impl Empire {
             freighters: STARTING_FREIGHTERS,
             ethic: EmpireEthic::default(),
             active_edicts: BTreeSet::new(),
+            influence: 0,
+            traditions: BTreeMap::new(),
+            ascension_perks: BTreeSet::new(),
             research: ResearchState::default(),
         }
     }
 
-    /// Kombinierte Modifikatoren aus Spezies-Traits, Imperiums-Ethik & aktiven Edikten (M67).
+    /// Aktuelle Stufe eines Traditionsbaums (0..=3, M68).
+    #[must_use]
+    pub fn tradition_level(&self, tree: TraditionTree) -> u8 {
+        self.traditions.get(&tree).copied().unwrap_or(0)
+    }
+
+    /// Gesamtzahl aller bisher freigeschalteten Traditions-Stufen (M68).
+    #[must_use]
+    pub fn total_traditions_adopted(&self) -> u32 {
+        self.traditions.values().map(|v| u32::from(*v)).sum()
+    }
+
+    /// Einfluss-Kosten für die nächste Traditions-Stufe (M68).
+    #[must_use]
+    pub fn next_tradition_cost(&self) -> i32 {
+        next_tradition_cost(self.total_traditions_adopted())
+    }
+
+    /// Anzahl der vollständig abgeschlossenen Traditionsbäume (Stufe 3, M68).
+    #[must_use]
+    pub fn completed_tradition_trees(&self) -> usize {
+        self.traditions
+            .values()
+            .filter(|&&lvl| lvl >= MAX_TRADITION_LEVEL)
+            .count()
+    }
+
+    /// Freie Aufstiegs-Slots (abgeschlossene Bäume minus gewählte Aufstiegspfade, M68).
+    #[must_use]
+    pub fn available_ascension_slots(&self) -> usize {
+        self.completed_tradition_trees()
+            .saturating_sub(self.ascension_perks.len())
+    }
+
+    /// Kombinierte Modifikatoren aus Spezies-Traits, Ethik, Edikten, Traditionen & Aufstiegspfaden (M67/M68).
     #[must_use]
     pub fn effective_modifiers(&self) -> RaceModifiers {
         let mut mods = combine_modifiers(self.modifiers, self.ethic.modifiers());
         for edict in &self.active_edicts {
             mods = combine_modifiers(mods, edict.modifiers());
+        }
+        for (&tree, &lvl) in &self.traditions {
+            mods = combine_modifiers(mods, tree.modifiers_for_level(lvl));
+        }
+        for perk in &self.ascension_perks {
+            mods = combine_modifiers(mods, perk.modifiers());
         }
         mods
     }

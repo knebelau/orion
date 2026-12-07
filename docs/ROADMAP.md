@@ -940,8 +940,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M68: Traditionsbäume & Aufstiegspfade
-**Status:** Offen
+## [x] M68: Traditionsbäume & Aufstiegspfade
+**Status:** Erledigt
 **Ziel:** Neue Ressource *Einfluss* schaltet Traditionsbäume (*Entdeckung*, *Wohlstand*, *Vorherrschaft*, *Harmonie*) frei; jeder abgeschlossene Baum gewährt einen mächtigen Aufstiegsvorteil (*Kybernetische Evolution*, *Psionisches Erwachen*, *Weltenformer*, *Megastruktur-Meister*).
 
 ---

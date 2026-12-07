@@ -857,7 +857,164 @@ fn draw_politics_tab(
             });
             ui.add_space(4.0);
         }
+
+        // M68: Einfluss, Traditionsbäume & Aufstiegspfade
+        let player_colonies = engine
+            .state()
+            .colonies
+            .iter()
+            .filter(|c| c.owner == empire.id)
+            .count();
+        let inf_rate = moo_core::influence_per_turn_for_colonies(player_colonies);
+        let next_cost = empire.next_tradition_cost();
+
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(i18n.tf(
+                    "empire.politics.traditions_heading",
+                    &[("cost", &next_cost.to_string())],
+                ))
+                .strong()
+                .color(Color32::from_rgb(130, 215, 255)),
+            );
+            ui.separator();
+            ui.colored_label(
+                Color32::from_rgb(205, 165, 255),
+                RichText::new(i18n.tf(
+                    "empire.politics.influence",
+                    &[
+                        ("value", &empire.influence.to_string()),
+                        ("rate", &inf_rate.to_string()),
+                    ],
+                ))
+                .strong(),
+            );
+        });
+        ui.add_space(6.0);
+
+        for tree in moo_core::TraditionTree::all() {
+            let lvl = empire.tradition_level(tree);
+            let maxed = lvl >= moo_core::MAX_TRADITION_LEVEL;
+            let (name_key, desc_key) = tradition_i18n_keys(tree);
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!(
+                        "{} ({}/{})",
+                        i18n.t(name_key),
+                        lvl,
+                        moo_core::MAX_TRADITION_LEVEL
+                    )).strong());
+                    if maxed {
+                        ui.colored_label(
+                            Color32::from_rgb(110, 235, 175),
+                            i18n.t("empire.politics.completed"),
+                        );
+                    } else {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let can_adopt = empire.influence >= next_cost;
+                            if ui
+                                .add_enabled(
+                                    can_adopt,
+                                    egui::Button::new(i18n.tf(
+                                        "empire.politics.adopt",
+                                        &[("cost", &next_cost.to_string())],
+                                    ))
+                                    .small(),
+                                )
+                                .clicked()
+                            {
+                                command = Some(GameCommand::AdoptTradition { tree });
+                            }
+                        });
+                    }
+                });
+                ui.small(i18n.t(desc_key));
+            });
+            ui.add_space(4.0);
+        }
+
+        let free_slots = empire.available_ascension_slots();
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(i18n.tf(
+                "empire.politics.ascension_heading",
+                &[("slots", &free_slots.to_string())],
+            ))
+            .strong()
+            .color(Color32::from_rgb(255, 215, 105)),
+        );
+        ui.add_space(6.0);
+
+        for perk in moo_core::AscensionPerk::all() {
+            let unlocked = empire.ascension_perks.contains(&perk);
+            let (name_key, desc_key) = ascension_i18n_keys(perk);
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(i18n.t(name_key)).strong());
+                    if unlocked {
+                        ui.colored_label(
+                            Color32::from_rgb(255, 220, 110),
+                            i18n.t("empire.politics.unlocked"),
+                        );
+                    } else {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add_enabled(
+                                    free_slots > 0,
+                                    egui::Button::new(i18n.t("empire.politics.unlock_ascension"))
+                                        .small(),
+                                )
+                                .clicked()
+                            {
+                                command = Some(GameCommand::UnlockAscensionPerk { perk });
+                            }
+                        });
+                    }
+                });
+                ui.small(i18n.t(desc_key));
+            });
+            ui.add_space(4.0);
+        }
     });
 
     command
+}
+
+fn tradition_i18n_keys(tree: moo_core::TraditionTree) -> (&'static str, &'static str) {
+    match tree {
+        moo_core::TraditionTree::Discovery => {
+            ("tradition.discovery.name", "tradition.discovery.desc")
+        }
+        moo_core::TraditionTree::Prosperity => {
+            ("tradition.prosperity.name", "tradition.prosperity.desc")
+        }
+        moo_core::TraditionTree::Supremacy => {
+            ("tradition.supremacy.name", "tradition.supremacy.desc")
+        }
+        moo_core::TraditionTree::Harmony => ("tradition.harmony.name", "tradition.harmony.desc"),
+    }
+}
+
+fn ascension_i18n_keys(perk: moo_core::AscensionPerk) -> (&'static str, &'static str) {
+    match perk {
+        moo_core::AscensionPerk::CyberneticEvolution => (
+            "ascension.cybernetic_evolution.name",
+            "ascension.cybernetic_evolution.desc",
+        ),
+        moo_core::AscensionPerk::PsionicAwakening => (
+            "ascension.psionic_awakening.name",
+            "ascension.psionic_awakening.desc",
+        ),
+        moo_core::AscensionPerk::WorldShaper => (
+            "ascension.world_shaper.name",
+            "ascension.world_shaper.desc",
+        ),
+        moo_core::AscensionPerk::MegastructureMaster => (
+            "ascension.megastructure_master.name",
+            "ascension.megastructure_master.desc",
+        ),
+    }
 }
