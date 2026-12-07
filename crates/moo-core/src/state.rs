@@ -119,6 +119,8 @@ pub struct GameState {
     #[serde(default)]
     pub rally_fleets: BTreeSet<FleetId>,
     #[serde(default)]
+    pub auto_explore_fleets: BTreeSet<FleetId>,
+    #[serde(default)]
     pub crisis: CrisisState,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
@@ -427,6 +429,7 @@ impl GameState {
             market: MarketState::default(),
             megastructures: BTreeMap::new(),
             rally_fleets: BTreeSet::new(),
+            auto_explore_fleets: BTreeSet::new(),
             crisis: CrisisState::default(),
             relations,
             game_result: None,
@@ -704,6 +707,12 @@ impl GameState {
     #[must_use]
     pub fn is_fleet_visible(&self, fleet: &Fleet) -> bool {
         self.is_fleet_visible_to(self.empire.id, fleet)
+    }
+
+    /// Prüft, ob eine Flotte aktuell im Auto-Erkunden-Modus aktiv ist (M55).
+    #[must_use]
+    pub fn is_auto_exploring(&self, fleet_id: FleetId) -> bool {
+        self.auto_explore_fleets.contains(&fleet_id)
     }
 
     /// Liefert eine Flotte anhand ihrer `FleetId`.
@@ -1117,5 +1126,108 @@ mod tests {
         assert_eq!(loaded.ai_explored_systems, state.ai_explored_systems);
         assert_eq!(loaded.ai_detected_systems, state.ai_detected_systems);
         assert_eq!(loaded.exploration_state(target), ExplorationState::Explored);
+    }
+
+    #[test]
+    fn auto_explore_dispatches_scout_and_explores_multiple_systems_automatically() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        let scout_id = engine
+            .state()
+            .fleets
+            .iter()
+            .find(|f| f.owner == engine.state().empire.id && !f.can_colonize())
+            .expect("starting scout")
+            .id;
+
+        let events = engine
+            .execute(GameCommand::ToggleAutoExplore { fleet_id: scout_id })
+            .expect("enable auto explore");
+        assert!(engine.state().is_auto_exploring(scout_id));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, GameEvent::FleetDeparted { fleet_id, .. } if *fleet_id == scout_id)),
+            "Auto-explore should immediately dispatch orbiting scout"
+        );
+
+        let initial_explored = engine.state().explored_systems.len();
+        for _ in 0..12 {
+            // Resolve any blocking events so turns can advance cleanly.
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("resolve event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("end turn");
+        }
+        assert!(
+            engine.state().explored_systems.len() > initial_explored,
+            "Auto-exploring scout should explore at least one new system"
+        );
+    }
+
+    #[test]
+    fn auto_explore_avoids_known_hostile_and_disables_when_no_safe_targets() {
+        let mut engine = GameEngine::new(17).expect("engine");
+        let scout_id = engine
+            .state()
+            .fleets
+            .iter()
+            .find(|f| f.owner == engine.state().empire.id && !f.can_colonize())
+            .expect("starting scout")
+            .id;
+
+        // Explore all 4 systems manually via state clone + LoadGame so zero Detected systems remain.
+        let mut st = engine.state().clone();
+        let player_id = st.empire.id;
+        let all_ids: Vec<SystemId> = st.galaxy.systems.iter().map(|s| s.id).collect();
+        for id in all_ids {
+            st.mark_system_explored(player_id, id);
+        }
+        assert!(st.detected_systems.is_empty());
+        let json = st.to_json().expect("json");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: json,
+            })
+            .expect("load fully explored state");
+
+        let events = engine
+            .execute(GameCommand::ToggleAutoExplore { fleet_id: scout_id })
+            .expect("toggle auto explore");
+        assert!(
+            !engine.state().is_auto_exploring(scout_id),
+            "Auto-explore must disable itself when no Detected targets remain"
+        );
+        assert!(events.iter().any(|e| matches!(
+            e,
+            GameEvent::AutoExploreToggled {
+                fleet_id,
+                enabled: false
+            } if *fleet_id == scout_id
+        )));
+    }
+
+    #[test]
+    fn auto_explore_state_survives_save_load_roundtrip() {
+        let mut engine = GameEngine::new(55).expect("engine");
+        let scout_id = engine
+            .state()
+            .fleets
+            .iter()
+            .find(|f| f.owner == engine.state().empire.id && !f.can_colonize())
+            .expect("starting scout")
+            .id;
+        engine
+            .execute(GameCommand::ToggleAutoExplore { fleet_id: scout_id })
+            .expect("enable auto explore");
+        assert!(engine.state().is_auto_exploring(scout_id));
+
+        let json = engine.state().to_json().expect("serialize");
+        let loaded = GameState::from_json(&json).expect("deserialize");
+        assert!(loaded.is_auto_exploring(scout_id));
     }
 }

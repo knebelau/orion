@@ -91,6 +91,27 @@ pub fn draw_fleet_view(
                     {
                         close_clicked = true;
                     }
+                    if is_player {
+                        let is_auto = state.is_auto_exploring(fleet.id);
+                        let auto_label = if is_auto {
+                            i18n.t("system.fleet.auto_explore_active")
+                        } else {
+                            i18n.t("system.fleet.auto_explore")
+                        };
+                        let auto_btn = if is_auto {
+                            egui::Button::new(
+                                RichText::new(auto_label)
+                                    .size(13.0)
+                                    .strong()
+                                    .color(theme::ACCENT_GREEN),
+                            )
+                        } else {
+                            theme::secondary_button(auto_label, 13.0)
+                        };
+                        if ui.add(auto_btn).clicked() {
+                            command = Some(GameCommand::ToggleAutoExplore { fleet_id: fleet.id });
+                        }
+                    }
                     if is_player
                         && is_orbiting
                         && ui

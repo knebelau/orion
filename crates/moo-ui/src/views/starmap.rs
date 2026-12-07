@@ -765,15 +765,27 @@ fn draw_transit_fleets(
         let dir = (p1 - p0).normalized();
         draw_ship_triangle(painter, ship_pos, dir, 6.0);
 
+        let is_auto = state.is_auto_exploring(fleet.id);
+        let turns_label = i18n.tf(
+            "starmap.turns_short",
+            &[("turns", &turns_remaining.to_string())],
+        );
+        let transit_text = if is_auto {
+            format!("{turns_label} [A]")
+        } else {
+            turns_label
+        };
+        let transit_color = if is_auto {
+            Color32::from_rgb(105, 240, 165)
+        } else {
+            Color32::from_rgb(130, 235, 255)
+        };
         painter.text(
             ship_pos + Vec2::new(0.0, -9.0),
             Align2::CENTER_BOTTOM,
-            i18n.tf(
-                "starmap.turns_short",
-                &[("turns", &turns_remaining.to_string())],
-            ),
+            transit_text,
             FontId::proportional(10.5),
-            Color32::from_rgb(130, 235, 255),
+            transit_color,
         );
     }
 }

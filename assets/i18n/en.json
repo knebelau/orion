@@ -175,6 +175,8 @@
   "system.fleets": "Fleets",
   "system.fleet.cancel": "Cancel",
   "system.fleet.move": "Move",
+  "system.fleet.auto_explore": "Auto-Explore",
+  "system.fleet.auto_explore_active": "Auto-Expl. ON",
   "system.fleet.hostile": "Hostile",
   "system.fleet.ships_summary": "{ships} (HP {hp}, ATK {atk})",
   "system.fleet.target_hint": "-> Click a destination system on the starmap",

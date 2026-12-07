@@ -89,7 +89,7 @@ pub fn draw_system_panel(
     }
 
     // Flotten-Sektion (im Orbit oder im Anflug auf dieses System).
-    draw_fleets_section(
+    if let Some(f_cmd) = draw_fleets_section(
         ui,
         engine,
         sprites,
@@ -97,7 +97,9 @@ pub fn draw_system_panel(
         system_id,
         selected_fleet,
         open_fleet_view,
-    );
+    ) {
+        pending_cmd = Some(f_cmd);
+    }
 
     // Megastruktur-Sektion (M29: Dyson-Sphäre) in eigenen Systemen.
     if state.system_has_colony(system_id) {
@@ -114,12 +116,12 @@ pub fn draw_system_panel(
     if !explored {
         ui.label(RichText::new(i18n.t("system.send_fleet_to_explore")).strong());
         ui.label(RichText::new(i18n.t("system.explore_hint")).italics());
-        return None;
+        return pending_cmd;
     }
 
     if system.planets.is_empty() {
         ui.label(RichText::new(i18n.t("system.no_planets")).italics());
-        return None;
+        return pending_cmd;
     }
 
     let colonizer_fleet = state.colonizer_fleet_in_system(system_id);
@@ -205,7 +207,8 @@ fn draw_fleets_section(
     system_id: SystemId,
     selected_fleet: &mut Option<FleetId>,
     open_fleet_view: &mut Option<FleetId>,
-) {
+) -> Option<GameCommand> {
+    let mut fleet_cmd = None;
     let state = engine.state();
     let orbiting: Vec<_> = state
         .fleets_orbiting(system_id)
@@ -225,7 +228,7 @@ fn draw_fleets_section(
         .collect();
 
     if orbiting.is_empty() && incoming.is_empty() {
-        return;
+        return None;
     }
 
     ui.add_space(6.0);
@@ -257,6 +260,16 @@ fn draw_fleets_section(
                             }
                         } else if ui.small_button(i18n.t("system.fleet.move")).clicked() {
                             *selected_fleet = Some(fleet.id);
+                        }
+                        let is_auto = state.is_auto_exploring(fleet.id);
+                        let auto_txt = if is_auto {
+                            RichText::new(i18n.t("system.fleet.auto_explore_active"))
+                                .color(Color32::from_rgb(95, 230, 145))
+                        } else {
+                            RichText::new(i18n.t("system.fleet.auto_explore"))
+                        };
+                        if ui.small_button(auto_txt).clicked() {
+                            fleet_cmd = Some(GameCommand::ToggleAutoExplore { fleet_id: fleet.id });
                         }
                     } else {
                         ui.colored_label(
@@ -308,6 +321,7 @@ fn draw_fleets_section(
             );
         }
     }
+    fleet_cmd
 }
 
 fn draw_megastructure_section(

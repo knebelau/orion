@@ -814,8 +814,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M55: Automatisches Erkunden (Auto-Explore) & Flotten-Komfort
-**Status:** Offen
+## [x] M55: Automatisches Erkunden (Auto-Explore) & Flotten-Komfort
+**Status:** Erledigt
 **Ziel:** Aufklärer-Flotten können per Ein-Klick-Schalter selbstständig unerforschte `Detected`-Systeme in Reichweite anfliegen und bekannten Gefahren ausweichen – ideal für große Galaxien und den 3-stufigen Fog of War (M54).
 
 - **Core (`crates/moo-core`):**

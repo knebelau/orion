@@ -476,7 +476,8 @@ impl EventLog {
                 | GameEvent::CouncilResult { winner: Some(_), .. }
                 | GameEvent::ColonyAutoBuildUpdated { .. }
                 | GameEvent::RallyPointUpdated { .. }
-                | GameEvent::TerraformQueued { .. } => None,
+                | GameEvent::TerraformQueued { .. }
+                | GameEvent::AutoExploreToggled { .. } => None,
                 GameEvent::PlanetTerraformed {
                     planet_id,
                     new_biome,

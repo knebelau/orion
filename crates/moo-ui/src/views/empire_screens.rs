@@ -322,6 +322,18 @@ fn draw_fleets_tab(
                                         if ui.button(i18n.t("system.fleet.move")).clicked() {
                                             pick_fleet = Some((sys_id, fleet.id));
                                         }
+                                        let is_auto = state.is_auto_exploring(fleet.id);
+                                        let auto_txt = if is_auto {
+                                            RichText::new(i18n.t("system.fleet.auto_explore_active"))
+                                                .color(Color32::from_rgb(95, 230, 145))
+                                        } else {
+                                            RichText::new(i18n.t("system.fleet.auto_explore"))
+                                        };
+                                        if ui.button(auto_txt).clicked() {
+                                            command = Some(GameCommand::ToggleAutoExplore {
+                                                fleet_id: fleet.id,
+                                            });
+                                        }
                                         // Falls eine weitere eigene Flotte im selben Orbit ist -> Merge anbieten
                                         if let Some(other) = player_fleets.iter().find(|o| {
                                             o.id != fleet.id && o.orbiting_system() == Some(sys_id)

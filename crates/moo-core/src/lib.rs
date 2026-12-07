@@ -581,6 +581,7 @@ impl GameEngine {
                 target_system,
             } => self.set_rally_point(colony_id, target_system),
             GameCommand::QueueTerraform { colony_id } => self.queue_terraform(colony_id),
+            GameCommand::ToggleAutoExplore { fleet_id } => self.toggle_auto_explore(fleet_id),
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -1401,6 +1402,9 @@ impl GameEngine {
             turns_remaining: turns,
             total_turns: turns,
         };
+        if empire_id == self.state.empire.id {
+            self.state.auto_explore_fleets.remove(&fleet_id);
+        }
 
         Ok(vec![GameEvent::FleetDeparted {
             fleet_id,
@@ -1408,6 +1412,171 @@ impl GameEngine {
             destination: target_system,
             turns,
         }])
+    }
+
+    /// Schaltet den Auto-Erkunden-Modus einer Spieler-Flotte um (M55).
+    /// Wenn die Flotte im Orbit ist und Auto-Erkunden aktiviert wird, startet sie sofort zum nächsten Ziel.
+    fn toggle_auto_explore(&mut self, fleet_id: FleetId) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let Some(fleet) = self
+            .state
+            .fleets
+            .iter()
+            .find(|f| f.id == fleet_id && f.owner == player_id)
+        else {
+            return Err(GameError::InvalidCommand(format!(
+                "Eigene Flotte {:?} nicht gefunden.",
+                fleet_id
+            )));
+        };
+
+        if self.state.auto_explore_fleets.remove(&fleet_id) {
+            return Ok(vec![GameEvent::AutoExploreToggled {
+                fleet_id,
+                enabled: false,
+            }]);
+        }
+
+        let is_orbiting = fleet.orbiting_system().is_some();
+        self.state.auto_explore_fleets.insert(fleet_id);
+        let mut events = vec![GameEvent::AutoExploreToggled {
+            fleet_id,
+            enabled: true,
+        }];
+
+        if is_orbiting {
+            self.dispatch_auto_explore_fleet(fleet_id, &mut events);
+        }
+        Ok(events)
+    }
+
+    /// Wählt für eine orbitierende Auto-Explore-Flotte deterministisch das nächste sichere `Detected`-Ziel
+    /// in Treibstoffreichweite oder schaltet Auto-Erkunden ab, wenn keine Ziele mehr erreichbar sind.
+    fn dispatch_auto_explore_fleet(&mut self, fleet_id: FleetId, events: &mut Vec<GameEvent>) {
+        let player_id = self.state.empire.id;
+        let Some(fleet_idx) = self
+            .state
+            .fleets
+            .iter()
+            .position(|f| f.id == fleet_id && f.owner == player_id)
+        else {
+            self.state.auto_explore_fleets.remove(&fleet_id);
+            return;
+        };
+        let Some(origin_id) = self.state.fleets[fleet_idx].orbiting_system() else {
+            return;
+        };
+        let Some(origin) = self.state.galaxy.system(origin_id).cloned() else {
+            return;
+        };
+
+        // Bereits von eigenen Flotten im Transit angeflogene Ziele bevorzugen wir zu vermeiden.
+        let claimed: std::collections::BTreeSet<SystemId> = self
+            .state
+            .fleets
+            .iter()
+            .filter_map(|f| {
+                if f.owner == player_id {
+                    match f.status {
+                        FleetStatus::InTransit { destination, .. } => Some(destination),
+                        FleetStatus::Orbiting(_) => None,
+                    }
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        // Sichere Detected-Systeme in Reichweite sammeln (ohne bekannte feindliche Wächter/Flotten).
+        let mut candidates: Vec<(bool, f32, SystemId)> = self
+            .state
+            .detected_systems
+            .iter()
+            .copied()
+            .filter_map(|sys_id| {
+                if sys_id == origin_id {
+                    return None;
+                }
+                let via_wormhole = self
+                    .state
+                    .galaxy
+                    .are_wormhole_connected(origin_id, sys_id);
+                if !via_wormhole && !self.state.is_system_in_fleet_fuel_range(fleet_id, sys_id) {
+                    return None;
+                }
+                let has_known_hostile = self.state.fleets_orbiting(sys_id).into_iter().any(|f| {
+                    f.owner != player_id
+                        && self.state.is_fleet_visible(f)
+                        && !self.state.relations.iter().any(|r| {
+                            r.empire_id == f.owner
+                                && r.stance == crate::DiplomaticStance::Alliance
+                        })
+                });
+                if has_known_hostile {
+                    return None;
+                }
+                let dest = self.state.galaxy.system(sys_id)?;
+                let dist = (dest.x - origin.x).hypot(dest.y - origin.y);
+                let is_claimed = claimed.contains(&sys_id);
+                Some((is_claimed, dist, sys_id))
+            })
+            .collect();
+
+        candidates.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.total_cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+        });
+
+        let Some((_, _, target_system)) = candidates.first().copied() else {
+            self.state.auto_explore_fleets.remove(&fleet_id);
+            events.push(GameEvent::AutoExploreToggled {
+                fleet_id,
+                enabled: false,
+            });
+            return;
+        };
+
+        if let Some(dest) = self.state.galaxy.system(target_system).cloned() {
+            let via_wormhole = self
+                .state
+                .galaxy
+                .are_wormhole_connected(origin_id, target_system);
+            let speed = self.state.fleets[fleet_idx].speed();
+            let turns = if via_wormhole {
+                1
+            } else {
+                calculate_travel_turns(&origin, &dest, speed)
+            };
+            self.state.fleets[fleet_idx].status = FleetStatus::InTransit {
+                origin: origin_id,
+                destination: target_system,
+                turns_remaining: turns,
+                total_turns: turns,
+            };
+            events.push(GameEvent::FleetDeparted {
+                fleet_id,
+                origin: origin_id,
+                destination: target_system,
+                turns,
+            });
+        }
+    }
+
+    /// Verarbeitet alle aktiven Auto-Explore-Flotten des Spielers beim Rundenende (M55).
+    fn process_auto_explore_fleets(&mut self, events: &mut Vec<GameEvent>) {
+        let player_id = self.state.empire.id;
+        // Zerstörte oder nicht mehr eigene Flotten bereinigen.
+        self.state.auto_explore_fleets.retain(|fid| {
+            self.state
+                .fleets
+                .iter()
+                .any(|f| f.id == *fid && f.owner == player_id)
+        });
+        let active_ids: Vec<FleetId> = self.state.auto_explore_fleets.iter().copied().collect();
+        for fleet_id in active_ids {
+            self.dispatch_auto_explore_fleet(fleet_id, events);
+        }
     }
 
     fn split_fleet(
@@ -2017,6 +2186,9 @@ impl GameEngine {
         } else {
             events.extend(combat::resolve_system_combats(&mut self.state));
         }
+
+        // 2b+. Freie Auto-Explore-Flotten automatisch zum nächsten sicheren Detected-System senden (M55).
+        self.process_auto_explore_fleets(&mut events);
 
         // 2c. Diplomatie & Handelsabkommen + Endgame-Krise (M42) fortschreiben.
         let (trade_bonus, ai_trade_bonuses) = diplomacy::advance_diplomacy_turn(&mut self.state);

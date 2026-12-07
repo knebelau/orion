@@ -175,6 +175,8 @@
   "system.fleets": "Flotten",
   "system.fleet.cancel": "Abbrechen",
   "system.fleet.move": "Bewegen",
+  "system.fleet.auto_explore": "Auto-Erkunden",
+  "system.fleet.auto_explore_active": "Auto-Erk. AN",
   "system.fleet.hostile": "Feindlich",
   "system.fleet.ships_summary": "{ships} (HP {hp}, ATK {atk})",
   "system.fleet.target_hint": "-> Klicke ein Zielsystem auf der Sternenkarte",

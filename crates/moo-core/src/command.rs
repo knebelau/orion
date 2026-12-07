@@ -199,6 +199,8 @@ pub enum GameCommand {
     },
     /// Reiht ein Planeten-Terraforming-Projekt in die Bauqueue ein (M43).
     QueueTerraform { colony_id: ColonyId },
+    /// Schaltet den Auto-Erkunden-Modus einer eigenen Flotte um (M55).
+    ToggleAutoExplore { fleet_id: FleetId },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -468,6 +470,8 @@ pub enum GameEvent {
         planet_id: PlanetId,
         new_biome: Biome,
     },
+    /// Der Auto-Erkunden-Modus einer Flotte wurde umgeschaltet (M55).
+    AutoExploreToggled { fleet_id: FleetId, enabled: bool },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.
