@@ -236,6 +236,25 @@ impl Empire {
         {
             mods.max_pop_bonus += 2;
         }
+        // M86: Wiederholbare Endgame-Technologien
+        for (&rep, &lvl) in &self.research.repeatable_levels {
+            let n = lvl as i32;
+            match rep {
+                crate::tech::RepeatableTech::ReinforcedArmor => {
+                    mods.combat_attack_bonus_pct += n * 5;
+                }
+                crate::tech::RepeatableTech::HighEnergyOptics => {
+                    mods.research_per_scientist_bonus += n;
+                }
+                crate::tech::RepeatableTech::EfficientAdmin => {
+                    mods.credits_per_pop_bonus += n;
+                }
+                crate::tech::RepeatableTech::LongevityTherapy => {
+                    mods.growth_bonus_pct += n * 10;
+                    mods.max_pop_bonus += n;
+                }
+            }
+        }
         mods
     }
 

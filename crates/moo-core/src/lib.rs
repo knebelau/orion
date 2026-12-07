@@ -107,7 +107,7 @@ pub use tactical::{
     TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
     TACTICAL_GRID_H, TACTICAL_GRID_W,
 };
-pub use tech::{ResearchDiscipline, ResearchState, TechStatus};
+pub use tech::{RepeatableTech, ResearchDiscipline, ResearchState, TechStatus};
 
 /// Zentrale, headless Spiel-Engine. Mutationen erfolgen ausschließlich über `execute`.
 #[derive(Debug, Clone)]
@@ -868,6 +868,32 @@ impl GameEngine {
                     colony_id,
                     planet_id,
                     new_biome: Biome::Gaia,
+                }])
+            }
+            GameCommand::ResearchRepeatable { tech } => {
+                if !self.state.empire.research.has_unlocked_repeatables(&self.db) {
+                    return Err(GameError::InvalidCommand(
+                        "Wiederholbare Endgame-Technologien erfordern mindestens eine Tier-5- oder Tier-6-Technologie."
+                            .to_string(),
+                    ));
+                }
+                let current = self.state.empire.research.repeatable_level(tech);
+                let cost = RepeatableTech::cost_for_level(current);
+                if self.state.empire.research_points < cost {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Nicht genug Forschungspunkte ({cost} RP benötigt)."
+                    )));
+                }
+                self.state.empire.research_points -= cost;
+                let new_level = current.saturating_add(1);
+                self.state
+                    .empire
+                    .research
+                    .repeatable_levels
+                    .insert(tech, new_level);
+                Ok(vec![GameEvent::RepeatableTechCompleted {
+                    tech,
+                    new_level,
                 }])
             }
             GameCommand::StartMegastructure {

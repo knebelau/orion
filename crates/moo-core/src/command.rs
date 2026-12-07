@@ -17,6 +17,7 @@ use crate::{
     megastructures::MegastructureId,
     politics::{AscensionPerk, EmpireEdict, GalacticResolution, TraditionTree},
     state::GameResult,
+    tech::RepeatableTech,
 };
 
 /// Alle Zustandsänderungen in `moo-core` laufen ausschließlich über `GameCommand`.
@@ -268,6 +269,8 @@ pub enum GameCommand {
     QueueTerraform { colony_id: ColonyId },
     /// Schaltet den Auto-Erkunden-Modus einer eigenen Flotte um (M55).
     ToggleAutoExplore { fleet_id: FleetId },
+    /// Erforscht die nächste Stufe einer wiederholbaren Endgame-Technologie (M86).
+    ResearchRepeatable { tech: RepeatableTech },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -667,6 +670,8 @@ pub enum GameEvent {
     SubspaceSnareToggled { system_id: SystemId, active: bool },
     /// Eine Kolonie wurde zur Hochdichte-Ökopolis ausgebaut (M84).
     ColonyUpgradedToEcopolis { colony_id: ColonyId },
+    /// Eine wiederholbare Endgame-Technologie hat eine neue Stufe erreicht (M86).
+    RepeatableTechCompleted { tech: RepeatableTech, new_level: u32 },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

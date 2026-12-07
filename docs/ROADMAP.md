@@ -1063,8 +1063,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M86: Wiederholbare Endgame-Technologien
-**Status:** Offen
+## [x] M86: Wiederholbare Endgame-Technologien
+**Status:** Erledigt
 **Ziel:** Nach Tier 6 schalten sich unendlich skalierende Endgame-Forschungen frei (*Verstärkte Panzerung I–X*, *Hochenergie-Optik I–X*, *Effiziente Verwaltung I–X*, *Langlebigkeits-Therapie I–X*), sodass Forschung auch im späten Lategame und in 1.000-Systeme-Galaxien dauerhaft wertvoll bleibt.
 
 ---

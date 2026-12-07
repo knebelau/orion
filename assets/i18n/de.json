@@ -1092,5 +1092,13 @@
   "system.tractor_beam.desc": "Fixiert feindliche Ziele im Gravitationsfeld und erhöht die Trefferchance drastisch.",
   "weapon.orbital_disruptor.name": "Orbital-Disruptor",
 
+  "tech.repeatable.heading": "Wiederholbare Endgame-Forschung",
+  "tech.repeatable.rp_pool": "Forschungsspeicher: {rp} RP",
+  "tech.repeatable.reinforced_armor": "Verstärkte Panzerung (+5% Angr.)",
+  "tech.repeatable.high_energy_optics": "Hochenergie-Optik (+1 Forsch./Wiss.)",
+  "tech.repeatable.efficient_admin": "Effiziente Verwaltung (+1 Cr/Pop)",
+  "tech.repeatable.longevity_therapy": "Langlebigkeits-Therapie (+10% Wachst./+1 Pop)",
+  "events.log.repeatable_completed": "[R{turn}] Endgame-Forschung '{name}' erreichte Stufe {level}!",
+
   "system.unknown_name": "Unbekanntes System"
 }

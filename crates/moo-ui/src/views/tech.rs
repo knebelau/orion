@@ -159,6 +159,44 @@ pub fn draw_tech_window(
 
             ui.add_space(6.0);
 
+            // M86: Wiederholbare Endgame-Technologien (ab Tier 5/6 freigeschaltet)
+            if research_state.has_unlocked_repeatables(db) {
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(
+                            Color32::from_rgb(245, 210, 110),
+                            RichText::new(i18n.t("tech.repeatable.heading")).strong(),
+                        );
+                        ui.separator();
+                        ui.small(i18n.tf(
+                            "tech.repeatable.rp_pool",
+                            &[("rp", &engine.state().empire.research_points.to_string())],
+                        ));
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        for rep in moo_core::RepeatableTech::ALL {
+                            let lvl = research_state.repeatable_level(rep);
+                            let cost = moo_core::RepeatableTech::cost_for_level(lvl);
+                            let can_afford = engine.state().empire.research_points >= cost;
+                            let name_key = format!("tech.repeatable.{}", rep.key());
+                            let btn_text = format!(
+                                "{} Lv.{} ({} RP)",
+                                i18n.t(&name_key),
+                                lvl,
+                                cost
+                            );
+                            if ui
+                                .add_enabled(can_afford, egui::Button::new(btn_text))
+                                .clicked()
+                            {
+                                command = Some(GameCommand::ResearchRepeatable { tech: rep });
+                            }
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+            }
+
             // Feld-Filter (8 Forschungsfelder + Alle) über egui-Memory persistiert
             let filter_id = egui::Id::new("orion_tech_field_filter");
             let mut selected_field: Option<String> =

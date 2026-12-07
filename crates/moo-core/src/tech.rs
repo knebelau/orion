@@ -59,6 +59,46 @@ pub enum TechStatus {
     Locked,
 }
 
+/// Wiederholbare Endgame-Technologien nach Tier 5/6 (M86).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum RepeatableTech {
+    /// Verstärkte Panzerung (+5 % Flotten-Angriff pro Stufe).
+    ReinforcedArmor,
+    /// Hochenergie-Optik (+1 Forschung/Wiss. pro Stufe).
+    HighEnergyOptics,
+    /// Effiziente Verwaltung (+1 Credits/Pop pro Stufe).
+    EfficientAdmin,
+    /// Langlebigkeits-Therapie (+10 % Wachstum & +1 Max-Pop pro Stufe).
+    LongevityTherapy,
+}
+
+impl RepeatableTech {
+    /// Alle 4 wiederholbaren Endgame-Technologien in fester Reihenfolge.
+    pub const ALL: [Self; 4] = [
+        Self::ReinforcedArmor,
+        Self::HighEnergyOptics,
+        Self::EfficientAdmin,
+        Self::LongevityTherapy,
+    ];
+
+    /// Forschungspunkte-Kosten für die nächste Stufe (skaliert unbegrenzt mit `current_level`).
+    #[must_use]
+    pub const fn cost_for_level(current_level: u32) -> i32 {
+        300 + (current_level as i32) * 150
+    }
+
+    /// i18n-Schlüssel-Präfix für Name/Beschreibung.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ReinforcedArmor => "reinforced_armor",
+            Self::HighEnergyOptics => "high_energy_optics",
+            Self::EfficientAdmin => "efficient_admin",
+            Self::LongevityTherapy => "longevity_therapy",
+        }
+    }
+}
+
 /// Forschungszustand eines Imperiums (freigeschaltete Technologien & 3 parallele Disziplin-Slots, M80).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResearchState {
@@ -74,6 +114,9 @@ pub struct ResearchState {
     /// Prozentuale Gewichtung der Forschungspunkte auf die 3 Disziplinen (Summe = 100, M80).
     #[serde(default = "default_discipline_weights")]
     pub discipline_weights: BTreeMap<ResearchDiscipline, u8>,
+    /// Stufen der wiederholbaren Endgame-Technologien (M86).
+    #[serde(default)]
+    pub repeatable_levels: BTreeMap<RepeatableTech, u32>,
 }
 
 impl Default for ResearchState {
@@ -85,11 +128,27 @@ impl Default for ResearchState {
             progress: 0,
             active_slots: BTreeMap::new(),
             discipline_weights: default_discipline_weights(),
+            repeatable_levels: BTreeMap::new(),
         }
     }
 }
 
 impl ResearchState {
+    /// Aktuelle Stufe einer wiederholbaren Endgame-Technologie (M86).
+    #[must_use]
+    pub fn repeatable_level(&self, tech: RepeatableTech) -> u32 {
+        self.repeatable_levels.get(&tech).copied().unwrap_or(0)
+    }
+
+    /// Prüft, ob wiederholbare Endgame-Technologien freigeschaltet sind (mind. eine Tier-5/6-Tech erforscht, M86).
+    #[must_use]
+    pub fn has_unlocked_repeatables(&self, db: &GameDatabase) -> bool {
+        self.unlocked_techs
+            .iter()
+            .filter_map(|id| db.tech(id))
+            .any(|t| t.tier >= 5)
+    }
+
     /// Prüft, ob eine Technologie bereits erforscht wurde.
     #[must_use]
     pub fn is_unlocked(&self, tech_id: &TechId) -> bool {
@@ -924,5 +983,68 @@ mod tests {
             Biome::Gaia
         );
         assert_eq!(engine.state().colonies[0].max_population, max_before + 12);
+    }
+
+    #[test]
+    fn repeatable_endgame_techs_scale_cost_and_apply_modifiers() {
+        use super::RepeatableTech;
+        let mut engine = test_engine();
+
+        // Vor Tier 5/6 gesperrt
+        assert!(engine
+            .execute(GameCommand::ResearchRepeatable {
+                tech: RepeatableTech::ReinforcedArmor,
+            })
+            .is_err());
+
+        // Tier-6-Tech freischalten & RP bereitstellen
+        let mut st = engine.state().clone();
+        st.empire
+            .research
+            .unlock_external(TechId("omega_weapons".to_string()));
+        st.empire.research_points = 1000;
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        let mods_before = engine.state().empire.effective_modifiers();
+        engine
+            .execute(GameCommand::ResearchRepeatable {
+                tech: RepeatableTech::ReinforcedArmor,
+            })
+            .expect("level 1");
+        assert_eq!(
+            engine
+                .state()
+                .empire
+                .research
+                .repeatable_level(RepeatableTech::ReinforcedArmor),
+            1
+        );
+        assert_eq!(engine.state().empire.research_points, 700); // 1000 - 300
+
+        engine
+            .execute(GameCommand::ResearchRepeatable {
+                tech: RepeatableTech::ReinforcedArmor,
+            })
+            .expect("level 2");
+        assert_eq!(
+            engine
+                .state()
+                .empire
+                .research
+                .repeatable_level(RepeatableTech::ReinforcedArmor),
+            2
+        );
+        assert_eq!(engine.state().empire.research_points, 250); // 700 - 450
+
+        let mods_after = engine.state().empire.effective_modifiers();
+        assert_eq!(
+            mods_after.combat_attack_bonus_pct,
+            mods_before.combat_attack_bonus_pct + 10
+        );
     }
 }

@@ -1092,5 +1092,13 @@
   "system.tractor_beam.desc": "Locks enemy targets in a gravity well, drastically increasing hit chance.",
   "weapon.orbital_disruptor.name": "Orbital Disruptor",
 
+  "tech.repeatable.heading": "Repeatable Endgame Research",
+  "tech.repeatable.rp_pool": "Research Pool: {rp} RP",
+  "tech.repeatable.reinforced_armor": "Reinforced Armor (+5% Atk)",
+  "tech.repeatable.high_energy_optics": "High-Energy Optics (+1 Res/Sci)",
+  "tech.repeatable.efficient_admin": "Efficient Admin (+1 Cr/Pop)",
+  "tech.repeatable.longevity_therapy": "Longevity Therapy (+10% Growth/+1 Pop)",
+  "events.log.repeatable_completed": "[T{turn}] Endgame research '{name}' reached Level {level}!",
+
   "system.unknown_name": "Unknown System"
 }

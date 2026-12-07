@@ -686,6 +686,14 @@ impl EventLog {
                         ("credits", bonus_credits.to_string()),
                     ],
                 }),
+                GameEvent::RepeatableTechCompleted { tech, new_level } => Some(LogEntry::Keyed {
+                    key: "events.log.repeatable_completed",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("name", tech.key().to_string()),
+                        ("level", new_level.to_string()),
+                    ],
+                }),
             };
 
             if let Some(entry) = entry {
