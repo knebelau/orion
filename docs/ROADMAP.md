@@ -720,3 +720,18 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Anzeige im **„Neues Spiel“-Setup** (Fraktionswahl), im **Diplomatie-Screen** (Gesprächspartner-Porträt pro Reich), im **Galaktischen Rat** und in der **Imperiums-Übersicht**.
 - **Tests:**
   - Automatisierter Test im `SpriteAtlas` prüft 100 % Abdeckung und Maße für jede Fraktion aus `assets/data/races.ron`.
+
+---
+
+## [ ] M49: Strikter Fog of War (Verborgene Systemnamen & Gegner)
+**Status:** Offen
+**Ziel:** Unerforschte Sternensysteme verraten vor ihrer Entdeckung weder ihren Namen noch feindliche Flotten, Piraten, Wächter oder den Orion-Status.
+
+- **Galaxiekarte (`crates/moo-ui/src/views/starmap.rs`):**
+  - Unerforschte Sterne zeigen keinen Systemnamen mehr an (statt `Rigel ?` nur noch `???` bzw. kein Name bis zur Erkundung).
+  - Feindliche Flotten, Piraten, Monster/Wächter und das `★ ORION`-Label/Aura bleiben im Fog of War vollständig unsichtbar, bis das System durch eigene Aufklärung oder eine Allianz entdeckt wurde.
+  - Auch auf der Minimap werden unerforschte Systeme neutral/gedimmt dargestellt (kein vorzeitiges Verraten von Orion).
+- **System-Panel & Tooltips (`crates/moo-ui/src/views/system_panel.rs`):**
+  - Bei Klick auf ein unerforschtes System werden Titel als *„Unbekanntes System“* (`system.unknown_name`) angezeigt und keine orbitierenden feindlichen Flotten aufgelistet.
+- **i18n & Tests:**
+  - DE/EN-Texte für unbekannte Systeme ergänzen; alle Pflicht-Checks grün.
