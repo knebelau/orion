@@ -894,6 +894,16 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
+## [ ] M61b: Kolonisierungs-Bestätigungsdialog (Schutz vor Fehlklicks)
+**Status:** Offen
+**Ziel:** Verhindern, dass ein versehentlicher Klick auf einen Planeten (z. B. im Heimatsystem bei vorhandenem Kolonieschiff im Orbit) sofort eine Kolonie gründet und das Kolonieschiff verbraucht.
+
+- **UI (`crates/moo-ui/src/views/system_view.rs`, `system_panel.rs`, `app.rs`, `assets/i18n/{de,en}.json`):**
+  - Klick auf einen unbesiedelten Planeten in der System-Ansicht (oder auf „Kolonisieren“) öffnet einen kompakten, klaren Bestätigungsdialog mit Planeten-Vorschau (Name, Biom, Größe, Mineralien, Besonderheit) und Hinweis, dass das Kolonieschiff dabei verbraucht wird.
+  - Erst ein expliziter Klick auf **„Kolonisieren bestätigen“** sendet `GameCommand::ColonizePlanet`; **„Abbrechen“** oder `Escape` schließt den Dialog ohne Aktion.
+
+---
+
 ## [ ] M62: Bevölkerungsstufen & Konsumgüter-Bedürfnisse
 **Status:** Offen
 **Ziel:** Kolonisten steigen über 3 Schichten (*Pioniere -> Spezialisten -> Elite*) auf, verbrauchen passende Konsum- und Luxusgüter (*Bio-Nahrung*, *Medizin*, *Luxus-Kristalle*, *Holomatrizen*) und liefern bei voller Versorgung starke Moral-, Forschungs- und Steuerboni.
@@ -981,3 +991,15 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 ## [ ] M76: Adaptiver WebAudio-Soundtrack & Kampf-Sounddesign
 **Status:** Offen
 **Ziel:** Stimmungsabhängige prozedurale Klangwelten (Frieden, Erkundung, Krieg) plus dezente Sci-Fi-UI-, Laser-, Torpedo- und Event-Sounds.
+
+---
+
+## [ ] M77: Ultra-Galaxien (3 neue Mega-Größen bis 1.000 Systeme)
+**Status:** Offen
+**Ziel:** Drei zusätzliche gigantische Galaxie-Größen oberhalb von *Galaktisch (180)* für epische Langzeit-Kampagnen bis zu **1.000 Sternensystemen**.
+
+- **Core (`crates/moo-core/src/config.rs`, `galaxy.rs`):**
+  - `MAX_SYSTEM_COUNT` auf `1000` anheben und 3 neue `GalaxySize`-Stufen einführen: *Supercluster (320)*, *Quadrant (550)* und *Universum (1.000)*.
+  - Performante, deterministische Sternen- & Hyperraum-Generierung sowie erweiterte eindeutige Sternennamen für bis zu 1.000 Systeme + Unit-Tests.
+- **UI (`crates/moo-ui/src/views/starmap.rs`, `menu.rs`, `i18n`):**
+  - Erweiterter Zoom-Bereich (`MIN_ZOOM = 0.04`), flüssiges Viewport-Culling und DE/EN-Übersetzungen für die 3 neuen Größen.
