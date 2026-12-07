@@ -28,10 +28,11 @@ pub use archaeology::{
 };
 pub use colony::{
     next_terraform_biome, BuildQueueItem, BuildTarget, CitizenTier, Colony, ColonyAutoBuild,
-    ColonyId, ColonyOverview, ColonyYields, Empire, EmpireId, EmpireIncome, EndlessProject,
-    BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
-    HOME_START_POPULATION, MAX_TAX_RATE, POLLUTION_TOLERANCE, STARTING_CREDITS,
-    STARTING_FREIGHTERS, STARVATION_THRESHOLD, TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
+    ColonyId, ColonyOverview, ColonyYields, EmblemIcon, Empire, EmpireEmblem, EmpireId,
+    EmpireIncome, EndlessProject, BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD,
+    FREIGHTER_BUILD_COST, GROWTH_THRESHOLD, HOME_START_POPULATION, MAX_TAX_RATE,
+    POLLUTION_TOLERANCE, STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
+    TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
 };
 pub use combat::{
     CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, GUARDIAN_EMPIRE_ID,
@@ -898,6 +899,104 @@ impl GameEngine {
                     tech,
                     new_level,
                 }])
+            }
+            GameCommand::RenameSystem {
+                system_id,
+                new_name,
+            } => {
+                let clean = new_name.trim().to_string();
+                if clean.is_empty() || clean.chars().count() > 32 {
+                    return Err(GameError::InvalidCommand(
+                        "Name muss zwischen 1 und 32 Zeichen lang sein.".to_string(),
+                    ));
+                }
+                if !self.state.is_explored(system_id) {
+                    return Err(GameError::InvalidCommand(
+                        "Unbekannte Systeme können nicht umbenannt werden.".to_string(),
+                    ));
+                }
+                let Some(sys) = self
+                    .state
+                    .galaxy
+                    .systems
+                    .iter_mut()
+                    .find(|s| s.id == system_id)
+                else {
+                    return Err(GameError::InvalidCommand(
+                        "System nicht gefunden.".to_string(),
+                    ));
+                };
+                sys.name.clone_from(&clean);
+                Ok(vec![GameEvent::EntityRenamed { new_name: clean }])
+            }
+            GameCommand::RenamePlanet {
+                planet_id,
+                new_name,
+            } => {
+                let clean = new_name.trim().to_string();
+                if clean.is_empty() || clean.chars().count() > 32 {
+                    return Err(GameError::InvalidCommand(
+                        "Name muss zwischen 1 und 32 Zeichen lang sein.".to_string(),
+                    ));
+                }
+                let Some(planet) = self.state.galaxy.planet_mut(planet_id) else {
+                    return Err(GameError::InvalidCommand(
+                        "Planet nicht gefunden.".to_string(),
+                    ));
+                };
+                planet.name.clone_from(&clean);
+                Ok(vec![GameEvent::EntityRenamed { new_name: clean }])
+            }
+            GameCommand::RenameFleet { fleet_id, new_name } => {
+                let clean = new_name.trim().to_string();
+                if clean.is_empty() || clean.chars().count() > 32 {
+                    return Err(GameError::InvalidCommand(
+                        "Name muss zwischen 1 und 32 Zeichen lang sein.".to_string(),
+                    ));
+                }
+                let player_id = self.state.empire.id;
+                let Some(fleet) = self
+                    .state
+                    .fleets
+                    .iter_mut()
+                    .find(|f| f.id == fleet_id && f.owner == player_id)
+                else {
+                    return Err(GameError::InvalidCommand(
+                        "Eigene Flotte nicht gefunden.".to_string(),
+                    ));
+                };
+                fleet.name.clone_from(&clean);
+                Ok(vec![GameEvent::EntityRenamed { new_name: clean }])
+            }
+            GameCommand::RenameShip {
+                fleet_id,
+                ship_id,
+                new_name,
+            } => {
+                let clean = new_name.trim().to_string();
+                if clean.is_empty() || clean.chars().count() > 32 {
+                    return Err(GameError::InvalidCommand(
+                        "Name muss zwischen 1 und 32 Zeichen lang sein.".to_string(),
+                    ));
+                }
+                let player_id = self.state.empire.id;
+                let Some(ship) = self
+                    .state
+                    .fleets
+                    .iter_mut()
+                    .find(|f| f.id == fleet_id && f.owner == player_id)
+                    .and_then(|f| f.ships.iter_mut().find(|s| s.id == ship_id))
+                else {
+                    return Err(GameError::InvalidCommand(
+                        "Eigenes Schiff nicht gefunden.".to_string(),
+                    ));
+                };
+                ship.name.clone_from(&clean);
+                Ok(vec![GameEvent::EntityRenamed { new_name: clean }])
+            }
+            GameCommand::SetEmpireEmblem { emblem } => {
+                self.state.empire.emblem = emblem;
+                Ok(vec![GameEvent::NoOpExecuted])
             }
             GameCommand::StartMegastructure {
                 system_id,

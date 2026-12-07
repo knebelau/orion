@@ -3,7 +3,7 @@ use thiserror::Error;
 
 use crate::{
     archaeology::RelicId,
-    colony::{ColonyAutoBuild, ColonyId, EmpireId, EndlessProject},
+    colony::{ColonyAutoBuild, ColonyId, EmpireEmblem, EmpireId, EndlessProject},
     combat::{CombatOutcome, CombatReportId},
     config::GameConfig,
     data::{BuildingId, HullId, ShipSystemId, TechId, WeaponId},
@@ -271,6 +271,26 @@ pub enum GameCommand {
     ToggleAutoExplore { fleet_id: FleetId },
     /// Erforscht die nächste Stufe einer wiederholbaren Endgame-Technologie (M86).
     ResearchRepeatable { tech: RepeatableTech },
+    /// Benennt ein erforschtes Sternensystem um (M94).
+    RenameSystem {
+        system_id: SystemId,
+        new_name: String,
+    },
+    /// Benennt einen Planeten / eine Kolonie um (M94).
+    RenamePlanet {
+        planet_id: PlanetId,
+        new_name: String,
+    },
+    /// Benennt eine eigene Flotte um (M94).
+    RenameFleet { fleet_id: FleetId, new_name: String },
+    /// Benennt ein eigenes Schiff um (M94).
+    RenameShip {
+        fleet_id: FleetId,
+        ship_id: ShipId,
+        new_name: String,
+    },
+    /// Aktualisiert das Imperiums-Wappen des Spielers (M94).
+    SetEmpireEmblem { emblem: EmpireEmblem },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -672,6 +692,8 @@ pub enum GameEvent {
     ColonyUpgradedToEcopolis { colony_id: ColonyId },
     /// Eine wiederholbare Endgame-Technologie hat eine neue Stufe erreicht (M86).
     RepeatableTechCompleted { tech: RepeatableTech, new_level: u32 },
+    /// Ein System, Planet, Schiff oder eine Flotte wurde umbenannt (M94).
+    EntityRenamed { new_name: String },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

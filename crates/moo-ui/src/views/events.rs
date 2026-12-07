@@ -694,6 +694,10 @@ impl EventLog {
                         ("level", new_level.to_string()),
                     ],
                 }),
+                GameEvent::EntityRenamed { new_name } => Some(LogEntry::Keyed {
+                    key: "events.log.entity_renamed",
+                    args: vec![("turn", turn.to_string()), ("name", new_name.clone())],
+                }),
             };
 
             if let Some(entry) = entry {

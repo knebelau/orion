@@ -1158,5 +1158,9 @@
   "empire.timelapse.turn": "Turn {turn}",
   "empire.chronicle.heading": "Campaign Chronicle",
 
+  "setup.emblem": "Empire Emblem:",
+  "common.rename": "Rename",
+  "events.log.entity_renamed": "[T{turn}] Renamed to '{name}'.",
+
   "system.unknown_name": "Unknown System"
 }

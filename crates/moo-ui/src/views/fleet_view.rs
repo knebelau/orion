@@ -82,6 +82,21 @@ pub fn draw_fleet_view(
                     theme::ACCENT_RED
                 };
                 ui.colored_label(header_col, RichText::new(&fleet_display).size(18.0).strong());
+                if is_player {
+                    let rename_id = egui::Id::new(("orion_fleet_rename", fleet.id.0));
+                    let mut buf: String = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<String>(rename_id))
+                        .unwrap_or_else(|| fleet.name.clone());
+                    ui.add(egui::TextEdit::singleline(&mut buf).desired_width(130.0));
+                    if ui.small_button(i18n.t("common.rename")).clicked() {
+                        command = Some(GameCommand::RenameFleet {
+                            fleet_id: fleet.id,
+                            new_name: buf.clone(),
+                        });
+                    }
+                    ui.ctx().data_mut(|d| d.insert_temp(rename_id, buf));
+                }
                 ui.separator();
                 ui.label(status_text);
 

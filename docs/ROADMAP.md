@@ -1111,8 +1111,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M94: Freies Umbenennen & Imperiums-Wappen-Editor
-**Status:** Offen
+## [x] M94: Freies Umbenennen & Imperiums-Wappen-Editor
+**Status:** Erledigt
 **Ziel:** Systeme, Planeten, Kolonien, Flotten und Schiffe direkt im UI frei umbenennen sowie beim Spielstart ein eigenes Imperiums-Wappen (Symbol + Primär-/Sekundärfarbe) festlegen.
 
 ---

@@ -55,6 +55,61 @@ pub struct EmpireId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ColonyId(pub u32);
 
+/// Wählbares Symbol für das Imperiums-Wappen (M94).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum EmblemIcon {
+    #[default]
+    Star,
+    Shield,
+    Nova,
+    Crown,
+    Wings,
+    Gear,
+}
+
+impl EmblemIcon {
+    /// Alle 6 verfügbaren Wappen-Symbole.
+    pub const ALL: [Self; 6] = [
+        Self::Star,
+        Self::Shield,
+        Self::Nova,
+        Self::Crown,
+        Self::Wings,
+        Self::Gear,
+    ];
+
+    /// Unicode-Symbol für die Darstellung im UI.
+    #[must_use]
+    pub const fn glyph(self) -> &'static str {
+        match self {
+            Self::Star => "★",
+            Self::Shield => "◆",
+            Self::Nova => "✦",
+            Self::Crown => "♛",
+            Self::Wings => "⚶",
+            Self::Gear => "⚙",
+        }
+    }
+}
+
+/// Individuelles Imperiums-Wappen (Symbol + Primär-/Sekundärfarbe, M94).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EmpireEmblem {
+    pub icon: EmblemIcon,
+    pub primary_rgb: [u8; 3],
+    pub secondary_rgb: [u8; 3],
+}
+
+impl Default for EmpireEmblem {
+    fn default() -> Self {
+        Self {
+            icon: EmblemIcon::Star,
+            primary_rgb: [80, 195, 255],
+            secondary_rgb: [245, 210, 95],
+        }
+    }
+}
+
 /// Spieler- oder KI-Imperium mit globalen Ressourcen, Spezies-Traits & Forschungsstand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Empire {
@@ -93,6 +148,9 @@ pub struct Empire {
     /// Aktive galaktische Resolutionen, die auf dieses Reich wirken (M73).
     #[serde(default)]
     pub active_resolutions: BTreeSet<GalacticResolution>,
+    /// Individuelles Imperiums-Wappen (M94).
+    #[serde(default)]
+    pub emblem: EmpireEmblem,
     pub research: ResearchState,
 }
 
@@ -116,6 +174,7 @@ impl Empire {
             ascension_perks: BTreeSet::new(),
             unlocked_relics: BTreeSet::new(),
             active_resolutions: BTreeSet::new(),
+            emblem: EmpireEmblem::default(),
             research: ResearchState::default(),
         }
     }
@@ -139,6 +198,7 @@ impl Empire {
             ascension_perks: BTreeSet::new(),
             unlocked_relics: BTreeSet::new(),
             active_resolutions: BTreeSet::new(),
+            emblem: EmpireEmblem::default(),
             research: ResearchState::default(),
         }
     }
@@ -1270,5 +1330,64 @@ mod tests {
             orion_sys.planets[0].special,
             Some(PlanetSpecial::AncientArtifacts)
         );
+    }
+
+    #[test]
+    fn custom_renaming_and_emblem_update_persist_and_validate() {
+        use super::{EmblemIcon, EmpireEmblem};
+
+        let mut engine = GameEngine::new(42).expect("engine");
+        let sys_id = engine.state().colonies[0].system_id;
+        let planet_id = engine.state().colonies[0].planet_id;
+        let fleet_id = engine.state().fleets[0].id;
+        let ship_id = engine.state().fleets[0].ships[0].id;
+
+        // Leerer Name wird abgelehnt
+        assert!(engine
+            .execute(GameCommand::RenameSystem {
+                system_id: sys_id,
+                new_name: "   ".to_string(),
+            })
+            .is_err());
+
+        engine
+            .execute(GameCommand::RenameSystem {
+                system_id: sys_id,
+                new_name: "Nova Sol".to_string(),
+            })
+            .expect("rename system");
+        engine
+            .execute(GameCommand::RenamePlanet {
+                planet_id,
+                new_name: "Terra Prime".to_string(),
+            })
+            .expect("rename planet");
+        engine
+            .execute(GameCommand::RenameFleet {
+                fleet_id,
+                new_name: "1st Vanguard".to_string(),
+            })
+            .expect("rename fleet");
+        engine
+            .execute(GameCommand::RenameShip {
+                fleet_id,
+                ship_id,
+                new_name: "ISS Horizon".to_string(),
+            })
+            .expect("rename ship");
+        let emblem = EmpireEmblem {
+            icon: EmblemIcon::Crown,
+            primary_rgb: [240, 90, 90],
+            secondary_rgb: [255, 220, 95],
+        };
+        engine
+            .execute(GameCommand::SetEmpireEmblem { emblem })
+            .expect("set emblem");
+
+        assert_eq!(engine.state().galaxy.system(sys_id).expect("sys").name, "Nova Sol");
+        assert_eq!(engine.state().galaxy.planet(planet_id).expect("p").name, "Terra Prime");
+        assert_eq!(engine.state().fleet(fleet_id).expect("f").name, "1st Vanguard");
+        assert_eq!(engine.state().fleet(fleet_id).expect("f").ships[0].name, "ISS Horizon");
+        assert_eq!(engine.state().empire.emblem, emblem);
     }
 }

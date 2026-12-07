@@ -236,6 +236,7 @@ impl GameState {
         let mut empire = Empire::new_player();
         empire.credits = config.difficulty.player_starting_credits();
         empire.ethic = config.ethic;
+        empire.emblem = config.emblem;
 
         // Spieler-Volk & Traits anwenden, wenn eine GameDatabase übergeben wurde.
         if let Some(database) = db {

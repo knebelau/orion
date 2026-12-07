@@ -35,6 +35,7 @@ pub struct NewGameSetupState {
     pub hyperlane_mode: bool,
     pub galaxy_shape: moo_core::GalaxyShape,
     pub ethic: moo_core::EmpireEthic,
+    pub emblem: moo_core::EmpireEmblem,
     seed_nonce: u64,
 }
 
@@ -54,6 +55,7 @@ impl Default for NewGameSetupState {
             hyperlane_mode: false,
             galaxy_shape: moo_core::GalaxyShape::Elliptical,
             ethic: moo_core::EmpireEthic::default(),
+            emblem: moo_core::EmpireEmblem::default(),
             seed_nonce: 1,
         }
     }
@@ -146,6 +148,7 @@ impl NewGameSetupState {
             hyperlane_mode: self.hyperlane_mode,
             galaxy_shape: self.galaxy_shape,
             ethic: self.ethic,
+            emblem: self.emblem,
         })
     }
 }
@@ -400,6 +403,43 @@ pub fn draw_new_game_setup(
                                 &mut setup.hyperlane_mode,
                                 i18n.t("setup.hyperlane_mode"),
                             );
+
+                            ui.add_space(10.0);
+                            ui.label(RichText::new(i18n.t("setup.emblem")).strong());
+                            ui.horizontal_wrapped(|ui| {
+                                let pcol = Color32::from_rgb(
+                                    setup.emblem.primary_rgb[0],
+                                    setup.emblem.primary_rgb[1],
+                                    setup.emblem.primary_rgb[2],
+                                );
+                                ui.colored_label(
+                                    pcol,
+                                    RichText::new(setup.emblem.icon.glyph()).size(22.0),
+                                );
+                                for icon in moo_core::EmblemIcon::ALL {
+                                    if ui
+                                        .selectable_label(setup.emblem.icon == icon, icon.glyph())
+                                        .clicked()
+                                    {
+                                        setup.emblem.icon = icon;
+                                    }
+                                }
+                                ui.separator();
+                                for (rgb, label) in [
+                                    ([80, 195, 255], "Cyan"),
+                                    ([245, 195, 75], "Gold"),
+                                    ([115, 230, 145], "Emerald"),
+                                    ([245, 95, 95], "Crimson"),
+                                    ([195, 120, 255], "Violet"),
+                                ] {
+                                    if ui
+                                        .selectable_label(setup.emblem.primary_rgb == rgb, label)
+                                        .clicked()
+                                    {
+                                        setup.emblem.primary_rgb = rgb;
+                                    }
+                                }
+                            });
 
                             ui.add_space(10.0);
                             ui.label(RichText::new(i18n.t("setup.ethic")).strong());

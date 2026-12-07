@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    colony::EmpireEmblem,
     data::GameDatabase,
     galaxy::{GalaxyShape, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_SYSTEM_COUNT},
     politics::EmpireEthic,
@@ -142,6 +143,9 @@ pub struct GameConfig {
     /// Galaxie-Topologie / Form (M91).
     #[serde(default)]
     pub galaxy_shape: GalaxyShape,
+    /// Individuelles Imperiums-Wappen (M94).
+    #[serde(default)]
+    pub emblem: EmpireEmblem,
 }
 
 impl Default for GameConfig {
@@ -156,6 +160,7 @@ impl Default for GameConfig {
             hyperlane_mode: false,
             ethic: EmpireEthic::default(),
             galaxy_shape: GalaxyShape::Elliptical,
+            emblem: EmpireEmblem::default(),
         }
     }
 }
