@@ -1,0 +1,345 @@
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    command::{GameError, GameEvent},
+    galaxy::{Galaxy, SystemId},
+    market::{GoodId, MAX_GOOD_STORAGE},
+    race::RaceModifiers,
+    state::GameState,
+};
+
+/// Anzahl der Story-Kapitel bis eine Ausgrabungsstätte ihr Relikt freigibt (M70).
+pub const MAX_EXCAVATION_CHAPTERS: u8 = 3;
+/// Einfluss-Kosten zum Aktivieren eines Relikts (M70).
+pub const RELIC_ACTIVATION_COST: i32 = 15;
+/// Abklingzeit eines Relikts in Runden nach der Aktivierung (M70).
+pub const RELIC_COOLDOWN_TURNS: u32 = 10;
+
+/// Eindeutige antike Relikte mit passivem + aktivierbarem Effekt (M70).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum RelicId {
+    /// Chrono-Astrolabium (Passiv: +1 Forsch./Wiss. · Aktiv: +60 Forschungspunkte).
+    ChronoAstrolabe,
+    /// Aegis-Monolith (Passiv: +10 % Flotten-Angriff · Aktiv: +120 Cr & +15 Einfluss).
+    AegisMonolith,
+    /// Genesis-Saatgutkammer (Passiv: +15 % Wachstum & +1 max. Pop · Aktiv: +1 Pop Heimatwelt & +20 Biomasse).
+    GenesisSeedVault,
+    /// Sonnen-Schmiedekern (Passiv: +1 Prod./Arbeiter · Aktiv: +100 Cr & +10 Legierungen).
+    SolarForgeCore,
+}
+
+impl RelicId {
+    /// Alle 4 Relikte in fester Reihenfolge.
+    #[must_use]
+    pub const fn all() -> [Self; 4] {
+        [
+            Self::ChronoAstrolabe,
+            Self::AegisMonolith,
+            Self::GenesisSeedVault,
+            Self::SolarForgeCore,
+        ]
+    }
+
+    /// Passiver Reichs-Modifikator dieses Relikts.
+    #[must_use]
+    pub fn passive_modifiers(self) -> RaceModifiers {
+        match self {
+            Self::ChronoAstrolabe => RaceModifiers {
+                research_per_scientist_bonus: 1,
+                ..RaceModifiers::default()
+            },
+            Self::AegisMonolith => RaceModifiers {
+                combat_attack_bonus_pct: 10,
+                ..RaceModifiers::default()
+            },
+            Self::GenesisSeedVault => RaceModifiers {
+                growth_bonus_pct: 15,
+                max_pop_bonus: 1,
+                ..RaceModifiers::default()
+            },
+            Self::SolarForgeCore => RaceModifiers {
+                production_per_worker_bonus: 1,
+                ..RaceModifiers::default()
+            },
+        }
+    }
+}
+
+/// Mehrstufige archäologische Ausgrabungsstätte in einem Sternensystem (M70).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExcavationSite {
+    pub system_id: SystemId,
+    pub relic: RelicId,
+    pub chapter: u8,
+    pub excavating: bool,
+    pub completed: bool,
+}
+
+/// Ein im Relikt-Tresor befindliches Relikt inkl. Abklingzeit (M70).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnedRelic {
+    pub relic: RelicId,
+    pub cooldown_turns: u32,
+}
+
+/// Erzeugt deterministisch bis zu 4 Ausgrabungsstätten in nicht-Heimat-Systemen (ohne RNG-Drift).
+#[must_use]
+pub fn generate_excavation_sites(seed: u64, galaxy: &Galaxy) -> Vec<ExcavationSite> {
+    let mut candidates: Vec<SystemId> = galaxy
+        .systems
+        .iter()
+        .filter(|s| s.id != SystemId(0) && !s.is_orion && !s.planets.is_empty())
+        .map(|s| s.id)
+        .collect();
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+
+    // Deterministische Sortierung per Hash von (seed, system_id)
+    candidates.sort_by_key(|sid| {
+        let mut x = seed ^ (u64::from(sid.0).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        x ^= x >> 30;
+        x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x ^= x >> 27;
+        x
+    });
+
+    RelicId::all()
+        .into_iter()
+        .zip(candidates)
+        .map(|(relic, system_id)| ExcavationSite {
+            system_id,
+            relic,
+            chapter: 0,
+            excavating: false,
+            completed: false,
+        })
+        .collect()
+}
+
+/// Startet eine archäologische Ausgrabung in einem erkundeten System mit eigener Präsenz (M70).
+pub fn start_excavation(
+    state: &mut GameState,
+    system_id: SystemId,
+) -> Result<Vec<GameEvent>, GameError> {
+    if !state.is_explored(system_id) {
+        return Err(GameError::InvalidCommand(
+            "System muss zuerst erkundet werden, bevor eine Ausgrabung beginnt.".to_string(),
+        ));
+    }
+    let player_id = state.empire.id;
+    let has_presence = state
+        .colonies
+        .iter()
+        .any(|c| c.owner == player_id && c.system_id == system_id)
+        || state.fleets.iter().any(|f| {
+            f.owner == player_id
+                && matches!(f.status, crate::FleetStatus::Orbiting(sid) if sid == system_id)
+        });
+    if !has_presence {
+        return Err(GameError::InvalidCommand(
+            "Eine eigene Flotte im Orbit oder eine eigene Kolonie wird für die Ausgrabung benötigt."
+                .to_string(),
+        ));
+    }
+
+    let Some(site) = state
+        .excavation_sites
+        .iter_mut()
+        .find(|s| s.system_id == system_id)
+    else {
+        return Err(GameError::InvalidCommand(
+            "In diesem System befindet sich keine Ausgrabungsstätte.".to_string(),
+        ));
+    };
+    if site.completed {
+        return Err(GameError::InvalidCommand(
+            "Diese Ausgrabungsstätte wurde bereits vollständig erforscht.".to_string(),
+        ));
+    }
+    if site.excavating {
+        return Err(GameError::InvalidCommand(
+            "Diese Ausgrabung läuft bereits.".to_string(),
+        ));
+    }
+
+    site.excavating = true;
+    let relic = site.relic;
+    Ok(vec![GameEvent::ExcavationStarted { system_id, relic }])
+}
+
+/// Aktiviert den aktiven Effekt eines entdeckten Relikts aus dem Relikt-Tresor (M70).
+pub fn activate_relic(state: &mut GameState, relic: RelicId) -> Result<Vec<GameEvent>, GameError> {
+    let Some(idx) = state.relics.iter().position(|r| r.relic == relic) else {
+        return Err(GameError::InvalidCommand(
+            "Dieses Relikt befindet sich nicht im Relikt-Tresor.".to_string(),
+        ));
+    };
+    if state.relics[idx].cooldown_turns > 0 {
+        return Err(GameError::InvalidCommand(format!(
+            "Relikt lädt noch auf ({} Runden verbleibend).",
+            state.relics[idx].cooldown_turns
+        )));
+    }
+    if state.empire.influence < RELIC_ACTIVATION_COST {
+        return Err(GameError::InvalidCommand(format!(
+            "Nicht genügend Einfluss ({RELIC_ACTIVATION_COST} benötigt, {} vorhanden).",
+            state.empire.influence
+        )));
+    }
+
+    state.empire.influence -= RELIC_ACTIVATION_COST;
+    state.relics[idx].cooldown_turns = RELIC_COOLDOWN_TURNS;
+
+    match relic {
+        RelicId::ChronoAstrolabe => {
+            state.empire.research_points += 60;
+        }
+        RelicId::AegisMonolith => {
+            state.empire.credits += 120;
+            state.empire.influence += 15;
+        }
+        RelicId::GenesisSeedVault => {
+            let player_id = state.empire.id;
+            if let Some(col) = state
+                .colonies
+                .iter_mut()
+                .find(|c| c.owner == player_id && c.population < c.max_population)
+            {
+                col.population += 1;
+                col.workers += 1;
+            }
+            let bio = GoodId("biomass".to_string());
+            let entry = state.market.stockpile.entry(bio).or_insert(0);
+            *entry = entry.saturating_add(20).min(MAX_GOOD_STORAGE);
+        }
+        RelicId::SolarForgeCore => {
+            state.empire.credits += 100;
+            let alloys = GoodId("alloys".to_string());
+            let entry = state.market.stockpile.entry(alloys).or_insert(0);
+            *entry = entry.saturating_add(10).min(MAX_GOOD_STORAGE);
+        }
+    }
+
+    Ok(vec![GameEvent::RelicActivated { relic }])
+}
+
+/// Schreibt aktive Ausgrabungen (Kapitel-Fortschritt) und Relikt-Abklingzeiten am Rundenende fort (M70).
+pub fn advance_archaeology_turn(state: &mut GameState) -> Vec<GameEvent> {
+    let mut events = Vec::new();
+
+    for owned in &mut state.relics {
+        owned.cooldown_turns = owned.cooldown_turns.saturating_sub(1);
+    }
+
+    let mut newly_discovered = Vec::new();
+    for site in &mut state.excavation_sites {
+        if !site.excavating || site.completed {
+            continue;
+        }
+        site.chapter = site.chapter.saturating_add(1).min(MAX_EXCAVATION_CHAPTERS);
+        events.push(GameEvent::ExcavationChapterCompleted {
+            system_id: site.system_id,
+            relic: site.relic,
+            chapter: site.chapter,
+        });
+        if site.chapter >= MAX_EXCAVATION_CHAPTERS {
+            site.completed = true;
+            site.excavating = false;
+            newly_discovered.push((site.system_id, site.relic));
+        }
+    }
+
+    for (system_id, relic) in newly_discovered {
+        if !state.relics.iter().any(|r| r.relic == relic) {
+            state.relics.push(OwnedRelic {
+                relic,
+                cooldown_turns: 0,
+            });
+        }
+        state.empire.unlocked_relics.insert(relic);
+        events.push(GameEvent::RelicDiscovered { system_id, relic });
+    }
+
+    events
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        FleetStatus, GameCommand, GameEngine, GameEvent, RelicId, MAX_EXCAVATION_CHAPTERS,
+        RELIC_ACTIVATION_COST, RELIC_COOLDOWN_TURNS,
+    };
+
+    #[test]
+    fn excavation_progresses_chapters_awards_relic_and_allows_activation() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        assert!(
+            !engine.state().excavation_sites.is_empty(),
+            "Galaxy must contain deterministic excavation sites"
+        );
+        let site_sys = engine.state().excavation_sites[0].system_id;
+        let site_relic = engine.state().excavation_sites[0].relic;
+
+        // System erkunden, Spieler-Flotte in den Orbit setzen und genug Einfluss bereitstellen
+        let mut st = engine.state().clone();
+        st.explored_systems.insert(site_sys);
+        st.fleets[0].status = FleetStatus::Orbiting(site_sys);
+        st.empire.influence = RELIC_ACTIVATION_COST * 2;
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        engine
+            .execute(GameCommand::StartExcavation {
+                system_id: site_sys,
+            })
+            .expect("start excavation");
+
+        let mut discovered = false;
+        for _ in 0..MAX_EXCAVATION_CHAPTERS {
+            let evs = engine.execute(GameCommand::EndTurn).expect("turn");
+            if evs
+                .iter()
+                .any(|e| matches!(e, GameEvent::RelicDiscovered { relic, .. } if *relic == site_relic))
+            {
+                discovered = true;
+            }
+        }
+        assert!(discovered, "Completing 3 chapters must discover the relic");
+        assert!(engine.state().empire.unlocked_relics.contains(&site_relic));
+        assert!(engine.state().relics.iter().any(|r| r.relic == site_relic));
+
+        // Relikt aktivieren -> Cooldown wird gesetzt und erneute Aktivierung blockiert
+        let evs = engine
+            .execute(GameCommand::ActivateRelic { relic: site_relic })
+            .expect("activate relic");
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, GameEvent::RelicActivated { relic } if *relic == site_relic)));
+        let owned = engine
+            .state()
+            .relics
+            .iter()
+            .find(|r| r.relic == site_relic)
+            .expect("owned relic");
+        assert_eq!(owned.cooldown_turns, RELIC_COOLDOWN_TURNS);
+        assert!(engine
+            .execute(GameCommand::ActivateRelic { relic: site_relic })
+            .is_err());
+
+        // Check passive modifier is non-default for every relic
+        for r in RelicId::all() {
+            let m = r.passive_modifiers();
+            assert!(
+                m.research_per_scientist_bonus > 0
+                    || m.combat_attack_bonus_pct > 0
+                    || m.growth_bonus_pct > 0
+                    || m.production_per_worker_bonus > 0
+            );
+        }
+    }
+}

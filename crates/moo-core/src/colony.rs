@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    archaeology::RelicId,
     data::{BuildingId, GameDatabase},
     fleet::{ShipDesign, ShipDesignId},
     galaxy::{
@@ -86,6 +87,9 @@ pub struct Empire {
     /// Freigeschaltete Aufstiegspfade (M68).
     #[serde(default)]
     pub ascension_perks: BTreeSet<AscensionPerk>,
+    /// Entdeckte antike Relikte für passive Reichs-Modifikatoren (M70).
+    #[serde(default)]
+    pub unlocked_relics: BTreeSet<RelicId>,
     pub research: ResearchState,
 }
 
@@ -107,6 +111,7 @@ impl Empire {
             influence: 0,
             traditions: BTreeMap::new(),
             ascension_perks: BTreeSet::new(),
+            unlocked_relics: BTreeSet::new(),
             research: ResearchState::default(),
         }
     }
@@ -128,6 +133,7 @@ impl Empire {
             influence: 0,
             traditions: BTreeMap::new(),
             ascension_perks: BTreeSet::new(),
+            unlocked_relics: BTreeSet::new(),
             research: ResearchState::default(),
         }
     }
@@ -178,6 +184,9 @@ impl Empire {
         }
         for perk in &self.ascension_perks {
             mods = combine_modifiers(mods, perk.modifiers());
+        }
+        for relic in &self.unlocked_relics {
+            mods = combine_modifiers(mods, relic.passive_modifiers());
         }
         mods
     }

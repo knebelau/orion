@@ -952,8 +952,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M70: Archäologische Ausgrabungsstätten & Relikt-Tresor
-**Status:** Offen
+## [x] M70: Archäologische Ausgrabungsstätten & Relikt-Tresor
+**Status:** Erledigt
 **Ziel:** Entdeckte Systeme enthalten mehrstufige Ausgrabungsstätten, die über mehrere Runden erforscht werden, Kapitel für Kapitel eine antike Geschichte erzählen und am Ende mächtige **Relikte** (passiver + aktivierbarer Bonus) freischalten.
 
 ---

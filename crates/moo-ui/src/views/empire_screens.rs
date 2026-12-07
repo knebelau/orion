@@ -978,9 +978,87 @@ fn draw_politics_tab(
             });
             ui.add_space(4.0);
         }
+
+        // M70: Relikt-Tresor
+        let relics = &engine.state().relics;
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(i18n.tf(
+                "archaeology.vault.heading",
+                &[("count", &relics.len().to_string())],
+            ))
+            .strong()
+            .color(Color32::from_rgb(205, 155, 255)),
+        );
+        ui.add_space(6.0);
+        if relics.is_empty() {
+            ui.weak(i18n.t("archaeology.vault.empty"));
+        } else {
+            for owned in relics {
+                let (r_name, r_desc) = relic_i18n_keys(owned.relic);
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(
+                            Color32::from_rgb(220, 180, 255),
+                            RichText::new(i18n.t(r_name)).strong(),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if owned.cooldown_turns > 0 {
+                                ui.weak(i18n.tf(
+                                    "archaeology.vault.cooldown",
+                                    &[("turns", &owned.cooldown_turns.to_string())],
+                                ));
+                            } else {
+                                let can_act = empire.influence >= moo_core::RELIC_ACTIVATION_COST;
+                                if ui
+                                    .add_enabled(
+                                        can_act,
+                                        egui::Button::new(i18n.tf(
+                                            "archaeology.vault.activate",
+                                            &[(
+                                                "cost",
+                                                &moo_core::RELIC_ACTIVATION_COST.to_string(),
+                                            )],
+                                        ))
+                                        .small(),
+                                    )
+                                    .clicked()
+                                {
+                                    command = Some(GameCommand::ActivateRelic {
+                                        relic: owned.relic,
+                                    });
+                                }
+                            }
+                        });
+                    });
+                    ui.small(i18n.t(r_desc));
+                });
+                ui.add_space(4.0);
+            }
+        }
     });
 
     command
+}
+
+fn relic_i18n_keys(relic: moo_core::RelicId) -> (&'static str, &'static str) {
+    match relic {
+        moo_core::RelicId::ChronoAstrolabe => {
+            ("relic.chrono_astrolabe.name", "relic.chrono_astrolabe.desc")
+        }
+        moo_core::RelicId::AegisMonolith => {
+            ("relic.aegis_monolith.name", "relic.aegis_monolith.desc")
+        }
+        moo_core::RelicId::GenesisSeedVault => (
+            "relic.genesis_seed_vault.name",
+            "relic.genesis_seed_vault.desc",
+        ),
+        moo_core::RelicId::SolarForgeCore => {
+            ("relic.solar_forge_core.name", "relic.solar_forge_core.desc")
+        }
+    }
 }
 
 fn tradition_i18n_keys(tree: moo_core::TraditionTree) -> (&'static str, &'static str) {

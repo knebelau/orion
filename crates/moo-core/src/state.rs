@@ -142,6 +142,12 @@ pub struct GameState {
     pub fleet_routes: BTreeMap<FleetId, Vec<SystemId>>,
     #[serde(default)]
     pub history: Vec<TurnSnapshot>,
+    /// Archäologische Ausgrabungsstätten in der Galaxie (M70).
+    #[serde(default)]
+    pub excavation_sites: Vec<crate::archaeology::ExcavationSite>,
+    /// Entdeckte antike Relikte im Relikt-Tresor des Spielers (M70).
+    #[serde(default)]
+    pub relics: Vec<crate::archaeology::OwnedRelic>,
     #[serde(default)]
     pub crisis: CrisisState,
     pub relations: Vec<DiplomaticRelation>,
@@ -423,6 +429,7 @@ impl GameState {
             })
             .collect();
 
+        let excavation_sites = crate::archaeology::generate_excavation_sites(seed, &galaxy);
         let mut state = Self {
             turn: 1,
             seed,
@@ -455,6 +462,8 @@ impl GameState {
             auto_explore_fleets: BTreeSet::new(),
             fleet_routes: BTreeMap::new(),
             history: Vec::new(),
+            excavation_sites,
+            relics: Vec::new(),
             crisis: CrisisState::default(),
             relations,
             game_result: None,

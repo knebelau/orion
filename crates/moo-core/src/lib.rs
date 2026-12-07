@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod archaeology;
 pub mod colony;
 pub mod combat;
 pub mod command;
@@ -20,6 +21,10 @@ pub mod tactical;
 pub mod tech;
 
 pub use ai::generate_ai_commands;
+pub use archaeology::{
+    ExcavationSite, OwnedRelic, RelicId, MAX_EXCAVATION_CHAPTERS, RELIC_ACTIVATION_COST,
+    RELIC_COOLDOWN_TURNS,
+};
 pub use colony::{
     next_terraform_biome, BuildQueueItem, BuildTarget, CitizenTier, Colony, ColonyAutoBuild,
     ColonyId, ColonyOverview, ColonyYields, Empire, EmpireId, EmpireIncome, EndlessProject,
@@ -637,6 +642,12 @@ impl GameEngine {
             GameCommand::AdoptTradition { tree } => politics::adopt_tradition(&mut self.state, tree),
             GameCommand::UnlockAscensionPerk { perk } => {
                 politics::unlock_ascension_perk(&mut self.state, perk)
+            }
+            GameCommand::StartExcavation { system_id } => {
+                archaeology::start_excavation(&mut self.state, system_id)
+            }
+            GameCommand::ActivateRelic { relic } => {
+                archaeology::activate_relic(&mut self.state, relic)
             }
             GameCommand::StartMegastructure {
                 system_id,
@@ -2402,6 +2413,8 @@ impl GameEngine {
         let (route_cr, market_events) = market::advance_market_turn(&mut self.state, &self.db);
         let (mega_cr, mega_rp, mega_events) =
             megastructures::advance_megastructures_turn(&mut self.state, &self.db);
+        let arch_events = archaeology::advance_archaeology_turn(&mut self.state);
+        events.extend(arch_events);
         let edict_upkeep = self.state.empire.edict_upkeep();
         credits_delta +=
             gov_credits + mega_cr + route_cr - leader_upkeep - spy_upkeep - edict_upkeep;

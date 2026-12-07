@@ -485,7 +485,36 @@ impl EventLog {
                 | GameEvent::EmpireEdictToggled { .. }
                 | GameEvent::TraditionAdopted { .. }
                 | GameEvent::AscensionPerkUnlocked { .. }
-                | GameEvent::LeaderSpecialized { .. } => None,
+                | GameEvent::LeaderSpecialized { .. }
+                | GameEvent::ExcavationStarted { .. } => None,
+                GameEvent::ExcavationChapterCompleted {
+                    system_id, chapter, ..
+                } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.excavation_chapter",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("system", sys),
+                            ("chapter", chapter.to_string()),
+                        ],
+                    })
+                }
+                GameEvent::RelicDiscovered { system_id, .. } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.relic_discovered",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
+                }
+                GameEvent::RelicActivated { .. } => Some(LogEntry::Keyed {
+                    key: "events.log.relic_activated",
+                    args: vec![("turn", turn.to_string())],
+                }),
                 GameEvent::LeaderRetired { successor_name, .. } => Some(LogEntry::Keyed {
                     key: "events.log.leader_retired",
                     args: vec![

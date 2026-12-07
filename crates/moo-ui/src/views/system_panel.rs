@@ -108,6 +108,54 @@ pub fn draw_system_panel(
         }
     }
 
+    // M70: Archäologische Ausgrabungsstätte im erkundeten System
+    if explored {
+        if let Some(site) = state
+            .excavation_sites
+            .iter()
+            .find(|s| s.system_id == system_id)
+        {
+            ui.add_space(4.0);
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.colored_label(
+                    Color32::from_rgb(205, 155, 255),
+                    RichText::new(i18n.t("archaeology.site.heading")).strong(),
+                );
+                ui.small(i18n.tf(
+                    "archaeology.site.chapter",
+                    &[
+                        ("chapter", &site.chapter.to_string()),
+                        ("max", &moo_core::MAX_EXCAVATION_CHAPTERS.to_string()),
+                    ],
+                ));
+                if site.completed {
+                    ui.colored_label(
+                        Color32::from_rgb(110, 235, 175),
+                        i18n.t("archaeology.site.completed"),
+                    );
+                } else if site.excavating {
+                    ui.colored_label(
+                        Color32::from_rgb(255, 215, 105),
+                        i18n.t("archaeology.site.in_progress"),
+                    );
+                } else {
+                    let has_presence = state.system_has_colony(system_id)
+                        || state.fleets.iter().any(|f| {
+                            f.owner == state.empire.id
+                                && matches!(f.status, moo_core::FleetStatus::Orbiting(sid) if sid == system_id)
+                        });
+                    if has_presence {
+                        if ui.button(i18n.t("archaeology.site.start")).clicked() {
+                            pending_cmd = Some(GameCommand::StartExcavation { system_id });
+                        }
+                    } else {
+                        ui.weak(i18n.t("archaeology.site.need_presence"));
+                    }
+                }
+            });
+        }
+    }
+
     ui.add_space(6.0);
     ui.separator();
     ui.label(RichText::new(i18n.t("system.orbits")).strong());

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
+    archaeology::RelicId,
     colony::{ColonyAutoBuild, ColonyId, EmpireId, EndlessProject},
     combat::{CombatOutcome, CombatReportId},
     config::GameConfig,
@@ -214,6 +215,10 @@ pub enum GameCommand {
     AdoptTradition { tree: TraditionTree },
     /// Schaltet einen Aufstiegspfad nach Abschluss eines Traditionsbaums frei (M68).
     UnlockAscensionPerk { perk: AscensionPerk },
+    /// Startet eine archäologische Ausgrabung in einem erkundeten System (M70).
+    StartExcavation { system_id: SystemId },
+    /// Aktiviert den aktiven Effekt eines entdeckten Relikts aus dem Relikt-Tresor (M70).
+    ActivateRelic { relic: RelicId },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -569,6 +574,18 @@ pub enum GameEvent {
         leader_id: LeaderId,
         successor_name: String,
     },
+    /// Eine archäologische Ausgrabung wurde gestartet (M70).
+    ExcavationStarted { system_id: SystemId, relic: RelicId },
+    /// Ein Kapitel einer Ausgrabungsstätte wurde abgeschlossen (M70).
+    ExcavationChapterCompleted {
+        system_id: SystemId,
+        relic: RelicId,
+        chapter: u8,
+    },
+    /// Ein antikes Relikt wurde vollständig ausgegraben und im Tresor gesichert (M70).
+    RelicDiscovered { system_id: SystemId, relic: RelicId },
+    /// Der aktive Effekt eines Relikts wurde ausgelöst (M70).
+    RelicActivated { relic: RelicId },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

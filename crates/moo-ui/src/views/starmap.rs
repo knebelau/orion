@@ -651,6 +651,28 @@ fn draw_nebulae_and_wormholes(
             );
         }
     }
+
+    // M70: Entdeckte archäologische Ausgrabungsstätten mit violettem [R]-Ring markieren
+    for site in &state.excavation_sites {
+        if site.completed || !state.is_explored(site.system_id) {
+            continue;
+        }
+        if let Some(sys) = galaxy.system(site.system_id) {
+            let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
+            painter.circle_stroke(
+                p,
+                14.0_f32,
+                Stroke::new(1.5_f32, Color32::from_rgb(195, 130, 255)),
+            );
+            painter.text(
+                p + Vec2::new(-16.0, -10.0),
+                Align2::RIGHT_CENTER,
+                "[R]",
+                FontId::proportional(10.0),
+                Color32::from_rgb(215, 165, 255),
+            );
+        }
+    }
 }
 
 fn draw_minimap(
