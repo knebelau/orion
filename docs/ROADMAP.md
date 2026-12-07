@@ -1087,8 +1087,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M90: Rundenbeginn-Infofenster (Rundenbericht)
-**Status:** Offen
+## [x] M90: Rundenbeginn-Infofenster (Rundenbericht)
+**Status:** Erledigt
 **Ziel:** Kompaktes Übersichts-Fenster zu Beginn einer neuen Runde, sobald relevante Ereignisse eingetreten sind (fertiggestellte Gebäude, neue Schiffe, abgeschlossene Technologien, Terraforming/Ökopolis, fertige Megastrukturen, neue Krisen/Entdeckungen) – jeweils mit Direkt-Sprung-Button zur betroffenen Kolonie, Flotte oder Ansicht sowie optionalem Filter („Nur wichtige Meldungen“).
 
 ---

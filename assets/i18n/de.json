@@ -1124,5 +1124,23 @@
   "fleet.default.void_nomads": "Leeren-Nomaden Vorhut",
   "fleet.default.elder_armada": "Ältesten-Konklave Armada",
 
+  "turn_report.title": "Rundenbericht – Runde {turn}",
+  "turn_report.only_major": "Nur wichtige Meldungen",
+  "turn_report.auto_open": "Zu Rundenbeginn anzeigen",
+  "turn_report.btn_go": "Öffnen →",
+  "turn_report.btn_close": "Schließen",
+  "turn_report.empty": "Keine Meldungen für diesen Filter.",
+  "turn_report.item.building": "Gebäude fertiggestellt: {building} auf {colony}",
+  "turn_report.item.ship": "Schiff fertiggestellt: {ship} bei {colony}",
+  "turn_report.item.tech": "Technologie erforscht: {tech}",
+  "turn_report.item.terraform": "Terraforming abgeschlossen: {colony} → {biome}",
+  "turn_report.item.ecopolis": "Ökopolis-Ausbau abgeschlossen auf {colony}!",
+  "turn_report.item.megastructure": "Megastruktur-Stufe {stage} vollendet bei {system}!",
+  "turn_report.item.freighters": "{count} Frachter gebaut auf {colony}",
+  "turn_report.item.growth": "{colony} wuchs auf Bevölkerung {pop}",
+  "turn_report.item.explored": "System erkundet: {system}",
+  "turn_report.item.crisis": "ALARM: Galaktische Bedrohung bei {system}!",
+  "turn_report.item.leader_level": "Anführer erreichte Stufe {level}",
+
   "system.unknown_name": "Unbekanntes System"
 }

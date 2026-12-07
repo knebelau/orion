@@ -33,6 +33,7 @@ use crate::{
         system_view::{draw_colonize_confirm_modal, draw_system_view},
         tactical_combat::{draw_tactical_combat_modal, TacticalUiState},
         tech::draw_tech_window,
+        turn_report::{draw_turn_report_modal, TurnReportState, TurnReportTarget},
     },
 };
 
@@ -112,6 +113,7 @@ pub struct OrionApp {
     active_combat_report: Option<CombatReportId>,
     show_event_log: bool,
     event_log: EventLog,
+    turn_report: TurnReportState,
     status_notice: Option<String>,
     status_error: Option<String>,
 }
@@ -173,6 +175,7 @@ impl OrionApp {
             active_combat_report: None,
             show_event_log: true,
             event_log,
+            turn_report: TurnReportState::default(),
             status_notice: None,
             status_error: None,
         })
@@ -226,9 +229,15 @@ impl OrionApp {
                     self.show_market = false;
                     self.show_factions = false;
                     self.active_combat_report = None;
+                    self.turn_report.open = false;
+                    self.turn_report.entries.clear();
                     if is_new_game {
                         self.event_log.clear();
                     }
+                }
+                if is_end_turn {
+                    self.turn_report
+                        .populate_from_events(&events, &self.engine, &self.i18n);
                 }
                 self.event_log.record_events(&events, &self.engine);
                 for event in events {
@@ -1037,6 +1046,28 @@ impl eframe::App for OrionApp {
         }
 
         draw_combat_report_modal(ctx, &self.engine, &self.i18n, &mut self.active_combat_report);
+
+        if let Some(target) = draw_turn_report_modal(ctx, &self.i18n, &mut self.turn_report) {
+            match target {
+                TurnReportTarget::Colony(cid) => {
+                    self.open_colony = Some(cid);
+                }
+                TurnReportTarget::System(sid) => {
+                    self.selected_system = Some(sid);
+                    self.open_system_view = Some(sid);
+                }
+                TurnReportTarget::Fleet(fid) => {
+                    self.selected_fleet = Some(fid);
+                    self.open_fleet_view = Some(fid);
+                }
+                TurnReportTarget::Tech => {
+                    self.show_tech_window = true;
+                }
+                TurnReportTarget::Leaders => {
+                    self.show_leaders = true;
+                }
+            }
+        }
 
         if let Some(event_cmd) = draw_event_modal(ctx, &self.engine, &self.sprites, &self.i18n) {
             self.execute_command(event_cmd);

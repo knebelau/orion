@@ -1124,5 +1124,23 @@
   "fleet.default.void_nomads": "Void Nomads Vanguard",
   "fleet.default.elder_armada": "Elder Conclave Armada",
 
+  "turn_report.title": "Turn Report – Turn {turn}",
+  "turn_report.only_major": "Major items only",
+  "turn_report.auto_open": "Show at turn start",
+  "turn_report.btn_go": "Go →",
+  "turn_report.btn_close": "Close",
+  "turn_report.empty": "No items match this filter.",
+  "turn_report.item.building": "Building completed: {building} on {colony}",
+  "turn_report.item.ship": "Ship completed: {ship} at {colony}",
+  "turn_report.item.tech": "Technology researched: {tech}",
+  "turn_report.item.terraform": "Terraforming complete: {colony} → {biome}",
+  "turn_report.item.ecopolis": "Ecopolis upgrade completed on {colony}!",
+  "turn_report.item.megastructure": "Megastructure Stage {stage} completed at {system}!",
+  "turn_report.item.freighters": "{count} freighters built on {colony}",
+  "turn_report.item.growth": "{colony} grew to population {pop}",
+  "turn_report.item.explored": "System explored: {system}",
+  "turn_report.item.crisis": "ALERT: Galactic threat detected at {system}!",
+  "turn_report.item.leader_level": "Leader reached Level {level}",
+
   "system.unknown_name": "Unknown System"
 }
