@@ -807,3 +807,73 @@ impl GameDatabase {
         false
     }
 }
+
+#[cfg(test)]
+mod ip_tests {
+    const PROTECTED_IP_TERMS: &[&str] = &[
+        "psilon",
+        "bulrathi",
+        "sakkra",
+        "klackon",
+        "darlok",
+        "mrrshan",
+        "alkari",
+        "meklar",
+        "silicoid",
+        "trilarian",
+        "gnolam",
+        "elerian",
+        "antaran",
+    ];
+
+    #[test]
+    fn embedded_data_files_contain_no_protected_ip_terms() {
+        let files: &[(&str, &str)] = &[
+            ("techs.ron", include_str!("../../../assets/data/techs.ron")),
+            (
+                "buildings.ron",
+                include_str!("../../../assets/data/buildings.ron"),
+            ),
+            ("hulls.ron", include_str!("../../../assets/data/hulls.ron")),
+            (
+                "weapons.ron",
+                include_str!("../../../assets/data/weapons.ron"),
+            ),
+            (
+                "systems.ron",
+                include_str!("../../../assets/data/systems.ron"),
+            ),
+            (
+                "events.ron",
+                include_str!("../../../assets/data/events.ron"),
+            ),
+            (
+                "traits.ron",
+                include_str!("../../../assets/data/traits.ron"),
+            ),
+            ("races.ron", include_str!("../../../assets/data/races.ron")),
+            (
+                "leaders.ron",
+                include_str!("../../../assets/data/leaders.ron"),
+            ),
+            (
+                "goods.json",
+                include_str!("../../../assets/data/goods.json"),
+            ),
+            (
+                "megastructures.json",
+                include_str!("../../../assets/data/megastructures.json"),
+            ),
+        ];
+
+        for (file_name, content) in files {
+            let lower = content.to_lowercase();
+            for term in PROTECTED_IP_TERMS {
+                assert!(
+                    !lower.contains(term),
+                    "Geschützter Begriff '{term}' gefunden in assets/data/{file_name}"
+                );
+            }
+        }
+    }
+}

@@ -527,8 +527,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M34: IP-Bereinigung & Eigenständige Fraktionen
-**Status:** Offen
+## [x] M34: IP-Bereinigung & Eigenständige Fraktionen
+**Status:** Erledigt
 **Ziel:** Alle geschützten Fraktions- und Eigennamen aus *Master of Orion* durch ein eigenes, rechtssicheres Sci-Fi-Universum ersetzen, ohne Spielmechaniken zu verändern. Der Spieltitel **Orion 4X** bleibt bestehen.
 
 - **Völker & Spezies (`assets/data/`, `assets/i18n/`):**

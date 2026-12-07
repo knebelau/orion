@@ -160,7 +160,7 @@ mod tests {
         let db = GameDatabase::load_embedded().expect("Eingebettete DB muss valide sein");
         assert!(db.traits.len() >= 10);
         assert!(db.races.len() >= 6);
-        assert!(db.race(&RaceId("psilons".to_string())).is_some());
+        assert!(db.race(&RaceId("aetherians".to_string())).is_some());
         assert!(db.trait_def(&TraitId("creative".to_string())).is_some());
     }
 

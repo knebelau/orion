@@ -451,10 +451,10 @@ mod tests {
 
         let cfg = GameConfig {
             seed: Some(42),
-            player_race: RaceSelection::Preset(RaceId("psilons".to_string())),
+            player_race: RaceSelection::Preset(RaceId("aetherians".to_string())),
             ..GameConfig::default()
         };
-        let mut engine = GameEngine::from_config(&cfg).expect("Psilons-Engine");
+        let mut engine = GameEngine::from_config(&cfg).expect("Aetherians-Engine");
         assert!(engine.state().empire.modifiers.creative);
 
         let orbital = TechId("orbital_construction".to_string());

@@ -570,4 +570,33 @@ mod tests {
             assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
         }
     }
+
+    #[test]
+    fn embedded_i18n_files_contain_no_protected_ip_terms() {
+        const PROTECTED_IP_TERMS: &[&str] = &[
+            "psilon",
+            "bulrathi",
+            "sakkra",
+            "klackon",
+            "darlok",
+            "mrrshan",
+            "alkari",
+            "meklar",
+            "silicoid",
+            "trilarian",
+            "gnolam",
+            "elerian",
+            "antaran",
+        ];
+
+        for (file_name, content) in [("de.json", DE_JSON), ("en.json", EN_JSON)] {
+            let lower = content.to_lowercase();
+            for term in PROTECTED_IP_TERMS {
+                assert!(
+                    !lower.contains(term),
+                    "Geschützter Begriff '{term}' gefunden in assets/i18n/{file_name}"
+                );
+            }
+        }
+    }
 }
