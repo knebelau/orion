@@ -18,6 +18,7 @@ use crate::{
         empire_screens::{draw_empire_screens_window, EmpireScreensState},
         events::{draw_event_modal, EventLog},
         factions::{draw_factions_window, draw_game_over_modal},
+        fleet_view::draw_fleet_view,
         leaders::{draw_council_modal, draw_leaders_window},
         market::draw_market_window,
         menu::{
@@ -89,6 +90,7 @@ pub struct OrionApp {
     selected_fleet: Option<FleetId>,
     open_system_view: Option<SystemId>,
     open_colony: Option<ColonyId>,
+    open_fleet_view: Option<FleetId>,
     show_tech_window: bool,
     show_empire_screens: bool,
     show_ship_designer: bool,
@@ -145,6 +147,7 @@ impl OrionApp {
             selected_fleet: None,
             open_system_view: None,
             open_colony: None,
+            open_fleet_view: None,
             show_tech_window: false,
             show_empire_screens: false,
             show_ship_designer: false,
@@ -197,6 +200,7 @@ impl OrionApp {
                     self.selected_fleet = None;
                     self.open_system_view = None;
                     self.open_colony = None;
+                    self.open_fleet_view = None;
                     self.show_tech_window = false;
                     self.show_empire_screens = false;
                     self.show_ship_designer = false;
@@ -740,6 +744,7 @@ impl eframe::App for OrionApp {
                                         &mut self.selected_fleet,
                                         &mut self.open_colony,
                                         &mut self.open_system_view,
+                                        &mut self.open_fleet_view,
                                     );
                                 });
                         }
@@ -765,6 +770,7 @@ impl eframe::App for OrionApp {
                         &mut self.selected_fleet,
                         &mut self.open_colony,
                         &mut self.open_system_view,
+                        &mut self.open_fleet_view,
                     );
                 });
 
@@ -791,6 +797,7 @@ impl eframe::App for OrionApp {
                     &mut self.selected_system,
                     &mut self.selected_fleet,
                     &mut self.open_system_view,
+                    &mut self.open_fleet_view,
                 );
             });
 
@@ -823,9 +830,21 @@ impl eframe::App for OrionApp {
             &self.i18n,
             &mut self.open_system_view,
             &mut self.open_colony,
-            &mut self.selected_fleet,
+            &mut self.open_fleet_view,
         ) {
             self.execute_command(sys_cmd);
+        }
+
+        if let Some(fleet_cmd) = draw_fleet_view(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.open_fleet_view,
+            &mut self.selected_fleet,
+            &mut self.open_system_view,
+        ) {
+            self.execute_command(fleet_cmd);
         }
 
         if let Some(planet_cmd) = draw_planet_screen(

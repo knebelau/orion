@@ -75,6 +75,7 @@ pub fn draw_starmap(
     selected: &mut Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
     open_system_view: &mut Option<SystemId>,
+    open_fleet_view: &mut Option<FleetId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
@@ -130,11 +131,11 @@ pub fn draw_starmap(
     let hovered_system =
         hovered_pos.and_then(|pos| pick_system(galaxy, camera, rect, pos, click_radius));
 
-    // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst System selektieren.
+    // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst Flotten-Icon oder System anklicken.
     if response.clicked() {
         if let Some(click_pos) = response.interact_pointer_pos() {
-            let clicked_sys = pick_system(galaxy, camera, rect, click_pos, click_radius);
             if let Some(fleet_id) = *selected_fleet {
+                let clicked_sys = pick_system(galaxy, camera, rect, click_pos, click_radius);
                 if let Some(target_system) = clicked_sys {
                     pending_cmd = Some(GameCommand::MoveFleet {
                         fleet_id,
@@ -143,10 +144,18 @@ pub fn draw_starmap(
                     *selected = Some(target_system);
                 }
                 *selected_fleet = None;
+            } else if let Some((clicked_fleet_id, sys_id)) =
+                pick_orbiting_fleet(engine, camera, rect, click_pos, layout.is_mobile)
+            {
+                *selected = Some(sys_id);
+                *open_fleet_view = Some(clicked_fleet_id);
             } else {
+                let clicked_sys = pick_system(galaxy, camera, rect, click_pos, click_radius);
                 *selected = clicked_sys;
                 if let Some(sys_id) = clicked_sys {
-                    *open_system_view = Some(sys_id);
+                    if state.is_explored(sys_id) {
+                        *open_system_view = Some(sys_id);
+                    }
                 }
             }
         }
@@ -544,7 +553,7 @@ fn draw_minimap(
     let state = engine.state();
     let galaxy = &state.galaxy;
     let mm_size = Vec2::new(150.0, 110.0);
-    let mm_pos = Pos2::new(map_rect.min.x + 12.0, map_rect.max.y - mm_size.y - 12.0);
+    let mm_pos = Pos2::new(map_rect.min.x + 12.0, map_rect.max.y - mm_size.y - 32.0);
 
     egui::Area::new(egui::Id::new("starmap_minimap"))
         .fixed_pos(mm_pos)
@@ -606,6 +615,35 @@ fn draw_minimap(
                     }
                 });
         });
+}
+
+fn pick_orbiting_fleet(
+    engine: &GameEngine,
+    camera: &StarmapCamera,
+    rect: Rect,
+    pointer_pos: Pos2,
+    is_mobile: bool,
+) -> Option<(FleetId, SystemId)> {
+    let state = engine.state();
+    let hit_r = if is_mobile { 20.0_f32 } else { 14.0_f32 };
+    for system in &state.galaxy.systems {
+        let orbiting = state.fleets_orbiting(system.id);
+        let Some(lead_fleet) = orbiting.first() else {
+            continue;
+        };
+        let explored = state.is_explored(system.id);
+        let core_radius = if explored {
+            (5.5 * camera.zoom.sqrt()).clamp(3.5, 9.0)
+        } else {
+            (4.2 * camera.zoom.sqrt()).clamp(2.8, 7.0)
+        };
+        let pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
+        let marker_pos = pos + Vec2::new(core_radius + 11.0, -core_radius - 5.0);
+        if marker_pos.distance(pointer_pos) <= hit_r {
+            return Some((lead_fleet.id, system.id));
+        }
+    }
+    None
 }
 
 fn pick_system(

@@ -22,10 +22,10 @@ pub fn draw_system_view(
     i18n: &I18n,
     open_system: &mut Option<SystemId>,
     open_colony: &mut Option<ColonyId>,
-    selected_fleet: &mut Option<FleetId>,
+    open_fleet_view: &mut Option<FleetId>,
 ) -> Option<GameCommand> {
     let system_id = (*open_system)?;
-    if open_colony.is_some() {
+    if open_colony.is_some() || open_fleet_view.is_some() {
         return None;
     }
 
@@ -104,11 +104,10 @@ pub fn draw_system_view(
                     ui.separator();
                     for fleet in own_fleets {
                         if ui
-                            .button(format!("🚀 {} ({})", fleet.name, fleet.ships.len()))
+                            .button(format!("{} ({})", fleet.name, fleet.ships.len()))
                             .clicked()
                         {
-                            *selected_fleet = Some(fleet.id);
-                            close_view = true;
+                            *open_fleet_view = Some(fleet.id);
                         }
                     }
                 }

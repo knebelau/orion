@@ -173,7 +173,7 @@
   "system.fleet.move": "Move",
   "system.fleet.hostile": "Hostile",
   "system.fleet.ships_summary": "{ships} (HP {hp}, ATK {atk})",
-  "system.fleet.target_hint": "→ Click a destination system on the starmap",
+  "system.fleet.target_hint": "-> Click a destination system on the starmap",
   "system.fleet.incoming": "Incoming: {name} ({turns} T)",
 
   "colony.own_colony": "Own Colony",
@@ -190,7 +190,7 @@
   "colony.focus.workers": "Workers",
   "colony.focus.scientists": "Scientists",
   "colony.queue.heading": "Build Queue",
-  "colony.queue.empty": "Empty (surplus production → Credits)",
+  "colony.queue.empty": "Empty (surplus production -> Credits)",
   "colony.queue.ship_prefix": "Ship: {name}",
   "colony.queue.cancel_tooltip": "Cancel",
   "colony.buildings.available": "Available Buildings",
@@ -427,14 +427,14 @@
   "designer.stat.fuel": "Range: +{val}",
   "designer.refit_heading": "Refit Existing Ships (in Colony Orbit):",
   "designer.refit_empty": "No own ships orbiting an own colony.",
-  "designer.refit_button": "Refit → {name} ({cost} Cr)",
+  "designer.refit_button": "Refit -> {name} ({cost} Cr)",
   "app.notice.ship_refitted": "Ship refitted to '{name}' (-{cost} Cr).",
   "events.log.ship_refitted": "[T{turn}] Ship refitted to '{name}' (-{cost} Cr).",
 
   "tactical.toggle": "2D Tactical",
   "tactical.window_title": "Tactical 2D Space Combat – {system}",
   "tactical.round": "Combat Round {round}",
-  "tactical.instructions": "Click own ship → blue tile = Move, red target = Fire.",
+  "tactical.instructions": "Click own ship -> blue tile = Move, red target = Fire.",
   "tactical.selected_unit": "Selected: {name} (HP {hp}/{max_hp}, Shield {sh}/{max_sh}, MP {mp}, ATK {atk})",
   "tactical.btn_retreat": "Retreat",
   "tactical.btn_end_round": "End Round",
@@ -701,7 +701,7 @@
   "market.trader_banner": "Wandering Trader '{name}': -{discount}% off {good} ({turns} T left)!",
   "market.tag_raw": "[Raw]",
   "market.tag_processed": "[Processed]",
-  "market.chain_info": "Chain: {inputs} → 1× {output} (Building: {building})",
+  "market.chain_info": "Chain: {inputs} -> 1× {output} (Building: {building})",
   "events.log.trader_arrived": "[T{turn}] Wandering Trader arrived: -{discount}% off {good}!",
 
   "mega.heading": "Megastructure",
@@ -714,7 +714,7 @@
 
   "sysview.open_button": "System View",
   "sysview.title": "Star System – {name}",
-  "sysview.back_to_galaxy": "← Back to Galaxy",
+  "sysview.back_to_galaxy": "< Back to Galaxy",
   "sysview.click_open_colony": "Click: Open Planet Surface",
   "sysview.click_colonize": "Click: Colonize Planet",
   "sysview.hint": "Click an own colony to open the Planet Surface (ESC = Back to Galaxy).",
@@ -722,5 +722,18 @@
   "panorama.empty_hint": "No buildings on the surface yet – construct farms, factories, or labs!",
   "panorama.btn_demolish": "Demolish (+{refund} Cr)",
   "panorama.click_hint": "Click a building = Select / Demolish",
-  "events.log.building_demolished": "[T{turn}] Building demolished: {name} (+{refund} Cr)."
+  "events.log.building_demolished": "[T{turn}] Building demolished: {name} (+{refund} Cr).",
+
+  "fleet_view.title": "Fleet Inspector – {name}",
+  "fleet_view.status_orbit": "Orbiting {system}",
+  "fleet_view.status_transit": "In transit to {system} ({turns} T)",
+  "fleet_view.summary": "{count} Ships | Total HP: {hp} | Attack: {atk} | Speed: {speed}",
+  "fleet_view.ship_stats": "Attack: {atk} | Shields: {shields} | Armor: {armor} | Speed: {speed}",
+  "fleet_view.weapons": "Weapons: {list}",
+  "fleet_view.systems": "Systems: {list}",
+  "fleet_view.badge_colony": "[Colony Ship]",
+  "fleet_view.btn_move": "Move",
+  "fleet_view.btn_inspect": "Ships",
+  "fleet_view.btn_split": "Split",
+  "fleet_view.btn_scrap": "Scrap"
 }

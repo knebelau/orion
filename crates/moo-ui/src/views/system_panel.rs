@@ -20,6 +20,7 @@ pub fn draw_system_panel(
     selected_fleet: &mut Option<FleetId>,
     open_colony: &mut Option<ColonyId>,
     open_system_view: &mut Option<SystemId>,
+    open_fleet_view: &mut Option<FleetId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
@@ -76,7 +77,15 @@ pub fn draw_system_panel(
     }
 
     // Flotten-Sektion (im Orbit oder im Anflug auf dieses System).
-    draw_fleets_section(ui, engine, sprites, i18n, system_id, selected_fleet);
+    draw_fleets_section(
+        ui,
+        engine,
+        sprites,
+        i18n,
+        system_id,
+        selected_fleet,
+        open_fleet_view,
+    );
 
     // Megastruktur-Sektion (M29: Dyson-Sphäre) in eigenen Systemen.
     if state.system_has_colony(system_id) {
@@ -182,6 +191,7 @@ fn draw_fleets_section(
     i18n: &I18n,
     system_id: SystemId,
     selected_fleet: &mut Option<FleetId>,
+    open_fleet_view: &mut Option<FleetId>,
 ) {
     let state = engine.state();
     let orbiting = state.fleets_orbiting(system_id);
@@ -235,6 +245,9 @@ fn draw_fleets_section(
                             Color32::from_rgb(255, 130, 130),
                             RichText::new(i18n.t("system.fleet.hostile")).small(),
                         );
+                    }
+                    if ui.small_button(i18n.t("fleet_view.btn_inspect")).clicked() {
+                        *open_fleet_view = Some(fleet.id);
                     }
                 });
             });

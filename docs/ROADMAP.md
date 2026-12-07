@@ -539,3 +539,18 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - **Tests & Akzeptanzkriterium:**
   - Automatisierter Test in `moo-core` (oder `moo-ui`), der alle Daten- (`.ron`/`.json`) und i18n-Dateien gegen eine Sperrliste geschützter Begriffe (*Psilon*, *Bulrathi*, *Sakkra*, *Klackon*, *Darlok*, *Mrrshan*, *Alkari*, *Meklar*, *Silicoid*, *Trilarian*, *Gnolam*, *Elerian*, *Antaran*) prüft und bei Treffern fehlschlägt.
   - `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` und `cargo clippy --workspace --all-targets -- -D warnings` sind grün.
+
+---
+
+## [x] M35: Flotten-Inspektor & Schiffsansicht
+**Status:** Erledigt
+**Ziel:** Klick auf eine Flotte auf der Galaxiekarte, im System-Panel oder in der System-Ansicht öffnet eine dedizierte Flottenansicht mit allen einzelnen Schiffen, Sprites, Kampfwerten, Bewaffnung und Flottenbefehlen.
+
+- **Interaktion (`moo-ui`):**
+  - Klick auf ein Flotten-Sprite neben einem Stern auf der Galaxiekarte (`starmap.rs`) öffnet direkt den Flotten-Inspektor.
+  - Auch im rechten System-Panel (`system_panel.rs`) und in der System-Ansicht (`system_view.rs`) öffnet ein Klick auf eine Flotte den Flotten-Inspektor.
+- **Darstellung (`crates/moo-ui/src/views/fleet_view.rs`):**
+  - Zeigt Flottenname, Status (Orbit / Transit), Gesamtwerte und eine scrollbare Liste aller Schiffe mit Pixelart-Sprite (`48×48` NEAREST), Rumpfklasse, HP-Balken, Angriff/Schild/Panzerung/Geschwindigkeit sowie verbauten Waffen & Subsystemen.
+  - Direkte Aktionen: **Flotte bewegen** (wechselt in den Zielwahl-Modus auf der Galaxiekarte), **Schiff abspalten** (`GameCommand::SplitFleet`) und **Schiff verschrotten** (`GameCommand::ScrapShip`).
+- **i18n & Pflicht-Checks:**
+  - Vollständige DE/EN-Übersetzung ohne fehlende Glyphen; `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` und `cargo clippy --workspace --all-targets -- -D warnings` sind grün.

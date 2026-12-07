@@ -430,7 +430,7 @@ fn draw_population_and_focus_card(
                             .galaxy
                             .planet(dst.planet_id)
                             .map_or_else(|| format!("#{}", dst.id.0), |p| p.name.clone());
-                        if ui.small_button(format!("→ {name}")).clicked() {
+                        if ui.small_button(format!("-> {name}")).clicked() {
                             cmd = Some(GameCommand::TransferColonist {
                                 from_colony: colony.id,
                                 to_colony: dst.id,

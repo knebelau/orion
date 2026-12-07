@@ -173,7 +173,7 @@
   "system.fleet.move": "Bewegen",
   "system.fleet.hostile": "Feindlich",
   "system.fleet.ships_summary": "{ships} (HP {hp}, ATK {atk})",
-  "system.fleet.target_hint": "→ Klicke ein Zielsystem auf der Sternenkarte",
+  "system.fleet.target_hint": "-> Klicke ein Zielsystem auf der Sternenkarte",
   "system.fleet.incoming": "Im Anflug: {name} ({turns} R.)",
 
   "colony.own_colony": "Eigene Kolonie",
@@ -190,7 +190,7 @@
   "colony.focus.workers": "Arbeiter",
   "colony.focus.scientists": "Wissenschaftler",
   "colony.queue.heading": "Bauqueue",
-  "colony.queue.empty": "Leer (Überschuss-Produktion → Credits)",
+  "colony.queue.empty": "Leer (Überschuss-Produktion -> Credits)",
   "colony.queue.ship_prefix": "Schiff: {name}",
   "colony.queue.cancel_tooltip": "Abbrechen",
   "colony.buildings.available": "Verfügbare Gebäude",
@@ -427,14 +427,14 @@
   "designer.stat.fuel": "Reichw.: +{val}",
   "designer.refit_heading": "Schiffe umrüsten (Refit im Kolonie-Orbit):",
   "designer.refit_empty": "Keine eigenen Schiffe im Orbit einer eigenen Kolonie.",
-  "designer.refit_button": "Refit → {name} ({cost} Cr)",
+  "designer.refit_button": "Refit -> {name} ({cost} Cr)",
   "app.notice.ship_refitted": "Schiff auf '{name}' umgerüstet (-{cost} Cr).",
   "events.log.ship_refitted": "[R{turn}] Schiff auf '{name}' umgerüstet (-{cost} Cr).",
 
   "tactical.toggle": "2D-Taktik",
   "tactical.window_title": "Taktischer 2D-Raumkampf – {system}",
   "tactical.round": "Gefechtsrunde {round}",
-  "tactical.instructions": "Eigenes Schiff anklicken → blaues Feld = Bewegen, rotes Ziel = Feuern.",
+  "tactical.instructions": "Eigenes Schiff anklicken -> blaues Feld = Bewegen, rotes Ziel = Feuern.",
   "tactical.selected_unit": "Ausgewählt: {name} (HP {hp}/{max_hp}, Schild {sh}/{max_sh}, Bew. {mp}, ATK {atk})",
   "tactical.btn_retreat": "Rückzug",
   "tactical.btn_end_round": "Runde beenden",
@@ -701,7 +701,7 @@
   "market.trader_banner": "Wanderhändler '{name}': -{discount}% Rabatt auf {good} ({turns} R. übrig)!",
   "market.tag_raw": "[Rohstoff]",
   "market.tag_processed": "[Verarbeitet]",
-  "market.chain_info": "Kette: {inputs} → 1× {output} (Gebäude: {building})",
+  "market.chain_info": "Kette: {inputs} -> 1× {output} (Gebäude: {building})",
   "events.log.trader_arrived": "[R{turn}] Wanderhändler eingetroffen: -{discount}% auf {good}!",
 
   "mega.heading": "Megastruktur",
@@ -714,7 +714,7 @@
 
   "sysview.open_button": "System-Ansicht",
   "sysview.title": "Sternensystem – {name}",
-  "sysview.back_to_galaxy": "← Zurück zur Galaxie",
+  "sysview.back_to_galaxy": "< Zurück zur Galaxie",
   "sysview.click_open_colony": "Klick: Planeten-Oberfläche öffnen",
   "sysview.click_colonize": "Klick: Planet kolonisieren",
   "sysview.hint": "Klicke auf eine eigene Kolonie für die Planeten-Oberfläche (ESC = Zurück zur Galaxie).",
@@ -722,5 +722,18 @@
   "panorama.empty_hint": "Noch keine Gebäude auf der Oberfläche – baue Farmen, Fabriken oder Labore!",
   "panorama.btn_demolish": "Abreißen (+{refund} Cr)",
   "panorama.click_hint": "Klick auf Gebäude = Auswählen / Abreißen",
-  "events.log.building_demolished": "[R{turn}] Gebäude abgerissen: {name} (+{refund} Cr)."
+  "events.log.building_demolished": "[R{turn}] Gebäude abgerissen: {name} (+{refund} Cr).",
+
+  "fleet_view.title": "Flotten-Inspektor – {name}",
+  "fleet_view.status_orbit": "Im Orbit von {system}",
+  "fleet_view.status_transit": "Unterwegs nach {system} ({turns} R.)",
+  "fleet_view.summary": "{count} Schiffe | Gesamt-HP: {hp} | Angriff: {atk} | Tempo: {speed}",
+  "fleet_view.ship_stats": "Angriff: {atk} | Schilde: {shields} | Panzerung: {armor} | Tempo: {speed}",
+  "fleet_view.weapons": "Waffen: {list}",
+  "fleet_view.systems": "Systeme: {list}",
+  "fleet_view.badge_colony": "[Kolonieschiff]",
+  "fleet_view.btn_move": "Bewegen",
+  "fleet_view.btn_inspect": "Schiffe",
+  "fleet_view.btn_split": "Abspalten",
+  "fleet_view.btn_scrap": "Verschrotten"
 }
