@@ -201,7 +201,7 @@ pub fn draw_planet_screen(
                         command = Some(cmd);
                     }
                     ui.add_space(10.0);
-                    draw_built_structures_card(ui, engine, i18n, colony);
+                    draw_built_structures_card(ui, engine, sprites, i18n, colony);
                 });
         } else {
             ui.columns(2, |columns| {
@@ -214,7 +214,7 @@ pub fn draw_planet_screen(
                             command = Some(cmd);
                         }
                         ui.add_space(10.0);
-                        draw_built_structures_card(ui, engine, i18n, colony);
+                        draw_built_structures_card(ui, engine, sprites, i18n, colony);
                     });
 
                 // Rechte Spalte
@@ -435,6 +435,7 @@ fn draw_population_and_focus_card(
 fn draw_built_structures_card(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     colony: &Colony,
 ) {
@@ -452,12 +453,19 @@ fn draw_built_structures_card(
         } else {
             for building_id in &colony.buildings {
                 if let Some(def) = engine.db().building(building_id) {
-                    ui.label(RichText::new(format!("• {}", i18n.building_name(def))).strong());
-                    ui.label(
-                        RichText::new(building_bonus_summary(def, i18n))
-                            .small()
-                            .color(Color32::from_rgb(165, 185, 210)),
-                    );
+                    ui.horizontal(|ui| {
+                        if let Some(tex) = sprites.building(building_id) {
+                            ui.add(egui::Image::new((tex.id(), Vec2::splat(24.0))));
+                        }
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(i18n.building_name(def)).strong());
+                            ui.label(
+                                RichText::new(building_bonus_summary(def, i18n))
+                                    .small()
+                                    .color(Color32::from_rgb(165, 185, 210)),
+                            );
+                        });
+                    });
                     ui.add_space(3.0);
                 }
             }

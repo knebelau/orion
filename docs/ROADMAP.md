@@ -455,8 +455,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M30: Pixelart-Grafik-Pipeline (Schiffe, Gebäude, Planetenoberflächen & Dyson-Sphäre)
-**Status:** Offen
+## [x] M30: Pixelart-Grafik-Pipeline (Schiffe, Gebäude, Planetenoberflächen & Dyson-Sphäre)
+**Status:** Erledigt
 **Ziel:** Platzhalter-Formen durch gestochen scharfe Pixelart-Sprites ersetzen, ohne `moo-core` anzufassen.
 
 - **Assets (`assets/sprites/`):**
