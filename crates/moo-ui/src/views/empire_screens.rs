@@ -12,6 +12,39 @@ pub enum EmpireTab {
     Colonies,
     Fleets,
     Planets,
+    History,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HistoryMetric {
+    #[default]
+    Population,
+    Colonies,
+    Research,
+    Credits,
+    FleetPower,
+}
+
+impl HistoryMetric {
+    fn i18n_key(self) -> &'static str {
+        match self {
+            Self::Population => "empire.history.metric.population",
+            Self::Colonies => "empire.history.metric.colonies",
+            Self::Research => "empire.history.metric.research",
+            Self::Credits => "empire.history.metric.credits",
+            Self::FleetPower => "empire.history.metric.fleet_power",
+        }
+    }
+
+    fn extract(self, m: &moo_core::EmpireTurnMetrics) -> f32 {
+        match self {
+            Self::Population => m.population as f32,
+            Self::Colonies => m.colonies as f32,
+            Self::Research => m.research_per_turn as f32,
+            Self::Credits => m.credits_per_turn as f32,
+            Self::FleetPower => m.fleet_power as f32,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -24,7 +57,7 @@ pub enum ColonySortBy {
     Credits,
 }
 
-/// UI-lokaler Zustand für die Imperiums-Übersichts-Screens (Colonies / Fleets / Planets).
+/// UI-lokaler Zustand für die Imperiums-Übersichts-Screens (Colonies / Fleets / Planets / History).
 #[derive(Debug, Default)]
 pub struct EmpireScreensState {
     pub active_tab: EmpireTab,
@@ -33,6 +66,7 @@ pub struct EmpireScreensState {
     pub planet_search: String,
     pub only_uncolonized: bool,
     pub only_rich: bool,
+    pub history_metric: HistoryMetric,
 }
 
 /// Zeichnet das Imperiums-Management-Fenster mit den Tabs Kolonien, Flotten und Planeten.
@@ -91,6 +125,15 @@ pub fn draw_empire_screens_window(
                 {
                     ui_state.active_tab = EmpireTab::Planets;
                 }
+                if ui
+                    .selectable_label(
+                        ui_state.active_tab == EmpireTab::History,
+                        i18n.t("empire.tab.history"),
+                    )
+                    .clicked()
+                {
+                    ui_state.active_tab = EmpireTab::History;
+                }
             });
 
             ui.separator();
@@ -121,6 +164,9 @@ pub fn draw_empire_screens_window(
                         *selected_system = Some(sys_id);
                         close_window = true;
                     }
+                }
+                EmpireTab::History => {
+                    draw_history_tab(ui, engine, i18n, ui_state);
                 }
             }
         });
@@ -522,4 +568,189 @@ fn draw_planets_tab(
         });
 
     focus_system
+}
+
+fn empire_chart_color(index: usize) -> Color32 {
+    const PALETTE: &[Color32] = &[
+        Color32::from_rgb(70, 216, 255),  // Spieler (Cyan)
+        Color32::from_rgb(255, 195, 75),  // KI 1 (Gold)
+        Color32::from_rgb(255, 105, 115), // KI 2 (Koralle)
+        Color32::from_rgb(105, 232, 145), // KI 3 (Smaragd)
+        Color32::from_rgb(195, 135, 255), // KI 4 (Violett)
+        Color32::from_rgb(255, 145, 75),  // KI 5 (Bernstein)
+        Color32::from_rgb(155, 195, 255), // KI 6 (Eisblau)
+    ];
+    PALETTE[index % PALETTE.len()]
+}
+
+fn draw_history_tab(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+    ui_state: &mut EmpireScreensState,
+) {
+    ui.horizontal_wrapped(|ui| {
+        for metric in [
+            HistoryMetric::Population,
+            HistoryMetric::Colonies,
+            HistoryMetric::Research,
+            HistoryMetric::Credits,
+            HistoryMetric::FleetPower,
+        ] {
+            if ui
+                .selectable_label(ui_state.history_metric == metric, i18n.t(metric.i18n_key()))
+                .clicked()
+            {
+                ui_state.history_metric = metric;
+            }
+        }
+    });
+    ui.add_space(8.0);
+    draw_history_chart(ui, engine, i18n, ui_state.history_metric, 280.0);
+}
+
+/// Zeichnet ein mehrfarbiges Liniendiagramm für die Imperiums-Chronik (M59).
+pub fn draw_history_chart(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+    metric: HistoryMetric,
+    chart_height: f32,
+) {
+    let state = engine.state();
+    let history = &state.history;
+    if history.is_empty() {
+        ui.weak(i18n.t("empire.history.empty"));
+        return;
+    }
+
+    // Reiche sammeln (Spieler + KI-Reiche)
+    let mut series: Vec<(moo_core::EmpireId, String, Color32)> = Vec::new();
+    series.push((
+        state.empire.id,
+        state.empire.name.clone(),
+        empire_chart_color(0),
+    ));
+    for (idx, ai) in state.ai_empires.iter().enumerate() {
+        series.push((ai.id, ai.name.clone(), empire_chart_color(idx + 1)));
+    }
+
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width().max(200.0), chart_height),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, Color32::from_rgb(10, 15, 26));
+    painter.rect_stroke(
+        rect,
+        6.0,
+        egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(95, 130, 175, 95)),
+        egui::StrokeKind::Inside,
+    );
+
+    let pad_l = 42.0_f32;
+    let pad_r = 14.0_f32;
+    let pad_t = 14.0_f32;
+    let pad_b = 24.0_f32;
+    let plot = egui::Rect::from_min_max(
+        egui::Pos2::new(rect.min.x + pad_l, rect.min.y + pad_t),
+        egui::Pos2::new(rect.max.x - pad_r, rect.max.y - pad_b),
+    );
+
+    let mut min_val = 0.0_f32;
+    let mut max_val = 1.0_f32;
+    for snap in history {
+        for m in &snap.empires {
+            let v = metric.extract(m);
+            if v < min_val {
+                min_val = v;
+            }
+            if v > max_val {
+                max_val = v;
+            }
+        }
+    }
+    let val_span = (max_val - min_val).max(1.0);
+
+    // Horizontale Hilfslinien + Y-Achsen-Werte
+    let grid_steps = 4;
+    for i in 0..=grid_steps {
+        let frac = i as f32 / grid_steps as f32;
+        let y = plot.max.y - frac * plot.height();
+        painter.line_segment(
+            [egui::Pos2::new(plot.min.x, y), egui::Pos2::new(plot.max.x, y)],
+            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(120, 145, 180, 40)),
+        );
+        let label_v = min_val + frac * val_span;
+        painter.text(
+            egui::Pos2::new(plot.min.x - 6.0, y),
+            egui::Align2::RIGHT_CENTER,
+            format!("{:.0}", label_v),
+            egui::FontId::proportional(10.0),
+            Color32::from_rgb(160, 178, 205),
+        );
+    }
+
+    // X-Achsen-Beschriftung (erste & letzte Runde)
+    let first_turn = history.first().map_or(1, |s| s.turn);
+    let last_turn = history.last().map_or(1, |s| s.turn);
+    painter.text(
+        egui::Pos2::new(plot.min.x, plot.max.y + 6.0),
+        egui::Align2::LEFT_TOP,
+        format!("R{first_turn}"),
+        egui::FontId::proportional(10.0),
+        Color32::from_rgb(160, 178, 205),
+    );
+    painter.text(
+        egui::Pos2::new(plot.max.x, plot.max.y + 6.0),
+        egui::Align2::RIGHT_TOP,
+        format!("R{last_turn}"),
+        egui::FontId::proportional(10.0),
+        Color32::from_rgb(160, 178, 205),
+    );
+
+    // Kurven pro Imperium zeichnen
+    let n_pts = history.len();
+    for (emp_id, _, color) in &series {
+        let mut pts = Vec::with_capacity(n_pts);
+        for (idx, snap) in history.iter().enumerate() {
+            if let Some(m) = snap.empires.iter().find(|e| e.empire_id == *emp_id) {
+                let x = if n_pts <= 1 {
+                    plot.center().x
+                } else {
+                    plot.min.x + (idx as f32 / (n_pts - 1) as f32) * plot.width()
+                };
+                let y = plot.max.y - ((metric.extract(m) - min_val) / val_span) * plot.height();
+                pts.push(egui::Pos2::new(x, y));
+            }
+        }
+        if pts.len() >= 2 {
+            painter.add(egui::Shape::line(
+                pts.clone(),
+                egui::Stroke::new(2.0_f32, *color),
+            ));
+        }
+        if let Some(&last_pt) = pts.last() {
+            painter.circle_filled(last_pt, 3.2_f32, *color);
+        }
+    }
+
+    // Kompakte Legende unter dem Graphen
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| {
+        let last_snap = history.last();
+        for (emp_id, name, color) in &series {
+            let latest = last_snap
+                .and_then(|s| s.empires.iter().find(|e| e.empire_id == *emp_id))
+                .map_or(0.0, |m| metric.extract(m));
+            let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+            ui.painter().circle_filled(dot_rect.center(), 4.0, *color);
+            ui.label(
+                RichText::new(format!("{name}: {:.0}", latest))
+                    .small()
+                    .color(*color),
+            );
+            ui.add_space(8.0);
+        }
+    });
 }

@@ -74,6 +74,24 @@ pub struct GameResult {
     pub turn: u32,
 }
 
+/// Kennzahlen eines einzelnen Reiches zu einem Runden-Zeitpunkt (M59: Imperiums-Chronik).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EmpireTurnMetrics {
+    pub empire_id: EmpireId,
+    pub colonies: u32,
+    pub population: u32,
+    pub credits_per_turn: i32,
+    pub research_per_turn: i32,
+    pub fleet_power: u32,
+}
+
+/// Rundenweiser Statistik-Schnappschuss aller Reiche für Verlaufsgraphen (M59).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnSnapshot {
+    pub turn: u32,
+    pub empires: Vec<EmpireTurnMetrics>,
+}
+
 /// Vollständiger, serialisierbarer Spielzustand von `moo-core`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameState {
@@ -120,6 +138,8 @@ pub struct GameState {
     pub rally_fleets: BTreeSet<FleetId>,
     #[serde(default)]
     pub auto_explore_fleets: BTreeSet<FleetId>,
+    #[serde(default)]
+    pub history: Vec<TurnSnapshot>,
     #[serde(default)]
     pub crisis: CrisisState,
     pub relations: Vec<DiplomaticRelation>,
@@ -430,6 +450,7 @@ impl GameState {
             megastructures: BTreeMap::new(),
             rally_fleets: BTreeSet::new(),
             auto_explore_fleets: BTreeSet::new(),
+            history: Vec::new(),
             crisis: CrisisState::default(),
             relations,
             game_result: None,
@@ -950,6 +971,75 @@ impl GameState {
         }
         income
     }
+
+    /// Erfasst die aktuellen Kennzahlen aller Reiche für die Imperiums-Chronik (M59).
+    pub fn record_history_snapshot(&mut self, db: &GameDatabase) {
+        let mut empire_ids = Vec::with_capacity(1 + self.ai_empires.len());
+        empire_ids.push(self.empire.id);
+        for ai in &self.ai_empires {
+            empire_ids.push(ai.id);
+        }
+
+        let player_income = self.empire_income(db);
+        let mut entries = Vec::with_capacity(empire_ids.len());
+        for emp_id in empire_ids {
+            let mut colonies = 0_u32;
+            let mut population = 0_u32;
+            let mut credits_per_turn = 0_i32;
+            let mut research_per_turn = 0_i32;
+
+            if emp_id == self.empire.id {
+                for c in &self.colonies {
+                    if c.owner == emp_id {
+                        colonies += 1;
+                        population += c.population;
+                    }
+                }
+                credits_per_turn = player_income.credits_per_turn;
+                research_per_turn = player_income.research_per_turn;
+            } else if let Some(ai) = self.ai_empires.iter().find(|e| e.id == emp_id) {
+                for c in &self.colonies {
+                    if c.owner == emp_id {
+                        colonies += 1;
+                        population += c.population;
+                        if let Some(planet) = self.galaxy.planet(c.planet_id) {
+                            let y = c.yields_with_economy(planet, db, &ai.modifiers, ai.tax_rate);
+                            credits_per_turn += y.credits;
+                            research_per_turn += y.research;
+                        }
+                    }
+                }
+            }
+
+            let fleet_power: u32 = self
+                .fleets
+                .iter()
+                .filter(|f| f.owner == emp_id)
+                .map(|f| f.total_attack() + f.total_hp() / 4)
+                .sum();
+
+            entries.push(EmpireTurnMetrics {
+                empire_id: emp_id,
+                colonies,
+                population,
+                credits_per_turn,
+                research_per_turn,
+                fleet_power,
+            });
+        }
+
+        let snap = TurnSnapshot {
+            turn: self.turn,
+            empires: entries,
+        };
+        if let Some(last) = self.history.last_mut() {
+            if last.turn == self.turn {
+                *last = snap;
+                return;
+            }
+        }
+        self.history.push(snap);
+    }
 }
 
 #[cfg(test)]
@@ -1229,5 +1319,43 @@ mod tests {
         let json = engine.state().to_json().expect("serialize");
         let loaded = GameState::from_json(&json).expect("deserialize");
         assert!(loaded.is_auto_exploring(scout_id));
+    }
+
+    #[test]
+    fn history_records_turn_snapshots_and_survives_save_load() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        assert_eq!(engine.state().history.len(), 1);
+        assert_eq!(engine.state().history[0].turn, 1);
+
+        for _ in 0..3 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("resolve event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("end turn");
+        }
+
+        assert_eq!(engine.state().history.len(), 4);
+        assert_eq!(engine.state().history.last().expect("last").turn, 4);
+        let player_id = engine.state().empire.id;
+        let last_player = engine
+            .state()
+            .history
+            .last()
+            .expect("last")
+            .empires
+            .iter()
+            .find(|e| e.empire_id == player_id)
+            .expect("player metrics");
+        assert!(last_player.colonies >= 1);
+        assert!(last_player.population >= 1);
+
+        let json = engine.state().to_json().expect("serialize");
+        let loaded = GameState::from_json(&json).expect("deserialize");
+        assert_eq!(loaded.history, engine.state().history);
     }
 }

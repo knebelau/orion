@@ -437,7 +437,7 @@ pub fn draw_game_over_modal(
     };
     let kind_text = i18n.victory_kind(result.kind);
 
-    let modal_w = UiLayout::from_ctx(ctx).card_width(420.0);
+    let modal_w = UiLayout::from_ctx(ctx).card_width(540.0);
 
     egui::Window::new(title)
         .id(egui::Id::new("orion_game_over_modal"))
@@ -467,6 +467,18 @@ pub fn draw_game_over_modal(
                         ("turn", &result.turn.to_string()),
                     ],
                 ));
+            }
+            if !engine.state().history.is_empty() {
+                ui.add_space(8.0);
+                ui.separator();
+                ui.label(RichText::new(i18n.t("gameover.history_heading")).strong());
+                crate::views::empire_screens::draw_history_chart(
+                    ui,
+                    engine,
+                    i18n,
+                    crate::views::empire_screens::HistoryMetric::Population,
+                    150.0,
+                );
             }
             ui.add_space(12.0);
             if ui

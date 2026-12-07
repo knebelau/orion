@@ -75,8 +75,8 @@ pub use race::{
 };
 pub use save::{SaveFile, CURRENT_SAVE_VERSION};
 pub use state::{
-    ExplorationState, GameResult, GameState, VictoryKind, AI_EMPIRE_ID, BASE_DETECTION_RADIUS,
-    BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
+    EmpireTurnMetrics, ExplorationState, GameResult, GameState, TurnSnapshot, VictoryKind,
+    AI_EMPIRE_ID, BASE_DETECTION_RADIUS, BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
 };
 pub use tactical::{
     TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
@@ -101,17 +101,17 @@ impl GameEngine {
     /// Erstellt eine neue `GameEngine` anhand einer `GameConfig`.
     pub fn from_config(config: &GameConfig) -> Result<Self, DataError> {
         let db = GameDatabase::load_embedded()?;
-        let state = GameState::from_config_with_db(config, &db);
+        let mut state = GameState::from_config_with_db(config, &db);
+        state.record_history_snapshot(&db);
         Ok(Self { state, db })
     }
 
     /// Erstellt eine `GameEngine` mit einer bereits geladenen `GameDatabase` (z. B. für Tests).
     #[must_use]
     pub fn with_database(seed: u64, db: GameDatabase) -> Self {
-        Self {
-            state: GameState::new(seed),
-            db,
-        }
+        let mut state = GameState::new(seed);
+        state.record_history_snapshot(&db);
+        Self { state, db }
     }
 
     /// Liefert eine unveränderliche Referenz auf den aktuellen Spielzustand.
@@ -417,6 +417,7 @@ impl GameEngine {
                 }
 
                 self.state = GameState::with_system_count(seed, system_count);
+                self.state.record_history_snapshot(&self.db);
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
             GameCommand::NewGameWithConfig { config } => {
@@ -426,6 +427,7 @@ impl GameEngine {
                 let seed = config.resolved_seed();
                 let system_count = config.effective_system_count();
                 self.state = GameState::from_config_with_db(&config, &self.db);
+                self.state.record_history_snapshot(&self.db);
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
             GameCommand::LoadGame { serialized_state } => self.load_from_ron(&serialized_state),
@@ -2259,6 +2261,7 @@ impl GameEngine {
         }
 
         self.state.turn += 1;
+        self.state.record_history_snapshot(&self.db);
 
         // 4. Events für Erkundungen, Tech-Abschluss und Rundenstart auswerten.
         for system_id in newly_explored_systems {

@@ -859,8 +859,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M59: Imperiums-Chronik & Verlaufsgraphen (History & Endgame-Statistik)
-**Status:** Offen
+## [x] M59: Imperiums-Chronik & Verlaufsgraphen (History & Endgame-Statistik)
+**Status:** Erledigt
 **Ziel:** Rundenweise Verlaufsdaten aller bekannten Reiche aufzeichnen und als übersichtliche Liniendiagramme während des Spiels sowie bei Sieg/Niederlage darstellen.
 
 - **Core (`crates/moo-core`):**
