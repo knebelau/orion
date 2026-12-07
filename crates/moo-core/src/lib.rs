@@ -44,8 +44,8 @@ pub use config::{
 };
 pub use data::{
     BuildingDef, BuildingId, DataError, GameDatabase, HullBlueprintSlot, HullDef, HullId,
-    HullSlotKind, ShipSystemDef, ShipSystemId, ShipSystemSlot, TechDef, TechId, WeaponDef,
-    WeaponId,
+    HullSlotKind, ShipSystemDef, ShipSystemId, ShipSystemSlot, TechDef, TechId, TechRarity,
+    WeaponDef, WeaponId,
 };
 pub use diplomacy::{
     CrisisState, DiplomaticRelation, DiplomaticStance, MidGameCrisisKind, MidGameCrisisState,

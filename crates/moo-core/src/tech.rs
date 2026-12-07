@@ -780,4 +780,54 @@ mod tests {
         let slots = &engine.state().empire.research.active_slots;
         assert!(slots.values().all(|(_, prog)| *prog > 0));
     }
+
+    #[test]
+    fn rare_and_dangerous_techs_grant_strong_bonuses_and_validate() {
+        use crate::TechRarity;
+        let mut engine = test_engine();
+        let rare_count = engine
+            .db()
+            .techs
+            .iter()
+            .filter(|t| t.rarity == TechRarity::Rare)
+            .count();
+        let danger_count = engine
+            .db()
+            .techs
+            .iter()
+            .filter(|t| t.rarity == TechRarity::Dangerous)
+            .count();
+        assert!(rare_count >= 2 && danger_count >= 2);
+
+        let base_range = engine.player_fuel_range();
+        let base_rp_mod = engine
+            .state()
+            .empire
+            .effective_modifiers()
+            .research_per_scientist_bonus;
+
+        let mut st = engine.state().clone();
+        st.empire
+            .research
+            .unlock_external(TechId("spacetime_folding".to_string()));
+        st.empire
+            .research
+            .unlock_external(TechId("sentient_ai_matrix".to_string()));
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        assert!(engine.player_fuel_range() >= base_range + 150.0);
+        assert_eq!(
+            engine
+                .state()
+                .empire
+                .effective_modifiers()
+                .research_per_scientist_bonus,
+            base_rp_mod + 2
+        );
+    }
 }

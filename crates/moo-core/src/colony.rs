@@ -196,6 +196,27 @@ impl Empire {
         for res in &self.active_resolutions {
             mods = combine_modifiers(mods, res.modifiers());
         }
+        // M82: Passive Boni aus seltenen & gefährlichen Technologien
+        if self
+            .research
+            .is_unlocked(&crate::TechId("vacuum_zero_extractor".to_string()))
+        {
+            mods.credits_per_pop_bonus += 1;
+            mods.production_per_worker_bonus += 1;
+        }
+        if self
+            .research
+            .is_unlocked(&crate::TechId("sentient_ai_matrix".to_string()))
+        {
+            mods.research_per_scientist_bonus += 2;
+        }
+        if self
+            .research
+            .is_unlocked(&crate::TechId("void_rift_harness".to_string()))
+        {
+            mods.combat_attack_bonus_pct += 25;
+            mods.credits_per_pop_bonus += 2;
+        }
         mods
     }
 

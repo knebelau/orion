@@ -138,6 +138,17 @@ pub struct BuildingDef {
 }
 
 /// Statische Definition einer Technologie.
+/// Seltenheits- und Risikostufe einer Technologie (M82).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum TechRarity {
+    #[default]
+    Common,
+    /// Seltene Schlüsseltechnologie (violett hervorgehoben).
+    Rare,
+    /// Gefährliche Spitzentechnologie mit enormem Bonus & Krisenrisiko (rot hervorgehoben).
+    Dangerous,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechDef {
     pub id: TechId,
@@ -155,6 +166,9 @@ pub struct TechDef {
     #[serde(default)]
     pub required_tier_group: Option<String>,
     pub prerequisites: Vec<TechId>,
+    /// Seltenheits- & Risikostufe (M82).
+    #[serde(default)]
+    pub rarity: TechRarity,
 }
 
 /// Typ eines visuellen Modul-Slots im Rumpf-Blueprint-Raster (M61).

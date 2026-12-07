@@ -893,6 +893,12 @@ impl GameState {
             {
                 range += FUSION_POWER_RANGE_BONUS;
             }
+            if empire
+                .research
+                .is_unlocked(&TechId("spacetime_folding".to_string()))
+            {
+                range += 150.0;
+            }
         }
         // M75: Fertiggestellte Sprungtor-Netzwerke erweitern die Reichweite um +250 je Tor
         let jump_gates = self

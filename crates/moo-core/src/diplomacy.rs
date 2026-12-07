@@ -444,8 +444,21 @@ pub fn advance_diplomacy_turn(state: &mut GameState) -> (i32, Vec<(EmpireId, i32
 pub fn advance_crisis_turn(state: &mut GameState) -> Vec<GameEvent> {
     let mut events = Vec::new();
 
-    // 1. Ausbruch ab Runde CRISIS_START_TURN am äußersten Galaxierand
-    if !state.crisis.spawned && state.turn >= CRISIS_START_TURN {
+    // 1. Ausbruch ab Runde CRISIS_START_TURN (bei gefährlichen Techs 10 Runden früher, M82)
+    let has_dangerous_tech = state
+        .empire
+        .research
+        .is_unlocked(&TechId("sentient_ai_matrix".to_string()))
+        || state
+            .empire
+            .research
+            .is_unlocked(&TechId("void_rift_harness".to_string()));
+    let effective_crisis_turn = if has_dangerous_tech {
+        CRISIS_START_TURN.saturating_sub(10)
+    } else {
+        CRISIS_START_TURN
+    };
+    if !state.crisis.spawned && state.turn >= effective_crisis_turn {
         if let Some(home) = state.galaxy.systems.first() {
             let hx = home.x;
             let hy = home.y;

@@ -554,4 +554,48 @@
         tier: 6,
         prerequisites: ["megastructure_engineering", "temporal_shields"],
     ),
+
+    // =========================================================================
+    // 10. SELTENE & GEFÄHRLICHE TECHNOLOGIEN (M82)
+    // =========================================================================
+    (
+        id: "spacetime_folding",
+        name: "Raumzeit-Faltung",
+        category: "Antrieb",
+        description: "Seltene Faltantriebs-Theorie erhöht die galaktische Reichweite um +150.",
+        cost: 620,
+        tier: 5,
+        prerequisites: ["quantum_drives"],
+        rarity: Rare,
+    ),
+    (
+        id: "vacuum_zero_extractor",
+        name: "Vakuum-Nullpunkt-Extraktor",
+        category: "Energie",
+        description: "Seltene Energiegewinnung aus dem Quantenvakuum (+1 Credits/Bev., +1 Prod./Arb.).",
+        cost: 640,
+        tier: 5,
+        prerequisites: ["zero_point_cells"],
+        rarity: Rare,
+    ),
+    (
+        id: "sentient_ai_matrix",
+        name: "Bewusste KI-Matrix",
+        category: "Computer",
+        description: "Gefährliche Super-KI (+2 Forschung/Wiss.) – beschleunigt galaktische Krisen!",
+        cost: 660,
+        tier: 5,
+        prerequisites: ["quantum_computing"],
+        rarity: Dangerous,
+    ),
+    (
+        id: "void_rift_harness",
+        name: "Leeren-Riss-Konverter",
+        category: "Kraftfelder",
+        description: "Gefährliche Leeren-Energie (+25 % Flotten-Angriff, +2 Cr/Bev.) – zieht Krisen an!",
+        cost: 940,
+        tier: 6,
+        prerequisites: ["temporal_shields"],
+        rarity: Dangerous,
+    ),
 ]

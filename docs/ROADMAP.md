@@ -1039,8 +1039,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M82: Seltene & Gefährliche Technologien
-**Status:** Offen
+## [x] M82: Seltene & Gefährliche Technologien
+**Status:** Erledigt
 **Ziel:** Besondere seltene (violett) und gefährliche (rot) Schlüsseltechnologien (z. B. *Raumzeit-Faltung*, *Bewusste KI-Matrix*, *Vakuum-Nullpunkt-Extraktor*), die über Anomalien, Relikte oder Ethiken freigeschaltet werden — mit enormen Boni, aber spürbarem Krisen-/Rebellionsrisiko.
 
 ---

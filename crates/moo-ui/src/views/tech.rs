@@ -539,6 +539,11 @@ fn draw_tech_tree_graph(
                         Color32::from_rgb(145, 152, 170),
                     ),
                 };
+                let border = match tech.rarity {
+                    moo_core::TechRarity::Rare => Color32::from_rgb(195, 125, 255),
+                    moo_core::TechRarity::Dangerous => Color32::from_rgb(255, 85, 85),
+                    moo_core::TechRarity::Common => border,
+                };
 
                 painter.rect_filled(r, 5.0, bg);
                 painter.rect_stroke(
