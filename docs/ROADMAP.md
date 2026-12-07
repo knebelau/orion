@@ -1003,3 +1003,13 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Performante, deterministische Sternen- & Hyperraum-Generierung sowie erweiterte eindeutige Sternennamen für bis zu 1.000 Systeme + Unit-Tests.
 - **UI (`crates/moo-ui/src/views/starmap.rs`, `menu.rs`, `i18n`):**
   - Erweiterter Zoom-Bereich (`MIN_ZOOM = 0.04`), flüssiges Viewport-Culling und DE/EN-Übersetzungen für die 3 neuen Größen.
+
+---
+
+## [ ] M78: Organische Gebäude-Platzierung im Planeten-Panorama
+**Status:** Offen
+**Ziel:** Gebäude werden nicht mehr einfach nur unten in einer starren Reihe aufgereiht, sondern landschafts- und kontextgerecht in das Planeten-Panorama eingebettet (z. B. Orbit-Strukturen wie *Sternenbasis* & *Orbitalwerft* am Himmel/Orbit, Forschung & Monumente auf Anhöhen/Horizont, Industrie & Farmen in passenden Tiefenebenen mit perspektivischer Skalierung und Boden-Schatten).
+
+- **UI (`crates/moo-ui/src/views/planet_screen.rs`):**
+  - Ersetzen des starren 2-Reihen-Bodenrasters durch definierte, überlappungsfreie Ankerpunkte pro Gebäude-Kategorie bzw. Ebene (Orbit/Himmel, Hintergrund-Horizont, Mittelgrund, Vordergrund) inkl. tiefenabhängiger Skalierung (kleiner im Hintergrund, größer im Vordergrund) und passendem Bodenschatten.
+  - Unit-Test aktualisieren, damit weiterhin alle 16 Gebäude auf Desktop und Mobile sauber, überlappungsfrei und innerhalb der Panorama-Fläche platziert werden.
