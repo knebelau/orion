@@ -467,3 +467,34 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Fallback auf die bisherigen geometrischen Formen, falls ein Sprite fehlt.
   - Planeten-Screen zeigt die Planetenoberfläche als Pixelart-Hintergrund mit den gebauten Gebäuden.
 - **Akzeptanzkriterium:** Alle Sprites rendern scharf in WASM/GitHub Pages ohne spürbare Ladeverzögerung.
+
+---
+
+## [ ] M31: System-Ansicht (Stern & Umlaufbahnen wie in MoO2)
+**Status:** Offen
+**Ziel:** Klick auf ein Sternensystem öffnet eine visuelle System-Ansicht mit dem zentralen Stern und allen Planeten auf ihren Umlaufbahnen.
+
+- **Navigation (`moo-ui`):**
+  - Neue Ansicht `View::System(SystemId)` zwischen Galaxiekarte und Planeten-Screen (inkl. „Zurück zur Galaxie“-Button / ESC-Taste).
+- **Darstellung (`egui::Painter` in `moo-ui`):**
+  - Zentraler Stern (links oder mittig) in der jeweiligen Spektralklassen-Farbe mit leichtem Glow-Effekt.
+  - Sichtbare Umlaufbahnen (Orbits) mit allen Planeten des Systems, skaliert nach Planetengröße und eingefärbt nach Biom (Terran, Wüste, Eis, Gasriese, Toxisch etc.).
+  - Visuelle Indikatoren pro Planet: Kolonie-Status (Besitzer-Flagge/Farbring), Bevölkerung, ggf. Asteroidengürtel oder Raumstation im Orbit.
+  - Hover zeigt kompakten Tooltip (Biom, Größe, Reichtum, Gravitation); Klick auf einen kolonisierten Planeten öffnet die **Planeten-Oberfläche (M32)**, Klick auf einen unbesiedelten Planeten zeigt Kolonisierungs-Optionen (falls Kolonieschiff im System).
+- **Mobile-Support:** Auf schmalen Bildschirmen vertikale oder horizontal scrollbare Planeten-Reihe mit Touch-freundlichen Klickflächen.
+
+---
+
+## [ ] M32: Planeten-Oberfläche & Gebäude-Panorama (MoO2 / Civ-3-Ansicht)
+**Status:** Offen
+**Ziel:** Statt einer reinen Textliste zeigt der Planeten-Screen eine visuelle Landschaft mit allen gebauten Gebäuden auf der Oberfläche.
+
+- **Data / Layout (`moo-ui`):**
+  - Jedes Gebäude aus `buildings.ron` bekommt eine feste oder deterministische Position/Slot-Kategorie auf der Oberfläche (z. B. *Orbit* für Raumhafen/Schilde, *Horizont/Berge* für Minen/Kraftwerke, *Ebene/Stadt* für Fabriken, Farmen, Labore).
+- **Darstellung (`egui::Painter` in `moo-ui`):**
+  - Obere Bildschirmhälfte: Panorama-Canvas mit Himmel/Sternen, Horizont und Biom-typischer Landschaft (z. B. grüne Hügel bei Terran, Dünen bei Wüste, Krater bei Ödland).
+  - Jedes auf der Kolonie gebaute Gebäude wird als erkennbares, stilisiertes Gebäude-Sprite/-Icon auf seinem Slot in der Landschaft gezeichnet (inkl. Orbit-Gebäuden im oberen Himmel).
+  - Hover über ein Gebäude in der Landschaft zeigt Name, Unterhalt und Effekt als Tooltip; Klick ermöglicht Details oder Abriss (`GameCommand::DemolishBuilding`).
+  - Untere Bildschirmhälfte: Kompakte Steuerung für Bevölkerung/Arbeiter-Zuweisung (Nahrung / Produktion / Forschung), aktuelle Bauwarteschlange und „Neues Gebäude bauen“-Auswahl.
+- **Kapselung:** Zeichenfunktion pro Slot so kapseln (`draw_building_slot`), dass Pixelart-Sprites aus `SpriteAtlas` direkt gerendert werden.
+- **Akzeptanzkriterium:** Baut man eine Fabrik oder Farm, erscheint sie nach Fertigstellung sofort sichtbar in der Planeten-Landschaft.
