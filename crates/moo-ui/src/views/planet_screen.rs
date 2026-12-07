@@ -889,15 +889,6 @@ fn draw_planet_panorama(
         0.0,
         Color32::from_rgba_unmultiplied(dark_ground.r(), dark_ground.g(), dark_ground.b(), 155),
     );
-    // Dezente Terrassen-Stufenlinie zwischen oberer und unterer Baureihe
-    let mid_terrace_y = (terrace_rect.min.y + th * 0.50).round();
-    painter.line_segment(
-        [
-            egui::Pos2::new(terrace_rect.min.x + 12.0, mid_terrace_y),
-            egui::Pos2::new(terrace_rect.max.x - 12.0, mid_terrace_y),
-        ],
-        egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(180, 210, 240, 35)),
-    );
 
     // 1b. Dezente Kolonie-Siedlungslichter am Panorama-Horizont (M47)
     let hab_count = (colony.population as usize).clamp(1, 12);
