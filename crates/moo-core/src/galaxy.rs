@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 
 /// Minimale erlaubte Anzahl an Sternensystemen pro Galaxie.
 pub const MIN_SYSTEM_COUNT: usize = 1;
-/// Maximale erlaubte Anzahl an Sternensystemen pro Galaxie (für M2-MVP).
-pub const MAX_SYSTEM_COUNT: usize = 200;
+/// Maximale erlaubte Anzahl an Sternensystemen pro Galaxie (M77: bis 1.000).
+pub const MAX_SYSTEM_COUNT: usize = 1000;
 /// Standard-Anzahl an Sternensystemen beim Spielstart.
 pub const DEFAULT_SYSTEM_COUNT: usize = 24;
 /// Garantierter Mindestabstand zwischen zwei Sternensystemen in Galaxie-Koordinaten.
@@ -326,7 +326,11 @@ impl Galaxy {
             let name = if idx < name_indices.len() {
                 STAR_NAMES[name_indices[idx]].to_string()
             } else {
-                const SUFFIXES: &[&str] = &["Alpha", "Beta", "Gamma", "Delta", "Prime"];
+                const SUFFIXES: &[&str] = &[
+                    "Alpha", "Beta", "Gamma", "Delta", "Prime", "Epsilon", "Zeta", "Eta", "Theta",
+                    "Iota", "Kappa", "Lambda", "Sigma", "Omega", "Major", "Minor", "Secundus",
+                    "Tertius",
+                ];
                 let base = STAR_NAMES[name_indices[idx % name_indices.len()]];
                 let tier_idx = (idx / name_indices.len()).saturating_sub(1);
                 let suffix = SUFFIXES[tier_idx % SUFFIXES.len()];

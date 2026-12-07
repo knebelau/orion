@@ -994,8 +994,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M77: Ultra-Galaxien (3 neue Mega-Größen bis 1.000 Systeme)
-**Status:** Offen
+## [x] M77: Ultra-Galaxien (3 neue Mega-Größen bis 1.000 Systeme)
+**Status:** Erledigt
 **Ziel:** Drei zusätzliche gigantische Galaxie-Größen oberhalb von *Galaktisch (180)* für epische Langzeit-Kampagnen bis zu **1.000 Sternensystemen**.
 
 - **Core (`crates/moo-core/src/config.rs`, `galaxy.rs`):**

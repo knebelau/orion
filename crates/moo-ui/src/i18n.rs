@@ -242,6 +242,9 @@ impl I18n {
             GalaxySize::Massive => "size.massive",
             GalaxySize::Colossal => "size.colossal",
             GalaxySize::Galactic => "size.galactic",
+            GalaxySize::Supercluster => "size.supercluster",
+            GalaxySize::Quadrant => "size.quadrant",
+            GalaxySize::Universe => "size.universe",
         };
         self.t(key)
     }

@@ -16,7 +16,7 @@ pub const DEFAULT_AI_COUNT: usize = 1;
 /// Deterministischer Fallback-Seed, falls `GameConfig::seed` `None` ist.
 pub const DEFAULT_GAME_SEED: u64 = 42;
 
-/// Vordefinierte Galaxie-Größen für das „Neues Spiel“-Setup (M46: inkl. 3 Mega-Stufen).
+/// Vordefinierte Galaxie-Größen für das „Neues Spiel“-Setup (M46/M77: bis 1.000 Systeme).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum GalaxySize {
     Small,
@@ -27,12 +27,15 @@ pub enum GalaxySize {
     Massive,
     Colossal,
     Galactic,
+    Supercluster,
+    Quadrant,
+    Universe,
 }
 
 impl GalaxySize {
     /// Alle verfügbaren Galaxie-Größen in aufsteigender Reihenfolge.
     #[must_use]
-    pub const fn all() -> [Self; 7] {
+    pub const fn all() -> [Self; 10] {
         [
             Self::Small,
             Self::Medium,
@@ -41,6 +44,9 @@ impl GalaxySize {
             Self::Massive,
             Self::Colossal,
             Self::Galactic,
+            Self::Supercluster,
+            Self::Quadrant,
+            Self::Universe,
         ]
     }
 
@@ -55,6 +61,9 @@ impl GalaxySize {
             Self::Massive => 90,
             Self::Colossal => 130,
             Self::Galactic => 180,
+            Self::Supercluster => 320,
+            Self::Quadrant => 550,
+            Self::Universe => 1000,
         }
     }
 }
@@ -345,5 +354,25 @@ mod tests {
             engine.execute(GameCommand::EndTurn).expect("Runde läuft durch");
         }
         assert_eq!(engine.state().turn, 6);
+    }
+
+    #[test]
+    fn ultra_galaxy_universe_generates_1000_unique_systems_deterministically() {
+        use std::collections::BTreeSet;
+        assert_eq!(GalaxySize::Supercluster.system_count(), 320);
+        assert_eq!(GalaxySize::Quadrant.system_count(), 550);
+        assert_eq!(GalaxySize::Universe.system_count(), 1000);
+
+        let g1 = crate::Galaxy::generate(777, GalaxySize::Universe.system_count());
+        let g2 = crate::Galaxy::generate(777, GalaxySize::Universe.system_count());
+        assert_eq!(g1.systems.len(), 1000);
+        assert_eq!(g1, g2, "1,000-system galaxy must be deterministic");
+
+        let unique_names: BTreeSet<&str> = g1.systems.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(
+            unique_names.len(),
+            1000,
+            "All 1,000 star systems must have unique names"
+        );
     }
 }

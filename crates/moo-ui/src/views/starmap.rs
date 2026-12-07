@@ -6,7 +6,7 @@ use moo_core::{
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
-const MIN_ZOOM: f32 = 0.12;
+const MIN_ZOOM: f32 = 0.04;
 const MAX_ZOOM: f32 = 3.5;
 const CLICK_RADIUS_PX: f32 = 20.0;
 const TOUCH_CLICK_RADIUS_PX: f32 = 32.0;
@@ -410,27 +410,29 @@ pub fn draw_starmap(
             }
         }
 
-        // Systemname erst nach Erkundung anzeigen (M49/M54: Detected zeigt `?`).
-        let label_pos = pos + Vec2::new(0.0, core_radius + 11.0);
-        let label_text = if explored {
-            system.name.clone()
-        } else {
-            "?".to_string()
-        };
-        let label_color = if is_selected {
-            Color32::from_rgb(180, 240, 255)
-        } else if explored {
-            Color32::from_rgb(185, 195, 215)
-        } else {
-            Color32::from_rgb(115, 125, 145)
-        };
-        painter.text(
-            label_pos,
-            Align2::CENTER_TOP,
-            label_text,
-            FontId::proportional(12.0),
-            label_color,
-        );
+        // Systemname erst nach Erkundung anzeigen (M49/M54/M77: bei starkem Herauszoomen nur Auswahl/Hover).
+        if camera.zoom >= 0.20 || is_selected || is_hovered {
+            let label_pos = pos + Vec2::new(0.0, core_radius + 11.0);
+            let label_text = if explored {
+                system.name.clone()
+            } else {
+                "?".to_string()
+            };
+            let label_color = if is_selected {
+                Color32::from_rgb(180, 240, 255)
+            } else if explored {
+                Color32::from_rgb(185, 195, 215)
+            } else {
+                Color32::from_rgb(115, 125, 145)
+            };
+            painter.text(
+                label_pos,
+                Align2::CENTER_TOP,
+                label_text,
+                FontId::proportional(12.0),
+                label_color,
+            );
+        }
     }
 
     // Bedienhinweis unten links (auf Mobile kompakter).

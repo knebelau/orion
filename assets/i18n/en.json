@@ -218,6 +218,9 @@
   "size.massive": "Massive",
   "size.colossal": "Colossal",
   "size.galactic": "Galactic",
+  "size.supercluster": "Supercluster",
+  "size.quadrant": "Quadrant",
+  "size.universe": "Universe",
 
   "biome.barren": "Barren",
   "biome.toxic": "Toxic",
