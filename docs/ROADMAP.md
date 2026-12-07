@@ -782,3 +782,32 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - **UI (`crates/moo-ui/src/views/planet_screen.rs`):**
   - Größere, klar strukturierte Bau-Terrassen im Vordergrund der Planetenoberfläche (mehrere versetzte Bauslot-Reihen mit sauberem Abstand & Beschriftung bei Hover/Auswahl).
   - Jedes gebaute Gebäude aus der Kolonie-Liste ist sofort prominent und unverdeckt in der Planeten-Landschaft sichtbar (inkl. sinnvoller Skalierung bei vielen Gebäuden).
+
+---
+
+## [ ] M54: 3-stufiger Fog of War & schrittweise Galaxie-Erkundung
+**Status:** Offen
+**Ziel:** Aufbauend auf M49 ist zu Spielbeginn nicht mehr die gesamte Galaxie sichtbar, sondern nur das eigene Heimatsystem und die direkt angrenzenden Systeme. Der Rest der Galaxie bleibt vollständig verborgen und muss nach und nach mit Flotten aufgedeckt werden.
+
+- **Core (`crates/moo-core`):**
+  - Sichtbarkeits-Status pro Spieler und Sternensystem einführen (`ExplorationState`: `Unknown`, `Detected`, `Explored`) – sauber mit `serde` serialisierbar für Auto-Save/Export (inkl. abwärtskompatiblem Default für bestehende Spielstände).
+    - `Unknown`: Komplett verborgen (wird nicht angezeigt).
+    - `Detected`: Position und Stern sind sichtbar (als mögliches Flugziel), aber Planeten, Ressourcen und fremde Flotten bleiben unbekannt.
+    - `Explored`: System wurde besucht; Planeten und Daten sind dauerhaft bekannt.
+  - **Startzustand (`GameState::new`):**
+    - Heimatsystem startet als `Explored`.
+    - Alle direkt angrenzenden Systeme (über Hyperraum-Verbindungen bzw. innerhalb des Start-Sensorradius) starten als `Detected`.
+    - Alle übrigen Systeme starten als `Unknown`.
+  - **Aufdeck-Logik:**
+    - Erreicht eine eigene Flotte ein System, wechselt es auf `Explored` und alle direkten Nachbarsysteme dieses Sterns wechseln von `Unknown` auf `Detected`.
+    - Fremde Flotten werden nur angezeigt, wenn sie sich in aktiver Sensorreichweite einer eigenen Kolonie oder Flotte befinden.
+    - *(Vorbereitung für Erkundungs-Events)*: Beim erstmaligen Wechsel auf `Explored` einen Hook/Trigger für das `EventSystem` feuern.
+  - **Unit-Tests:** Start-Sichtbarkeit prüfen, Aufdecken bei Flottenankunft testen, sicherstellen dass Spieler A nicht die Erkundung von Spieler B sieht, sowie Save/Load-Roundtrip.
+
+- **UI (`crates/moo-ui`):**
+  - Galaxiekarte (und Minimap) rendern ausschließlich anhand des Sichtbarkeits-Status des aktiven Spielers:
+    - `Unknown`-Systeme und deren Verbindungen werden nicht gezeichnet (dunkler Weltraum / Fog of War).
+    - `Detected`-Systeme erscheinen abgedunkelt/mit `?`-Markierung („Unerforscht“); sie können als Ziel für Flotten gewählt werden, aber die System-Ansicht zeigt noch keine Planeten.
+    - `Explored`-Systeme werden voll dargestellt und öffnen wie gewohnt die System-Ansicht.
+  - Fehlende UI-Texte („Unerforscht“ / „Unexplored“, „Flotte zur Erkundung senden“) in `assets/i18n/de.json` und `assets/i18n/en.json` ergänzen.
+- **Akzeptanzkriterium:** Bei einem neuen Spiel sieht man nur das Heimatsystem und die direkten Nachbarn. Fliegt ein Schiff zu einem Nachbarstern, werden dessen Planeten und der nächste Ring an Nachbarsystemen aufgedeckt – und der Erkundungsstand überlebt einen Browser-Reload.
