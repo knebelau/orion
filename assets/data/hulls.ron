@@ -43,4 +43,16 @@
         can_colonize: false,
         required_tech: Some("fusion_power"),
     ),
+    (
+        id: "troop_transport_hull",
+        name: "Truppentransporter",
+        space: 25,
+        power: 10,
+        hit_points: 20,
+        speed: 115.0,
+        cost: 60,
+        can_colonize: false,
+        troop_capacity: 4,
+        required_tech: None,
+    ),
 ]

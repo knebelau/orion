@@ -234,6 +234,33 @@ impl EventLog {
                         outcome: *outcome,
                     })
                 }
+                GameEvent::ColonyBombarded {
+                    pop_lost,
+                    fleet_damage,
+                    ..
+                } => Some(LogEntry::Keyed {
+                    key: "events.log.colony_bombarded",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("pop", pop_lost.to_string()),
+                        ("dmg", fleet_damage.to_string()),
+                    ],
+                }),
+                GameEvent::ColonyInvaded {
+                    success,
+                    attacker_losses,
+                    ..
+                } => Some(LogEntry::Keyed {
+                    key: if *success {
+                        "events.log.colony_invaded_win"
+                    } else {
+                        "events.log.colony_invaded_loss"
+                    },
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("att", attacker_losses.to_string()),
+                    ],
+                }),
                 GameEvent::TreatyChanged {
                     target_empire,
                     new_stance,
@@ -344,7 +371,9 @@ impl EventLog {
                 | GameEvent::FleetDeparted { .. }
                 | GameEvent::FleetSplit { .. }
                 | GameEvent::FleetsMerged { .. }
-                | GameEvent::ResearchSelected { .. } => None,
+                | GameEvent::ResearchSelected { .. }
+                | GameEvent::TacticalCombatStarted { .. }
+                | GameEvent::TacticalActionPerformed { .. } => None,
             };
 
             if let Some(entry) = entry {

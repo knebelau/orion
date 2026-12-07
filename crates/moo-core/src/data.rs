@@ -165,6 +165,8 @@ pub struct HullDef {
     pub cost: i32,
     #[serde(default)]
     pub can_colonize: bool,
+    #[serde(default)]
+    pub troop_capacity: u32,
     pub required_tech: Option<TechId>,
 }
 

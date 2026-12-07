@@ -429,5 +429,22 @@
   "designer.refit_empty": "Keine eigenen Schiffe im Orbit einer eigenen Kolonie.",
   "designer.refit_button": "Refit → {name} ({cost} Cr)",
   "app.notice.ship_refitted": "Schiff auf '{name}' umgerüstet (-{cost} Cr).",
-  "events.log.ship_refitted": "[R{turn}] Schiff auf '{name}' umgerüstet (-{cost} Cr)."
+  "events.log.ship_refitted": "[R{turn}] Schiff auf '{name}' umgerüstet (-{cost} Cr).",
+
+  "tactical.toggle": "2D-Taktik",
+  "tactical.window_title": "Taktischer 2D-Raumkampf – {system}",
+  "tactical.round": "Gefechtsrunde {round}",
+  "tactical.instructions": "Eigenes Schiff anklicken → blaues Feld = Bewegen, rotes Ziel = Feuern.",
+  "tactical.selected_unit": "Ausgewählt: {name} (HP {hp}/{max_hp}, Schild {sh}/{max_sh}, Bew. {mp}, ATK {atk})",
+  "tactical.btn_retreat": "Rückzug",
+  "tactical.btn_end_round": "Runde beenden",
+  "tactical.btn_auto_resolve": "Auto-Kampf",
+  "colony.enemy_colony": "Feindliche Kolonie ({owner})",
+  "colony.btn_bombard": "Bombardieren",
+  "colony.btn_invade": "Invasion ({troops} Truppen)",
+  "colony.defense_starbase": "Sternenbasis",
+  "colony.defense_missile": "Raketenbasis",
+  "events.log.colony_bombarded": "[R{turn}] Kolonie bombardiert (-{pop} Bev., Flottenschaden {dmg}).",
+  "events.log.colony_invaded_win": "[R{turn}] Bodeninvasion erfolgreich! Kolonie erobert.",
+  "events.log.colony_invaded_loss": "[R{turn}] Bodeninvasion abgewehrt (Verluste: {att})."
 }

@@ -8,4 +8,5 @@ pub mod save_load;
 pub mod ship_designer;
 pub mod starmap;
 pub mod system_panel;
+pub mod tactical_combat;
 pub mod tech;

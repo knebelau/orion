@@ -10,6 +10,7 @@ pub mod fleet;
 pub mod galaxy;
 pub mod race;
 pub mod state;
+pub mod tactical;
 pub mod tech;
 
 pub use ai::generate_ai_commands;
@@ -53,6 +54,10 @@ pub use race::{
     CUSTOM_RACE_POINT_BUDGET,
 };
 pub use state::{GameResult, GameState, VictoryKind, AI_EMPIRE_ID};
+pub use tactical::{
+    TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
+    TACTICAL_GRID_H, TACTICAL_GRID_W,
+};
 pub use tech::{ResearchState, TechStatus};
 
 /// Zentrale, headless Spiel-Engine. Mutationen erfolgen ausschließlich über `execute`.
@@ -470,6 +475,32 @@ impl GameEngine {
                 offer_tech,
                 request_tech,
             ),
+            GameCommand::SetTacticalCombatMode { enabled } => {
+                self.state.tactical_combat_enabled = enabled;
+                Ok(vec![GameEvent::NoOpExecuted])
+            }
+            GameCommand::TacticalMove {
+                unit_id,
+                target_x,
+                target_y,
+            } => tactical::tactical_move(&mut self.state, unit_id, target_x, target_y),
+            GameCommand::TacticalFire {
+                attacker_unit_id,
+                target_unit_id,
+            } => tactical::tactical_fire(&mut self.state, attacker_unit_id, target_unit_id),
+            GameCommand::TacticalRetreat { unit_id } => {
+                tactical::tactical_retreat(&mut self.state, unit_id)
+            }
+            GameCommand::TacticalEndRound => tactical::tactical_end_round(&mut self.state),
+            GameCommand::TacticalAutoResolve => tactical::tactical_auto_resolve(&mut self.state),
+            GameCommand::BombardColony {
+                fleet_id,
+                colony_id,
+            } => tactical::bombard_colony(&mut self.state, fleet_id, colony_id),
+            GameCommand::InvadeColony {
+                fleet_id,
+                colony_id,
+            } => tactical::invade_colony(&mut self.state, fleet_id, colony_id),
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -692,6 +723,7 @@ impl GameEngine {
             power_used: preview.power_used,
             speed: preview.speed,
             can_colonize: preview.can_colonize,
+            troop_capacity: preview.troop_capacity,
         });
 
         Ok(vec![GameEvent::ShipDesignSaved {
@@ -1398,6 +1430,12 @@ impl GameEngine {
                 "Das Spiel ist bereits beendet.".to_string(),
             ));
         }
+        if self.state.active_tactical_combat.is_some() {
+            return Err(GameError::InvalidCommand(
+                "Aktive 2D-Taktikschlacht muss zuerst abgeschlossen werden.".to_string(),
+            ));
+        }
+        self.state.bombarded_fleets_this_turn.clear();
         if self.state.has_blocking_events() {
             return Err(GameError::InvalidCommand(
                 "Offenes Pflicht-Event muss zuerst entschieden werden.".to_string(),
@@ -1602,8 +1640,14 @@ impl GameEngine {
             }
         }
 
-        // 2b. Raumkämpfe in Systemen mit feindlichen Flotten auswerten.
-        events.extend(combat::resolve_system_combats(&mut self.state));
+        // 2b. Raumkämpfe in Systemen mit feindlichen Flotten/Sternenbasen auswerten.
+        if self.state.tactical_combat_enabled {
+            if let Some(ev) = tactical::start_next_tactical_battle(&mut self.state) {
+                events.push(ev);
+            }
+        } else {
+            events.extend(combat::resolve_system_combats(&mut self.state));
+        }
 
         // 2c. Diplomatie & Handelsabkommen fortschreiben.
         let (trade_bonus, ai_trade_bonuses) = diplomacy::advance_diplomacy_turn(&mut self.state);

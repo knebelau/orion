@@ -429,5 +429,22 @@
   "designer.refit_empty": "No own ships orbiting an own colony.",
   "designer.refit_button": "Refit → {name} ({cost} Cr)",
   "app.notice.ship_refitted": "Ship refitted to '{name}' (-{cost} Cr).",
-  "events.log.ship_refitted": "[T{turn}] Ship refitted to '{name}' (-{cost} Cr)."
+  "events.log.ship_refitted": "[T{turn}] Ship refitted to '{name}' (-{cost} Cr).",
+
+  "tactical.toggle": "2D Tactical",
+  "tactical.window_title": "Tactical 2D Space Combat – {system}",
+  "tactical.round": "Combat Round {round}",
+  "tactical.instructions": "Click own ship → blue tile = Move, red target = Fire.",
+  "tactical.selected_unit": "Selected: {name} (HP {hp}/{max_hp}, Shield {sh}/{max_sh}, MP {mp}, ATK {atk})",
+  "tactical.btn_retreat": "Retreat",
+  "tactical.btn_end_round": "End Round",
+  "tactical.btn_auto_resolve": "Auto-Resolve",
+  "colony.enemy_colony": "Foreign Colony ({owner})",
+  "colony.btn_bombard": "Bombard",
+  "colony.btn_invade": "Invade ({troops} Troops)",
+  "colony.defense_starbase": "Star Base",
+  "colony.defense_missile": "Missile Base",
+  "events.log.colony_bombarded": "[T{turn}] Colony bombarded (-{pop} Pop, fleet dmg {dmg}).",
+  "events.log.colony_invaded_win": "[T{turn}] Ground invasion succeeded! Colony captured.",
+  "events.log.colony_invaded_loss": "[T{turn}] Ground invasion repelled (losses: {att})."
 }

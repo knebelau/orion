@@ -281,8 +281,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M19: Taktischer 2D-Raumkampf, Sternenbasen & Planeten-Invasion
-**Status:** Offen
+## [x] M19: Taktischer 2D-Raumkampf, Sternenbasen & Planeten-Invasion
+**Status:** Erledigt
 **Ziel:** Optionaler rundenbasierter Taktikkampf im Weltraum sowie Eroberung befestigter Kolonien.
 
 - **Core (`moo-core`):**

@@ -24,6 +24,7 @@ use crate::{
         ship_designer::{draw_ship_designer_window, ShipDesignerState},
         starmap::{draw_starmap, StarmapCamera},
         system_panel::draw_system_panel,
+        tactical_combat::{draw_tactical_combat_modal, TacticalUiState},
         tech::draw_tech_window,
     },
 };
@@ -60,6 +61,7 @@ pub struct OrionApp {
     empire_screens: EmpireScreensState,
     save_load_state: SaveLoadState,
     ship_designer: ShipDesignerState,
+    tactical_ui: TacticalUiState,
     active_combat_report: Option<CombatReportId>,
     show_event_log: bool,
     event_log: EventLog,
@@ -99,6 +101,7 @@ impl OrionApp {
             empire_screens: EmpireScreensState::default(),
             save_load_state: SaveLoadState::default(),
             ship_designer: ShipDesignerState::default(),
+            tactical_ui: TacticalUiState::default(),
             active_combat_report: None,
             show_event_log: true,
             event_log,
@@ -261,6 +264,7 @@ impl eframe::App for OrionApp {
         let mut open_new_game_setup = false;
         let mut end_turn_clicked = false;
         let mut new_tax_rate: Option<u8> = None;
+        let mut toggle_tactical: Option<bool> = None;
         let mut new_language: Option<Language> = None;
 
         let turn = self.engine.state().turn;
@@ -297,8 +301,9 @@ impl eframe::App for OrionApp {
                 );
                 ui.separator();
 
-                let has_blocking =
-                    self.engine.has_blocking_events() || self.engine.state().game_result.is_some();
+                let has_blocking = self.engine.has_blocking_events()
+                    || self.engine.state().game_result.is_some()
+                    || self.engine.state().active_tactical_combat.is_some();
                 let end_turn_resp = ui.add_enabled(
                     !has_blocking,
                     egui::Button::new(RichText::new(self.i18n.t("app.end_turn")).strong()),
@@ -371,6 +376,13 @@ impl eframe::App for OrionApp {
                         .clicked()
                     {
                         self.show_empire_screens = !self.show_empire_screens;
+                    }
+                    let mut tac_enabled = self.engine.state().tactical_combat_enabled;
+                    if ui
+                        .checkbox(&mut tac_enabled, self.i18n.t("tactical.toggle"))
+                        .changed()
+                    {
+                        toggle_tactical = Some(tac_enabled);
                     }
                     if ui
                         .selectable_label(
@@ -512,6 +524,9 @@ impl eframe::App for OrionApp {
         if let Some(rate) = new_tax_rate {
             self.execute_command(GameCommand::SetTaxRate { rate });
         }
+        if let Some(enabled) = toggle_tactical {
+            self.execute_command(GameCommand::SetTacticalCombatMode { enabled });
+        }
         if end_turn_clicked {
             self.execute_command(GameCommand::EndTurn);
         }
@@ -640,6 +655,16 @@ impl eframe::App for OrionApp {
 
         if let Some(cmd) = map_cmd {
             self.execute_command(cmd);
+        }
+
+        if let Some(tac_cmd) = draw_tactical_combat_modal(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.tactical_ui,
+        ) {
+            self.execute_command(tac_cmd);
         }
 
         if let Some(planet_cmd) = draw_planet_screen(

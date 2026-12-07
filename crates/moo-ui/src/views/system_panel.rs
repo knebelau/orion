@@ -1,7 +1,8 @@
 use egui::{Color32, ProgressBar, RichText, Vec2};
 use moo_core::{
-    Biome, BuildTarget, BuildingDef, Colony, ColonyId, EndlessProject, FleetId, FleetStatus,
-    GameCommand, GameEngine, SystemId, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
+    Biome, BuildTarget, BuildingDef, BuildingId, Colony, ColonyId, EndlessProject, FleetId,
+    FleetStatus, GameCommand, GameEngine, SystemId, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
+    MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
 };
 
 use super::starmap::star_color;
@@ -126,8 +127,13 @@ pub fn draw_system_panel(
                 if let Some(colony) = state.colony_on_planet(planet.id) {
                     ui.add_space(4.0);
                     ui.separator();
-                    if let Some(cmd) =
-                        draw_colony_section(ui, engine, sprites, i18n, colony, open_colony)
+                    if colony.owner == state.empire.id {
+                        if let Some(cmd) =
+                            draw_colony_section(ui, engine, sprites, i18n, colony, open_colony)
+                        {
+                            pending_cmd = Some(cmd);
+                        }
+                    } else if let Some(cmd) = draw_foreign_colony_section(ui, engine, i18n, colony)
                     {
                         pending_cmd = Some(cmd);
                     }
@@ -257,6 +263,112 @@ fn draw_fleets_section(
             );
         }
     }
+}
+
+fn draw_foreign_colony_section(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+    colony: &Colony,
+) -> Option<GameCommand> {
+    let state = engine.state();
+    let owner_name = state
+        .empire_by_id(colony.owner)
+        .map_or_else(|| format!("#{}", colony.owner.0), |e| e.name.clone());
+    let mut cmd = None;
+
+    ui.horizontal(|ui| {
+        ui.colored_label(
+            Color32::from_rgb(245, 130, 110),
+            RichText::new(i18n.tf("colony.enemy_colony", &[("owner", &owner_name)])).strong(),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(i18n.tf(
+                "colony.population",
+                &[
+                    ("pop", &colony.population.to_string()),
+                    ("max", &colony.max_population.to_string()),
+                ],
+            ));
+        });
+    });
+
+    let has_starbase = colony
+        .buildings
+        .contains(&BuildingId(STAR_BASE_BUILDING_ID.to_string()));
+    let has_missile = colony
+        .buildings
+        .contains(&BuildingId(MISSILE_BASE_BUILDING_ID.to_string()));
+    if has_starbase || has_missile {
+        ui.horizontal_wrapped(|ui| {
+            if has_starbase {
+                ui.colored_label(
+                    Color32::from_rgb(245, 195, 90),
+                    i18n.t("colony.defense_starbase"),
+                );
+            }
+            if has_missile {
+                ui.colored_label(
+                    Color32::from_rgb(245, 150, 95),
+                    i18n.t("colony.defense_missile"),
+                );
+            }
+        });
+    }
+
+    let player_id = state.empire.id;
+    if !state.is_peaceful_with(colony.owner) {
+        let own_orbit_fleets: Vec<_> = state
+            .fleets
+            .iter()
+            .filter(|f| f.owner == player_id && f.orbiting_system() == Some(colony.system_id))
+            .collect();
+        let bombard_fleet = own_orbit_fleets.iter().find(|f| {
+            f.total_attack() > 0 && !state.bombarded_fleets_this_turn.contains(&f.id)
+        });
+        let invade_fleet = own_orbit_fleets.iter().find(|f| f.troop_capacity() > 0);
+
+        if bombard_fleet.is_some() || invade_fleet.is_some() {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                if let Some(f) = bombard_fleet {
+                    if ui
+                        .button(
+                            RichText::new(i18n.t("colony.btn_bombard"))
+                                .color(Color32::from_rgb(255, 155, 100)),
+                        )
+                        .clicked()
+                    {
+                        cmd = Some(GameCommand::BombardColony {
+                            fleet_id: f.id,
+                            colony_id: colony.id,
+                        });
+                    }
+                }
+                if let Some(f) = invade_fleet {
+                    let troops = f.troop_capacity();
+                    if ui
+                        .button(
+                            RichText::new(i18n.tf(
+                                "colony.btn_invade",
+                                &[("troops", &troops.to_string())],
+                            ))
+                            .strong()
+                            .color(Color32::from_rgb(255, 115, 115)),
+                        )
+                        .clicked()
+                    {
+                        cmd = Some(GameCommand::InvadeColony {
+                            fleet_id: f.id,
+                            colony_id: colony.id,
+                        });
+                    }
+                }
+            });
+        }
+    }
+
+    cmd
 }
 
 fn draw_colony_section(

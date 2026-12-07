@@ -116,6 +116,35 @@ pub enum GameCommand {
         offer_tech: TechId,
         request_tech: TechId,
     },
+    /// Schaltet zwischen interaktivem 2D-Taktikkampf und Auto-Resolver um.
+    SetTacticalCombatMode { enabled: bool },
+    /// Bewegt eine eigene Einheit in der laufenden 2D-Taktikschlacht.
+    TacticalMove {
+        unit_id: u32,
+        target_x: i32,
+        target_y: i32,
+    },
+    /// Feuert mit einer eigenen Einheit auf ein feindliches Ziel in der 2D-Taktikschlacht.
+    TacticalFire {
+        attacker_unit_id: u32,
+        target_unit_id: u32,
+    },
+    /// Zieht eine eigene Einheit aus der 2D-Taktikschlacht zurück.
+    TacticalRetreat { unit_id: u32 },
+    /// Beendet die Spieler-Phase der aktuellen 2D-Taktikrunde (Gegner zieht & feuert).
+    TacticalEndRound,
+    /// Löst den Rest einer laufenden 2D-Taktikschlacht automatisch auf.
+    TacticalAutoResolve,
+    /// Bombardiert eine feindliche Kolonie aus dem Orbit.
+    BombardColony {
+        fleet_id: FleetId,
+        colony_id: ColonyId,
+    },
+    /// Führt eine Bodeninvasion mit Truppentransportern zur Eroberung einer feindlichen Kolonie durch.
+    InvadeColony {
+        fleet_id: FleetId,
+        colony_id: ColonyId,
+    },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -193,6 +222,24 @@ pub enum GameEvent {
         report_id: CombatReportId,
         system_id: SystemId,
         outcome: CombatOutcome,
+    },
+    /// Eine interaktive 2D-Taktikschlacht wurde gestartet.
+    TacticalCombatStarted { system_id: SystemId },
+    /// Eine Aktion innerhalb der 2D-Taktikschlacht wurde ausgeführt.
+    TacticalActionPerformed { system_id: SystemId },
+    /// Eine feindliche Kolonie wurde aus dem Orbit bombardiert.
+    ColonyBombarded {
+        colony_id: ColonyId,
+        pop_lost: u32,
+        building_destroyed: Option<BuildingId>,
+        fleet_damage: u32,
+    },
+    /// Eine Bodeninvasion auf einer feindlichen Kolonie wurde durchgeführt.
+    ColonyInvaded {
+        colony_id: ColonyId,
+        success: bool,
+        attacker_losses: u32,
+        defender_losses: u32,
     },
     /// Ein Gebäude wurde fertiggestellt.
     BuildingCompleted {

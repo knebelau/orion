@@ -22,7 +22,7 @@ pub const NUCLEAR_DRIVE_RANGE_BONUS: f32 = 300.0;
 pub const FUSION_POWER_RANGE_BONUS: f32 = 450.0;
 
 /// Eindeutige ID einer Flotte.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct FleetId(pub u32);
 
 /// Eindeutige ID eines einzelnen Schiffs.
@@ -61,6 +61,8 @@ pub struct ShipDesign {
     pub power_used: u32,
     pub speed: f32,
     pub can_colonize: bool,
+    #[serde(default)]
+    pub troop_capacity: u32,
 }
 
 /// Berechnete Vorschau-Werte für den Schiffsdesigner im UI (inkl. Validierungsstatus).
@@ -81,6 +83,7 @@ pub struct ShipDesignPreview {
     pub power_max: u32,
     pub speed: f32,
     pub can_colonize: bool,
+    pub troop_capacity: u32,
     pub validation_error: Option<String>,
 }
 
@@ -223,6 +226,7 @@ pub fn validate_ship_design(
         power_max: hull.power,
         speed,
         can_colonize: hull.can_colonize,
+        troop_capacity: hull.troop_capacity,
         validation_error: None,
     })
 }
@@ -294,6 +298,7 @@ pub fn preview_ship_design(
         power_max: hull.power,
         speed,
         can_colonize: hull.can_colonize,
+        troop_capacity: hull.troop_capacity,
         validation_error,
     })
 }
@@ -321,6 +326,7 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             power_used: 4,
             speed: SCOUT_SPEED,
             can_colonize: false,
+            troop_capacity: 0,
         },
         ShipDesign {
             id: ShipDesignId(2),
@@ -341,6 +347,7 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             power_used: 0,
             speed: COLONY_SHIP_SPEED,
             can_colonize: true,
+            troop_capacity: 0,
         },
     ]
 }
@@ -369,6 +376,8 @@ pub struct Ship {
     pub fuel_range_bonus: f32,
     pub speed: f32,
     pub can_colonize: bool,
+    #[serde(default)]
+    pub troop_capacity: u32,
 }
 
 impl Ship {
@@ -390,6 +399,7 @@ impl Ship {
             fuel_range_bonus: 0.0,
             speed: SCOUT_SPEED,
             can_colonize: false,
+            troop_capacity: 0,
         }
     }
 
@@ -411,6 +421,7 @@ impl Ship {
             fuel_range_bonus: 0.0,
             speed: COLONY_SHIP_SPEED,
             can_colonize: true,
+            troop_capacity: 0,
         }
     }
 
@@ -433,6 +444,7 @@ impl Ship {
             fuel_range_bonus: 0.0,
             speed: 120.0,
             can_colonize: false,
+            troop_capacity: 0,
         }
     }
 
@@ -455,6 +467,7 @@ impl Ship {
             fuel_range_bonus: design.fuel_range_bonus,
             speed: design.speed,
             can_colonize: design.can_colonize,
+            troop_capacity: design.troop_capacity,
         }
     }
 
@@ -473,6 +486,7 @@ impl Ship {
         self.fuel_range_bonus = design.fuel_range_bonus;
         self.speed = design.speed;
         self.can_colonize = design.can_colonize;
+        self.troop_capacity = design.troop_capacity;
     }
 }
 
@@ -527,6 +541,12 @@ impl Fleet {
     #[must_use]
     pub fn can_colonize(&self) -> bool {
         self.ships.iter().any(|s| s.can_colonize)
+    }
+
+    /// Gesamte Truppenkapazität aller Transporter in dieser Flotte.
+    #[must_use]
+    pub fn troop_capacity(&self) -> u32 {
+        self.ships.iter().map(|s| s.troop_capacity).sum()
     }
 
     /// Zusätzliche Treibstoff-Reichweite durch installierte Treibstoffzellen (Minimum aller Schiffe der Flotte).

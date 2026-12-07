@@ -15,6 +15,7 @@ use crate::{
     },
     galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
     race::{RaceModifiers, RaceSelection},
+    tactical::TacticalBattle,
 };
 
 /// Imperiums-ID der ersten KI-Fraktion.
@@ -66,6 +67,12 @@ pub struct GameState {
     pub event_flags: BTreeSet<String>,
     pub triggered_events: BTreeSet<EventId>,
     pub combat_reports: Vec<CombatReport>,
+    #[serde(default)]
+    pub tactical_combat_enabled: bool,
+    #[serde(default)]
+    pub active_tactical_combat: Option<TacticalBattle>,
+    #[serde(default)]
+    pub bombarded_fleets_this_turn: BTreeSet<FleetId>,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -348,6 +355,9 @@ impl GameState {
             event_flags: BTreeSet::new(),
             triggered_events: BTreeSet::new(),
             combat_reports: Vec::new(),
+            tactical_combat_enabled: false,
+            active_tactical_combat: None,
+            bombarded_fleets_this_turn: BTreeSet::new(),
             relations,
             game_result: None,
             next_colony_id,
