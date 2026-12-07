@@ -326,9 +326,18 @@ impl SpriteAtlas {
     #[must_use]
     pub fn event(&self, event_id: &EventId) -> Option<&TextureHandle> {
         match event_id.as_str() {
-            "ancient_ruins" | "ruins_vault" => self.event_ruins.as_ref(),
-            "mineral_vein" | "orbital_breakthrough" => self.event_discovery.as_ref(),
-            "galactic_trade_boom" => self.event_trade.as_ref(),
+            "ancient_ruins"
+            | "ruins_vault"
+            | "ancient_ai_vault"
+            | "vault_ai_bargain"
+            | "precursor_garden_world" => self.event_ruins.as_ref(),
+            "mineral_vein"
+            | "orbital_breakthrough"
+            | "singing_crystal_moon"
+            | "crystal_choir_vault"
+            | "station_core_breakthrough"
+            | "wandering_ice_comet" => self.event_discovery.as_ref(),
+            "galactic_trade_boom" | "abandoned_freighter_convoy" => self.event_trade.as_ref(),
             _ => self.event_anomaly.as_ref(),
         }
     }

@@ -649,4 +649,31 @@ mod tests {
         assert_eq!(custom_engine.state().empire.credits, credits_before - 10 + 40);
         assert!(custom_engine.state().pending_events.is_empty());
     }
+
+    #[test]
+    fn m58_exploration_story_chains_exist_and_validate() {
+        use super::EventTrigger;
+        let db = GameDatabase::load_embedded().expect("embedded database");
+        assert!(
+            db.events.len() >= 19,
+            "M58 should provide at least 19 total events, found {}",
+            db.events.len()
+        );
+        let expected_chains = [
+            ("drifting_generation_ship", "ark_awakening"),
+            ("singing_crystal_moon", "crystal_choir_vault"),
+            ("ancient_ai_vault", "vault_ai_bargain"),
+            ("lost_research_station", "station_core_breakthrough"),
+        ];
+        for (start_id, follow_up_id) in expected_chains {
+            let start = db
+                .event(&EventId(start_id.to_string()))
+                .unwrap_or_else(|| panic!("Missing start event {start_id}"));
+            assert_eq!(start.trigger, EventTrigger::OnSystemExplored);
+            let follow = db
+                .event(&EventId(follow_up_id.to_string()))
+                .unwrap_or_else(|| panic!("Missing follow-up event {follow_up_id}"));
+            assert_eq!(follow.trigger, EventTrigger::FollowUpOnly);
+        }
+    }
 }

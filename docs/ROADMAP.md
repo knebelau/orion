@@ -849,8 +849,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M58: Erweiterte Erkundungs-Anomalien & Story-Ketten (Events v2)
-**Status:** Offen
+## [x] M58: Erweiterte Erkundungs-Anomalien & Story-Ketten (Events v2)
+**Status:** Erledigt
 **Ziel:** Den `OnSystemExplored`-Trigger aus M54 mit 12–15 neuen, handgeschriebenen, mehrstufigen Sci-Fi-Erkundungsketten in `assets/data/events.ron` füllen.
 
 - **Data & Core (`assets/data/events.ron`, `crates/moo-core/src/events.rs`):**
@@ -891,3 +891,93 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Unit-Tests für Slot-Kapazitäten, Energie-/Raumbudget und deterministische Kampfwert-Berechnung aus den bestückten Slots.
 - **UI (`crates/moo-ui`):**
   - Grafische Blueprint-Ansicht des gewählten Schiffsrumpfs mit interaktivem Modul-Raster (farbcodierte Slot-Sockel direkt auf der Schiffssilhouette), Modul-Palette zum Einsetzen/Tauschen per Klick, Pixelart-Modul-Icons und Live-Vorschau von HP, Schild, Angriff, Geschwindigkeit & Baukosten (responsiv für Desktop & Mobile).
+
+---
+
+## [ ] M62: Bevölkerungsstufen & Konsumgüter-Bedürfnisse
+**Status:** Offen
+**Ziel:** Kolonisten steigen über 3 Schichten (*Pioniere -> Spezialisten -> Elite*) auf, verbrauchen passende Konsum- und Luxusgüter (*Bio-Nahrung*, *Medizin*, *Luxus-Kristalle*, *Holomatrizen*) und liefern bei voller Versorgung starke Moral-, Forschungs- und Steuerboni.
+
+---
+
+## [ ] M63: Interstellare Handelsrouten & Frachter-Konvois
+**Status:** Offen
+**Ziel:** Eigener Handelsrouten-Manager, mit dem Spieler feste Warenrouten zwischen eigenen Kolonien (z. B. Minenwelt -> Industriewelt -> Kernwelt) inkl. zugewiesener Frachter, sichtbarer Konvois auf der Sternenkarte und automatischer Lagerbalance einrichten.
+
+---
+
+## [ ] M64: 3-stufige Produktionsketten & planetare Rohstoffvorkommen
+**Status:** Offen
+**Ziel:** Ausbau von `assets/data/goods.ron` auf echte 3-Stufen-Ketten (Rohstoff -> Zwischenprodukt -> High-Tech-/Luxusgut) sowie planetare Vorkommen (*Helium-3*, *Kristalladern*, *Exotische Sporen*) für echte Arbeitsteilung zwischen spezialisierten Kolonien.
+
+---
+
+## [ ] M65: Konvoi-Eskorten, Piraten-Überfälle & Lieferverträge
+**Status:** Offen
+**Ziel:** Ungeschützte Handelsrouten können von Piraten oder Kriegsgegnern überfallen werden; eigene Kriegsschiffe lassen sich als Eskorte zuteilen; KI-Reiche bieten zeitlich begrenzte Lieferverträge gegen Credits & diplomatisches Vertrauen.
+
+---
+
+## [ ] M66: Automatisches Waren-Kontor & Marktschwellen
+**Status:** Offen
+**Ziel:** Imperiums- und Kolonie-Lagerübersicht mit automatischen Kauf-/Verkaufs-Schwellenwerten („Verkaufe Überschuss über X“, „Kaufe nach unter Y“) für komfortablen galaktischen Handel.
+
+---
+
+## [ ] M67: Imperiums-Ethiken, Regierungsformen & Dekrete
+**Status:** Offen
+**Ziel:** Wählbare politische Ausrichtungen beim Spielstart (*Forschungsfokus*, *Handelsrepublik*, *Expansionistisch*, *Pazifistisch*, *Kybernetisch*) sowie aktivierbare Imperiums-Edikte mit laufenden Kosten und strategischen Effekten.
+
+---
+
+## [ ] M68: Traditionsbäume & Aufstiegspfade
+**Status:** Offen
+**Ziel:** Neue Ressource *Einfluss* schaltet Traditionsbäume (*Entdeckung*, *Wohlstand*, *Vorherrschaft*, *Harmonie*) frei; jeder abgeschlossene Baum gewährt einen mächtigen Aufstiegsvorteil (*Kybernetische Evolution*, *Psionisches Erwachen*, *Weltenformer*, *Megastruktur-Meister*).
+
+---
+
+## [ ] M69: Tiefes Anführer-System (Traits, Spezialisierungen & Imperiums-Rat)
+**Status:** Offen
+**Ziel:** Anführer erhalten individuelle Charakter-Traits, wählbare Spezialisierungs-Zweige beim Level-Up, persönliche Story-Events, Alterung/Nachfolge sowie Minister-Posten im Imperiums-Rat (*Forschungsleiter*, *Handelsminister*, *Flottenadmiral*).
+
+---
+
+## [ ] M70: Archäologische Ausgrabungsstätten & Relikt-Tresor
+**Status:** Offen
+**Ziel:** Entdeckte Systeme enthalten mehrstufige Ausgrabungsstätten, die über mehrere Runden erforscht werden, Kapitel für Kapitel eine antike Geschichte erzählen und am Ende mächtige **Relikte** (passiver + aktivierbarer Bonus) freischalten.
+
+---
+
+## [ ] M71: Wissenschaftsschiffe & Trümmerfeld-Bergung
+**Status:** Offen
+**Ziel:** Eigene Forschungsschiff-Klasse zum gezielten Scannen gefährlicher Anomalien sowie zum Bergen von Raumschlacht-Trümmern für direkten Forschungsfortschritt.
+
+---
+
+## [ ] M72: Innere Politik & Fraktionen
+**Status:** Offen
+**Ziel:** Politische Interessengruppen im eigenen Imperium (*Handelsgilde*, *Akademie*, *Flottenkommando*, *Ökologen*), deren Zufriedenheit von Entscheidungen, Steuern und Kriegen abhängt und zusätzlichen *Einfluss* oder Unruhe erzeugt.
+
+---
+
+## [ ] M73: Galaktische Gemeinschaft & Resolutionen
+**Status:** Offen
+**Ziel:** Ausbau des Galaktischen Rats mit abstimmbaren galaxisweiten Gesetzen (*Freihandelszone*, *Wissenschafts-Charta*, *Flottenbegrenzung*, *Krisen-Mobilmachung*) und gemeinsamen Föderations-Flotten.
+
+---
+
+## [ ] M74: Mid-Game-Krisen & Erwachende Vorläufer-Reiche
+**Status:** Offen
+**Ziel:** Stagnierende, uralte Vorläufer-Reiche mit Spitzen-Technologie sowie dynamische Mid-Game-Herausforderungen (*Korsaren-Khanat*, *Subraum-Sturm*, *KI-Rebellion*).
+
+---
+
+## [ ] M75: Erweiterte Megastrukturen & Orbital-Habitate
+**Status:** Offen
+**Ziel:** Weitere Großprojekte neben der Dyson-Sphäre (*Ringwelt-Sektor*, *Forschungs-Nexus*, *Sprungtor-Netzwerk*, *Orbital-Habitat* über unbewohnbaren Planeten).
+
+---
+
+## [ ] M76: Adaptiver WebAudio-Soundtrack & Kampf-Sounddesign
+**Status:** Offen
+**Ziel:** Stimmungsabhängige prozedurale Klangwelten (Frieden, Erkundung, Krieg) plus dezente Sci-Fi-UI-, Laser-, Torpedo- und Event-Sounds.

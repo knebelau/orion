@@ -211,4 +211,374 @@
             ),
         ],
     ),
+    (
+        id: "drifting_generation_ship",
+        title: "Verlassenes Generationenschiff",
+        description: "Ein gewaltiges, jahrhundertealtes Kolonieschiff treibt lautlos im Orbit. Unsere Scanner melden aktive Kryo-Kammern an Bord.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.42),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Andocken & Stasis-Kammern öffnen",
+                hint: "-15 Credits, startet Folge-Ereignis",
+                conditions: [
+                    MinCredits(15),
+                ],
+                effects: [
+                    AddCredits(-15),
+                    SetFlag("ark_boarded"),
+                    TriggerFollowUp("ark_awakening"),
+                ],
+            ),
+            (
+                label: "Schiffs-Logbücher aus der Ferne kopieren",
+                hint: "+25 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(25),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "ark_awakening",
+        title: "Das Erwachen der Arche",
+        description: "Die Kryo-Kammern haben sich geöffnet. Eine kleine Gemeinschaft qualifizierter Raumfahrer bittet um Aufnahme in unser Imperium.",
+        trigger: FollowUpOnly,
+        conditions: [],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Überlebende auf Heimatwelt aufnehmen",
+                hint: "+1 Bevölkerung, +20 FP",
+                conditions: [],
+                effects: [
+                    AddColonyPopulation(1),
+                    AddResearch(20),
+                    SetFlag("ark_colonists_welcomed"),
+                ],
+            ),
+            (
+                label: "Antriebskern & Vorräte bergen",
+                hint: "+75 Credits, +15 FP",
+                conditions: [],
+                effects: [
+                    AddCredits(75),
+                    AddResearch(15),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "singing_crystal_moon",
+        title: "Singender Kristallmond",
+        description: "Ein Mond dieses Systems ist von kilometerhohen Quarz-Säulen bedeckt, die im Sonnenwind harmonische Subraum-Wellen aussenden.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.40),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Resonanz-Frequenz entschlüsseln",
+                hint: "-10 Credits, startet Folge-Ereignis",
+                conditions: [
+                    MinCredits(10),
+                ],
+                effects: [
+                    AddCredits(-10),
+                    SetFlag("crystal_harmony"),
+                    TriggerFollowUp("crystal_choir_vault"),
+                ],
+            ),
+            (
+                label: "Kristallsplitter für den Markt abbauen",
+                hint: "+45 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(45),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "crystal_choir_vault",
+        title: "Der Resonanz-Choral",
+        description: "Die Frequenzen entpuppen sich als mathematische Bibliothek einer längst vergangenen Ära – eingebrannt in lebendige Kristallgitter.",
+        trigger: FollowUpOnly,
+        conditions: [],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Quanten-Harmonie in Forschung integrieren",
+                hint: "+55 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(55),
+                    SetFlag("crystal_insight"),
+                ],
+            ),
+            (
+                label: "Resonanz-Juwelen versteigern",
+                hint: "+90 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(90),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "ancient_ai_vault",
+        title: "Antiker KI-Tresor",
+        description: "Tief in einem Asteroidenfeld verbirgt sich ein unversehrter Datentresor mit einem schlafenden synthetischen Archivar.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.38),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Quarantäne brücken & Archivar wecken",
+                hint: "-25 Credits, startet Folge-Ereignis",
+                conditions: [
+                    MinCredits(25),
+                ],
+                effects: [
+                    AddCredits(-25),
+                    SetFlag("vault_ai_woken"),
+                    TriggerFollowUp("vault_ai_bargain"),
+                ],
+            ),
+            (
+                label: "Speicherbänke offline extrahieren",
+                hint: "+30 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(30),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "vault_ai_bargain",
+        title: "Das Angebot des Archivars",
+        description: "Der uralte Archivar begrüßt unsere Crew höflich und bietet Zugang zu seinen Sternen-Algorithmen oder alten Schatzcodes.",
+        trigger: FollowUpOnly,
+        conditions: [],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Wissens-Allianz eingehen",
+                hint: "+65 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(65),
+                    SetFlag("ai_archivist_ally"),
+                ],
+            ),
+            (
+                label: "Verschlüsselte Finanzcodes verkaufen",
+                hint: "+110 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(110),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "lost_research_station",
+        title: "Verschollene Forschungsstation",
+        description: "Am Rand der Umlaufbahn treibt eine verlassene Experimentierstation. Ihr Notstromsystem flackert noch schwach.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.40),
+        ],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Reaktor neu starten & Datenkern bergen",
+                hint: "-15 Credits, startet Folge-Ereignis",
+                conditions: [
+                    MinCredits(15),
+                ],
+                effects: [
+                    AddCredits(-15),
+                    TriggerFollowUp("station_core_breakthrough"),
+                ],
+            ),
+            (
+                label: "Station sicher demontieren",
+                hint: "+40 Credits, +10 FP",
+                conditions: [],
+                effects: [
+                    AddCredits(40),
+                    AddResearch(10),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "station_core_breakthrough",
+        title: "Intakter Experimentalkern",
+        description: "Der Reaktor läuft stabil! Die geborgenen Experimentierdaten enthalten wertvolle Durchbrüche für Antriebs- und Materialforschung.",
+        trigger: FollowUpOnly,
+        conditions: [],
+        repeatable: false,
+        mandatory: true,
+        choices: [
+            (
+                label: "Prototyp-Baupläne übernehmen",
+                hint: "+50 FP, +20 Credits",
+                conditions: [],
+                effects: [
+                    AddResearch(50),
+                    AddCredits(20),
+                ],
+            ),
+            (
+                label: "Patente an Werftkonsortien verkaufen",
+                hint: "+85 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(85),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "wandering_ice_comet",
+        title: "Wandernder Eiskomet",
+        description: "Ein gewaltiger, wasserreicher Komet kreuzt das System und bietet wertvolle Eisreserven sowie seltene Isotope.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.45),
+        ],
+        repeatable: false,
+        mandatory: false,
+        choices: [
+            (
+                label: "Eisreserven für Heimatkolonie nutzen",
+                hint: "+1 Bevölkerung, +15 Credits",
+                conditions: [],
+                effects: [
+                    AddColonyPopulation(1),
+                    AddCredits(15),
+                ],
+            ),
+            (
+                label: "Isotope wissenschaftlich analysieren",
+                hint: "+30 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(30),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "abandoned_freighter_convoy",
+        title: "Verlassener Frachterkonvoi",
+        description: "Zwischen den äußeren Monden treiben drei unbeschädigte, aber menschenleere Schwerlastfrachter mit versiegelten Containern.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.42),
+        ],
+        repeatable: false,
+        mandatory: false,
+        choices: [
+            (
+                label: "Frachtcontainer bergen",
+                hint: "+60 Credits",
+                conditions: [],
+                effects: [
+                    AddCredits(60),
+                ],
+            ),
+            (
+                label: "Navigations-Logs & Ladung prüfen",
+                hint: "+25 FP, +20 Credits",
+                conditions: [],
+                effects: [
+                    AddResearch(25),
+                    AddCredits(20),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "subspace_echo_anomaly",
+        title: "Subraum-Echo-Anomalie",
+        description: "Ein flimmernder Riss im Subraum reflektiert Funksignale um mehrere Sekunden zeitversetzt zurück.",
+        trigger: OnSystemExplored,
+        conditions: [
+            Chance(0.36),
+        ],
+        repeatable: false,
+        mandatory: false,
+        choices: [
+            (
+                label: "Subraum-Sonde hindurchsenden",
+                hint: "-10 Credits, +45 FP",
+                conditions: [
+                    MinCredits(10),
+                ],
+                effects: [
+                    AddCredits(-10),
+                    AddResearch(45),
+                    SetFlag("subspace_mapped"),
+                ],
+            ),
+            (
+                label: "Sicherheitsabstand halten & messen",
+                hint: "+20 FP",
+                conditions: [],
+                effects: [
+                    AddResearch(20),
+                ],
+            ),
+        ],
+    ),
+    (
+        id: "precursor_garden_world",
+        title: "Uralte Terrassenfelder",
+        description: "Unsere Kolonisten entdecken unter überwucherten Hügeln ein perfekt erhaltenes Netz aus alten Bewässerungskanälen.",
+        trigger: OnColonyFounded,
+        conditions: [
+            Chance(0.45),
+        ],
+        repeatable: false,
+        mandatory: false,
+        choices: [
+            (
+                label: "Bewässerungskanäle reaktivieren",
+                hint: "+1 Bevölkerung, +20 FP",
+                conditions: [],
+                effects: [
+                    AddColonyPopulation(1),
+                    AddResearch(20),
+                ],
+            ),
+            (
+                label: "Mineralien unter den Terrassen fördern",
+                hint: "Verbessert Mineralienreichtum, +30 Credits",
+                conditions: [],
+                effects: [
+                    ImproveMinerals,
+                    AddCredits(30),
+                ],
+            ),
+        ],
+    ),
 ]
