@@ -196,6 +196,12 @@ pub enum GameCommand {
     },
     /// Erfüllt einen offenen KI-Liefervertrag gegen Credits und Vertrauen (M65).
     FulfillDeliveryContract { contract_id: DeliveryContractId },
+    /// Setzt automatische Kauf-/Verkaufs-Schwellenwerte im Waren-Kontor (M66).
+    SetAutoTradeRule {
+        good_id: GoodId,
+        buy_below: Option<u32>,
+        sell_above: Option<u32>,
+    },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -524,6 +530,12 @@ pub enum GameEvent {
         quantity: u32,
         reward_credits: i32,
         reward_trust: i32,
+    },
+    /// Die automatischen Handels-Schwellenwerte für ein Gut wurden aktualisiert (M66).
+    AutoTradeRuleUpdated {
+        good_id: GoodId,
+        buy_below: Option<u32>,
+        sell_above: Option<u32>,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },

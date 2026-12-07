@@ -789,6 +789,10 @@
   "market.contracts.empty": "No active delivery contracts from AI empires right now.",
   "market.contracts.deliver": "Deliver",
   "market.contracts.row": "{issuer} requests {qty}× {good} -> +{credits} Cr, +{trust} Trust ({turns} T)",
+  "market.kontor.summary": "Empire Storage: {stored} / {capacity} units · Active Auto-Trade Rules: {rules}",
+  "market.kontor.buy_below": "Auto-Buy <",
+  "market.kontor.sell_above": "Auto-Sell >",
+  "market.kontor.off": "Off",
   "events.log.trader_arrived": "[T{turn}] Wandering Trader arrived: -{discount}% off {good}!",
 
   "mega.heading": "Megastructure",

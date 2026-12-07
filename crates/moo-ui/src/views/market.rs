@@ -28,6 +28,20 @@ pub fn draw_market_window(
             let db = engine.db();
             let credits = state.empire.credits;
 
+            // M66: Kompakte Imperiums-Lagerübersicht & Auto-Kontor-Status
+            let total_stored: u32 = db.goods.iter().map(|g| state.market.stock(&g.id)).sum();
+            let total_capacity: u32 = (db.goods.len() as u32) * MAX_GOOD_STORAGE;
+            let active_rules = state.market.auto_trade_rules.len();
+            ui.small(i18n.tf(
+                "market.kontor.summary",
+                &[
+                    ("stored", &total_stored.to_string()),
+                    ("capacity", &total_capacity.to_string()),
+                    ("rules", &active_rules.to_string()),
+                ],
+            ));
+            ui.add_space(4.0);
+
             // Wanderhändler-Banner, falls aktiv
             if let Some(trader) = &state.market.wandering_trader {
                 let good_name = db
@@ -157,6 +171,54 @@ pub fn draw_market_window(
                                     ("building", &b_name),
                                 ],
                             ));
+                        }
+
+                        // M66: Automatisches Waren-Kontor (Kauf-/Verkaufs-Schwellenwerte)
+                        let rule = state
+                            .market
+                            .auto_trade_rules
+                            .get(&good.id)
+                            .copied()
+                            .unwrap_or_default();
+                        let mut new_buy = rule.buy_below;
+                        let mut new_sell = rule.sell_above;
+                        let off_label = i18n.t("market.kontor.off");
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak(i18n.t("market.kontor.buy_below"));
+                            let buy_text = new_buy.map_or_else(|| off_label.to_string(), |v| v.to_string());
+                            egui::ComboBox::from_id_salt(("kontor_buy", good.id.as_str()))
+                                .selected_text(buy_text)
+                                .width(58.0)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut new_buy, None, off_label);
+                                    for v in [5_u32, 10, 20, 40, 80] {
+                                        if new_sell.is_none_or(|s| v <= s) {
+                                            ui.selectable_value(&mut new_buy, Some(v), v.to_string());
+                                        }
+                                    }
+                                });
+                            ui.add_space(6.0);
+                            ui.weak(i18n.t("market.kontor.sell_above"));
+                            let sell_text =
+                                new_sell.map_or_else(|| off_label.to_string(), |v| v.to_string());
+                            egui::ComboBox::from_id_salt(("kontor_sell", good.id.as_str()))
+                                .selected_text(sell_text)
+                                .width(58.0)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut new_sell, None, off_label);
+                                    for v in [10_u32, 20, 40, 80, 120] {
+                                        if new_buy.is_none_or(|b| b <= v) {
+                                            ui.selectable_value(&mut new_sell, Some(v), v.to_string());
+                                        }
+                                    }
+                                });
+                        });
+                        if new_buy != rule.buy_below || new_sell != rule.sell_above {
+                            command = Some(GameCommand::SetAutoTradeRule {
+                                good_id: good.id.clone(),
+                                buy_below: new_buy,
+                                sell_above: new_sell,
+                            });
                         }
                     });
                     ui.add_space(4.0);

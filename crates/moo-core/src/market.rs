@@ -102,6 +102,15 @@ pub struct WanderingTrader {
     pub turns_remaining: u32,
 }
 
+/// Automatische Kauf-/Verkaufs-Schwellenwerte pro Gut im Waren-Kontor (M66).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AutoTradeRule {
+    /// Kauft automatisch nach, wenn der Bestand unter diesem Wert liegt (`None` = aus).
+    pub buy_below: Option<u32>,
+    /// Verkauft automatisch Überschuss über diesem Wert (`None` = aus).
+    pub sell_above: Option<u32>,
+}
+
 /// Lager- und Markt-Zustand des Spieler-Imperiums.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MarketState {
@@ -119,6 +128,9 @@ pub struct MarketState {
     pub contracts: Vec<DeliveryContract>,
     #[serde(default = "default_next_contract_id")]
     pub next_contract_id: u32,
+    /// Automatische Kauf-/Verkaufs-Schwellenwerte pro Gut (M66).
+    #[serde(default)]
+    pub auto_trade_rules: BTreeMap<GoodId, AutoTradeRule>,
 }
 
 impl Default for MarketState {
@@ -131,6 +143,7 @@ impl Default for MarketState {
             next_route_id: 1,
             contracts: Vec::new(),
             next_contract_id: 1,
+            auto_trade_rules: BTreeMap::new(),
         }
     }
 }
@@ -440,6 +453,61 @@ pub fn fulfill_delivery_contract(
     }])
 }
 
+/// Setzt automatische Kauf-/Verkaufs-Schwellenwerte für ein Gut im Waren-Kontor (M66).
+pub fn set_auto_trade_rule(
+    state: &mut GameState,
+    db: &GameDatabase,
+    good_id: GoodId,
+    buy_below: Option<u32>,
+    sell_above: Option<u32>,
+) -> Result<Vec<GameEvent>, GameError> {
+    if db.good(&good_id).is_none() {
+        return Err(GameError::InvalidCommand(format!(
+            "Unbekanntes Gut '{}'.",
+            good_id.as_str()
+        )));
+    }
+    if let Some(b) = buy_below {
+        if b > MAX_GOOD_STORAGE {
+            return Err(GameError::InvalidCommand(format!(
+                "Kaufschwelle ({b}) darf das Lagerlimit ({MAX_GOOD_STORAGE}) nicht überschreiten."
+            )));
+        }
+    }
+    if let Some(s) = sell_above {
+        if s > MAX_GOOD_STORAGE {
+            return Err(GameError::InvalidCommand(format!(
+                "Verkaufsschwelle ({s}) darf das Lagerlimit ({MAX_GOOD_STORAGE}) nicht überschreiten."
+            )));
+        }
+    }
+    if let (Some(b), Some(s)) = (buy_below, sell_above) {
+        if b > s {
+            return Err(GameError::InvalidCommand(format!(
+                "Kaufschwelle ({b}) darf nicht über der Verkaufsschwelle ({s}) liegen."
+            )));
+        }
+    }
+
+    if buy_below.is_none() && sell_above.is_none() {
+        state.market.auto_trade_rules.remove(&good_id);
+    } else {
+        state.market.auto_trade_rules.insert(
+            good_id.clone(),
+            AutoTradeRule {
+                buy_below,
+                sell_above,
+            },
+        );
+    }
+
+    Ok(vec![GameEvent::AutoTradeRuleUpdated {
+        good_id,
+        buy_below,
+        sell_above,
+    }])
+}
+
 fn deterministic_roll_pct(seed: u64, turn: u32, salt: u64) -> u32 {
     let mut x = seed
         ^ (u64::from(turn).wrapping_mul(0x9E37_79B9_7F4A_7C15))
@@ -627,6 +695,41 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> (i32, Ve
         } else {
             colony.citizen_tier = crate::CitizenTier::Pioneers;
             colony.goods_supplied = false;
+        }
+    }
+
+    // 2c. Automatisches Waren-Kontor & Marktschwellen ausführen (M66)
+    let rules_snapshot: Vec<(GoodId, AutoTradeRule)> = state
+        .market
+        .auto_trade_rules
+        .iter()
+        .map(|(id, r)| (id.clone(), *r))
+        .collect();
+    for (good_id, rule) in rules_snapshot {
+        let Some(def) = db.good(&good_id) else {
+            continue;
+        };
+        if let Some(sell_limit) = rule.sell_above {
+            let stock = state.market.stock(&good_id);
+            if stock > sell_limit {
+                let excess = stock - sell_limit;
+                if let Ok(mut evs) = trade_good(state, db, good_id.clone(), excess, false) {
+                    events.append(&mut evs);
+                }
+            }
+        }
+        if let Some(buy_target) = rule.buy_below {
+            let stock = state.market.stock(&good_id);
+            if stock < buy_target && state.empire.credits > 0 {
+                let unit_price = state.market.buy_price(def).max(1);
+                let affordable = (state.empire.credits / unit_price) as u32;
+                let amount = (buy_target - stock).min(affordable);
+                if amount > 0 {
+                    if let Ok(mut evs) = trade_good(state, db, good_id.clone(), amount, true) {
+                        events.append(&mut evs);
+                    }
+                }
+            }
         }
     }
 
@@ -1102,5 +1205,58 @@ mod tests {
             .map_or(0, |r| r.trust);
         assert_eq!(trust_after, (trust_before + contract.reward_trust).clamp(-100, 100));
         assert_eq!(state.market.stock(&contract.good_id), 2);
+    }
+
+    #[test]
+    fn auto_trade_rules_validate_and_execute_buy_and_sell_thresholds() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("db");
+        let mut state = GameState::new(42);
+        let ore = GoodId("ore".to_string());
+        let lux = GoodId("luxury_goods".to_string());
+
+        // Ungültige Regeln werden abgelehnt (buy_below > sell_above oder > Lagerlimit)
+        assert!(set_auto_trade_rule(&mut state, &db, ore.clone(), Some(30), Some(10)).is_err());
+        assert!(set_auto_trade_rule(
+            &mut state,
+            &db,
+            ore.clone(),
+            None,
+            Some(MAX_GOOD_STORAGE + 1)
+        )
+        .is_err());
+
+        // Auto-Verkauf für Erz über 10, Auto-Kauf für Luxusgüter unter 5
+        state.market.stockpile.insert(ore.clone(), 18);
+        state.market.stockpile.insert(lux.clone(), 0);
+        state.empire.credits = 500;
+        set_auto_trade_rule(&mut state, &db, ore.clone(), None, Some(10)).expect("sell rule");
+        set_auto_trade_rule(&mut state, &db, lux.clone(), Some(5), None).expect("buy rule");
+
+        let (_, evs) = advance_market_turn(&mut state, &db);
+        assert_eq!(
+            state.market.stock(&ore),
+            10,
+            "Auto-sell must trim ore stockpile down to sell_above threshold"
+        );
+        assert_eq!(
+            state.market.stock(&lux),
+            5,
+            "Auto-buy must replenish luxury_goods up to buy_below threshold"
+        );
+        assert!(
+            evs.iter()
+                .any(|e| matches!(e, GameEvent::GoodTraded { good_id, is_buy: false, .. } if *good_id == ore)),
+            "Auto-sell must emit GoodTraded event"
+        );
+        assert!(
+            evs.iter()
+                .any(|e| matches!(e, GameEvent::GoodTraded { good_id, is_buy: true, .. } if *good_id == lux)),
+            "Auto-buy must emit GoodTraded event"
+        );
+
+        // Regel wieder entfernen (None, None)
+        set_auto_trade_rule(&mut state, &db, ore.clone(), None, None).expect("clear rule");
+        assert!(!state.market.auto_trade_rules.contains_key(&ore));
     }
 }

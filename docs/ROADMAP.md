@@ -928,8 +928,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M66: Automatisches Waren-Kontor & Marktschwellen
-**Status:** Offen
+## [x] M66: Automatisches Waren-Kontor & Marktschwellen
+**Status:** Erledigt
 **Ziel:** Imperiums- und Kolonie-Lagerübersicht mit automatischen Kauf-/Verkaufs-Schwellenwerten („Verkaufe Überschuss über X“, „Kaufe nach unter Y“) für komfortablen galaktischen Handel.
 
 ---

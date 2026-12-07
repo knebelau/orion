@@ -480,7 +480,8 @@ impl EventLog {
                 | GameEvent::AutoExploreToggled { .. }
                 | GameEvent::TradeRouteCreated { .. }
                 | GameEvent::TradeRouteCancelled { .. }
-                | GameEvent::TradeEscortAssigned { .. } => None,
+                | GameEvent::TradeEscortAssigned { .. }
+                | GameEvent::AutoTradeRuleUpdated { .. } => None,
                 GameEvent::TradeRouteRaided {
                     good_id,
                     by_war_enemy,

@@ -789,6 +789,10 @@
   "market.contracts.empty": "Aktuell keine offenen Lieferverträge von KI-Reichen.",
   "market.contracts.deliver": "Liefern",
   "market.contracts.row": "{issuer} sucht {qty}× {good} -> +{credits} Cr, +{trust} Vertrauen ({turns} R.)",
+  "market.kontor.summary": "Reichslager: {stored} / {capacity} Einheiten · Aktive Auto-Kontor-Regeln: {rules}",
+  "market.kontor.buy_below": "Auto-Kauf <",
+  "market.kontor.sell_above": "Auto-Verkauf >",
+  "market.kontor.off": "Aus",
   "events.log.trader_arrived": "[R{turn}] Wanderhändler eingetroffen: -{discount}% auf {good}!",
 
   "mega.heading": "Megastruktur",
