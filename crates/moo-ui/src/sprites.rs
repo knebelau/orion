@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use moo_core::{Biome, BuildingId, EventId, HullId};
 
-// Planeten-Sprites (32x32 Pixelart PNGs, per include_bytes! WASM-sicher eingebettet)
+// Planeten-Sprites (64x64 Pixelart PNGs, per include_bytes! WASM-sicher eingebettet, M56)
 const PLANET_GAIA: &[u8] = include_bytes!("../../../assets/sprites/planets/gaia.png");
 const PLANET_TERRAN: &[u8] = include_bytes!("../../../assets/sprites/planets/terran.png");
 const PLANET_OCEAN: &[u8] = include_bytes!("../../../assets/sprites/planets/ocean.png");
@@ -27,7 +27,7 @@ const BIOME_PANO_BARREN: &[u8] = include_bytes!("../../../assets/sprites/biomes/
 const BIOME_PANO_TOXIC: &[u8] = include_bytes!("../../../assets/sprites/biomes/toxic.png");
 const BIOME_PANO_RADIATED: &[u8] = include_bytes!("../../../assets/sprites/biomes/radiated.png");
 
-// Schiffs-Sprites (32x32 Pixelart PNGs, inkl. Großkampfschiffe M27/M30)
+// Schiffs-Sprites (64x64 Pixelart PNGs, inkl. Großkampfschiffe M27/M30/M56)
 const SHIP_SCOUT: &[u8] = include_bytes!("../../../assets/sprites/ships/scout.png");
 const SHIP_COLONY: &[u8] = include_bytes!("../../../assets/sprites/ships/colony.png");
 const SHIP_FRIGATE: &[u8] = include_bytes!("../../../assets/sprites/ships/frigate.png");
@@ -375,7 +375,7 @@ mod tests {
         for bytes in planets {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
                 .expect("Planeten-PNG muss dekodierbar sein");
-            assert_eq!((img.width(), img.height()), (32, 32));
+            assert_eq!((img.width(), img.height()), (64, 64));
         }
 
         let panoramas = [
@@ -411,7 +411,7 @@ mod tests {
         for bytes in ships {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
                 .expect("Schiffs-PNG muss dekodierbar sein");
-            assert_eq!((img.width(), img.height()), (32, 32));
+            assert_eq!((img.width(), img.height()), (64, 64));
         }
 
         // 100%-Abdeckung: Jedes Gebäude aus buildings.ron hat ein eigenes 64x64 PNG (M51)!

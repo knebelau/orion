@@ -827,8 +827,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M56: Hochdetaillierte `64×64` Raumschiff- & Planeten-Sprites (Art-Pass v4)
-**Status:** Offen
+## [x] M56: Hochdetaillierte `64×64` Raumschiff- & Planeten-Sprites (Art-Pass v4)
+**Status:** Erledigt
 **Ziel:** Alle 10 Schiffsklassen (`scout` bis `doom_star`) und alle 10 Planeten-Kugeln (`gaia` bis `radiated`) analog zu den neuen `64×64`-Gebäuden (M51) auf scharfe `64×64`-16-Bit-Pixelart-Sprites aufwerten.
 
 - **Assets & UI (`assets/sprites/ships/*.png`, `assets/sprites/planets/*.png`, `crates/moo-ui/src/sprites.rs`):**
