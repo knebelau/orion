@@ -93,6 +93,28 @@ pub fn draw_planet_screen(
                         )
                         .on_hover_text(i18n.planet_special_desc(special));
                     }
+                    let (tier_key, tier_tip_key, tier_col) = match overview.citizen_tier {
+                        moo_core::CitizenTier::Pioneers => (
+                            "colony.tier.pioneers",
+                            "colony.tier.pioneers_tip",
+                            Color32::from_rgb(175, 190, 212),
+                        ),
+                        moo_core::CitizenTier::Specialists => (
+                            "colony.tier.specialists",
+                            "colony.tier.specialists_tip",
+                            Color32::from_rgb(90, 222, 255),
+                        ),
+                        moo_core::CitizenTier::Elite => (
+                            "colony.tier.elite",
+                            "colony.tier.elite_tip",
+                            Color32::from_rgb(255, 215, 95),
+                        ),
+                    };
+                    ui.colored_label(
+                        tier_col,
+                        RichText::new(format!("[{}]", i18n.t(tier_key))).strong(),
+                    )
+                    .on_hover_text(i18n.t(tier_tip_key));
                 });
                 ui.horizontal_wrapped(|ui| {
                     let yields = overview.yields;

@@ -20,8 +20,8 @@ pub mod tech;
 
 pub use ai::generate_ai_commands;
 pub use colony::{
-    next_terraform_biome, BuildQueueItem, BuildTarget, Colony, ColonyAutoBuild, ColonyId,
-    ColonyOverview, ColonyYields, Empire, EmpireId, EmpireIncome, EndlessProject,
+    next_terraform_biome, BuildQueueItem, BuildTarget, CitizenTier, Colony, ColonyAutoBuild,
+    ColonyId, ColonyOverview, ColonyYields, Empire, EmpireId, EmpireIncome, EndlessProject,
     BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
     HOME_START_POPULATION, MAX_TAX_RATE, POLLUTION_TOLERANCE, STARTING_CREDITS,
     STARTING_FREIGHTERS, STARVATION_THRESHOLD, TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
@@ -163,6 +163,8 @@ impl GameEngine {
             size: planet.size,
             minerals: planet.minerals,
             special: planet.special,
+            citizen_tier: colony.citizen_tier,
+            goods_supplied: colony.goods_supplied,
             yields,
         })
     }

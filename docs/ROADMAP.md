@@ -904,8 +904,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M62: Bevölkerungsstufen & Konsumgüter-Bedürfnisse
-**Status:** Offen
+## [x] M62: Bevölkerungsstufen & Konsumgüter-Bedürfnisse
+**Status:** Erledigt
 **Ziel:** Kolonisten steigen über 3 Schichten (*Pioniere -> Spezialisten -> Elite*) auf, verbrauchen passende Konsum- und Luxusgüter (*Bio-Nahrung*, *Medizin*, *Luxus-Kristalle*, *Holomatrizen*) und liefern bei voller Versorgung starke Moral-, Forschungs- und Steuerboni.
 
 ---

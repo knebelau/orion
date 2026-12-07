@@ -227,6 +227,42 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> Vec<Game
         }
     }
 
+    // 2b. Bevölkerungsstufen & Konsumgüter-Bedürfnisse der Spieler-Kolonien versorgen (M62).
+    // Spezialisten (Pop >= 6) verbrauchen Bio-Masse + Luxusgüter; Elite (Pop >= 10) Luxusgüter + Mikrochips.
+    let microchips_id = GoodId("microchips".to_string());
+    let luxury_id = GoodId("luxury_goods".to_string());
+
+    for colony in state.colonies.iter_mut().filter(|c| c.owner == player_id) {
+        if colony.population >= 10
+            && state.market.stock(&luxury_id) >= 1
+            && state.market.stock(&microchips_id) >= 1
+        {
+            if let Some(v) = state.market.stockpile.get_mut(&luxury_id) {
+                *v = v.saturating_sub(1);
+            }
+            if let Some(v) = state.market.stockpile.get_mut(&microchips_id) {
+                *v = v.saturating_sub(1);
+            }
+            colony.citizen_tier = crate::CitizenTier::Elite;
+            colony.goods_supplied = true;
+        } else if colony.population >= 6
+            && state.market.stock(&biomass_id) >= 1
+            && state.market.stock(&luxury_id) >= 1
+        {
+            if let Some(v) = state.market.stockpile.get_mut(&biomass_id) {
+                *v = v.saturating_sub(1);
+            }
+            if let Some(v) = state.market.stockpile.get_mut(&luxury_id) {
+                *v = v.saturating_sub(1);
+            }
+            colony.citizen_tier = crate::CitizenTier::Specialists;
+            colony.goods_supplied = true;
+        } else {
+            colony.citizen_tier = crate::CitizenTier::Pioneers;
+            colony.goods_supplied = false;
+        }
+    }
+
     // 3. Marktpreise langsam zurück Richtung 100 % normalisieren
     for pct in state.market.price_pct.values_mut() {
         if *pct > 100 {
@@ -350,5 +386,59 @@ mod tests {
             })
             .expect("Sell ore");
         assert_eq!(engine.state().market.stock(&ore_id), 0);
+    }
+
+    #[test]
+    fn citizen_tiers_ascend_when_consumer_goods_are_supplied_and_boost_yields() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("db");
+        let mut state = GameState::new(42);
+        let base_planet = state
+            .galaxy
+            .planet(state.colonies[0].planet_id)
+            .expect("home planet")
+            .clone();
+        let base_yields = state.colonies[0].yields(&base_planet, &db);
+
+        // 1. Mit Pop 6 + Bio-Masse + Luxusgüter -> Spezialisten (+2 Cr, +2 FP, +10% Moral)
+        state.colonies[0].population = 6;
+        state
+            .market
+            .stockpile
+            .insert(GoodId("biomass".to_string()), 2);
+        state
+            .market
+            .stockpile
+            .insert(GoodId("luxury_goods".to_string()), 2);
+        advance_market_turn(&mut state, &db);
+        assert_eq!(state.colonies[0].citizen_tier, crate::CitizenTier::Specialists);
+        assert!(state.colonies[0].goods_supplied);
+        let spec_yields = state.colonies[0].yields(&base_planet, &db);
+        assert!(spec_yields.credits >= base_yields.credits + 2);
+        assert!(spec_yields.research >= base_yields.research + 2);
+        assert_eq!(spec_yields.morale_pct, 110);
+
+        // 2. Mit Pop 10 + Luxusgüter + Mikrochips -> Elite (+5 Cr, +4 FP, +2 Prod, +20% Moral)
+        state.colonies[0].population = 10;
+        state
+            .market
+            .stockpile
+            .insert(GoodId("luxury_goods".to_string()), 2);
+        state
+            .market
+            .stockpile
+            .insert(GoodId("microchips".to_string()), 2);
+        advance_market_turn(&mut state, &db);
+        assert_eq!(state.colonies[0].citizen_tier, crate::CitizenTier::Elite);
+        assert!(state.colonies[0].goods_supplied);
+        let elite_yields = state.colonies[0].yields(&base_planet, &db);
+        assert_eq!(elite_yields.morale_pct, 120);
+
+        // 3. Ohne Waren im Lager -> fällt sauber auf Pioniere zurück
+        state.market.stockpile.clear();
+        state.colonies[0].population = 5;
+        advance_market_turn(&mut state, &db);
+        assert_eq!(state.colonies[0].citizen_tier, crate::CitizenTier::Pioneers);
+        assert!(!state.colonies[0].goods_supplied);
     }
 }

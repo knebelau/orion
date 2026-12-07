@@ -174,6 +174,20 @@ pub struct EmpireIncome {
     pub freighters_used: u32,
 }
 
+/// Bevölkerungsstufe einer Kolonie (M62: Pioniere -> Spezialisten -> Elite).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+pub enum CitizenTier {
+    /// Basis-Siedler (keine Konsumgüter benötigt).
+    #[default]
+    Pioneers,
+    /// Spezialisten (Pop >= 6 + versorgt mit Bio-Masse & Legierungen/Luxusgütern): +10 % Moral, +2 Cr, +2 FP.
+    Specialists,
+    /// Elite (Pop >= 10 + versorgt mit Luxusgütern & Mikrochips): +20 % Moral, +5 Cr, +4 FP, +2 Prod.
+    Elite,
+}
+
 /// Vollständige Lese-Ansicht einer Kolonie inkl. Planeten- und Systemdaten (für den Planeten-Screen).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColonyOverview {
@@ -187,6 +201,8 @@ pub struct ColonyOverview {
     pub size: PlanetSize,
     pub minerals: MineralRichness,
     pub special: Option<PlanetSpecial>,
+    pub citizen_tier: CitizenTier,
+    pub goods_supplied: bool,
     pub yields: ColonyYields,
 }
 
@@ -209,6 +225,12 @@ pub struct Colony {
     pub auto_build: ColonyAutoBuild,
     #[serde(default)]
     pub rally_point: Option<SystemId>,
+    /// Aktuelle Bevölkerungsstufe der Kolonie (M62).
+    #[serde(default)]
+    pub citizen_tier: CitizenTier,
+    /// Ob die Konsumgüter-Bedürfnisse der aktuellen Bevölkerungsstufe gedeckt sind (M62).
+    #[serde(default)]
+    pub goods_supplied: bool,
 }
 
 impl Colony {
@@ -244,6 +266,8 @@ impl Colony {
             build_queue: Vec::new(),
             auto_build: ColonyAutoBuild::Manual,
             rally_point: None,
+            citizen_tier: CitizenTier::Pioneers,
+            goods_supplied: false,
         }
     }
 
@@ -275,6 +299,8 @@ impl Colony {
             build_queue: Vec::new(),
             auto_build: ColonyAutoBuild::Manual,
             rally_point: None,
+            citizen_tier: CitizenTier::Pioneers,
+            goods_supplied: false,
         }
     }
 
@@ -347,8 +373,27 @@ impl Colony {
             }
         }
 
+        // M62: Boni durch versorgte Bevölkerungsstufen (Spezialisten / Elite).
+        let mut tier_morale_bonus = 0_i32;
+        if self.goods_supplied {
+            match self.citizen_tier {
+                CitizenTier::Pioneers => {}
+                CitizenTier::Specialists => {
+                    tier_morale_bonus = 10;
+                    credits_bonus += 2;
+                    research_bonus += 2;
+                }
+                CitizenTier::Elite => {
+                    tier_morale_bonus = 20;
+                    credits_bonus += 5;
+                    research_bonus += 4;
+                    production_bonus += 2;
+                }
+            }
+        }
+
         let clamped_tax = i32::from(tax_rate.min(MAX_TAX_RATE));
-        let morale_pct = (100 - clamped_tax).clamp(50, 120);
+        let morale_pct = (100 - clamped_tax + tier_morale_bonus).clamp(50, 120);
 
         let food_produced = (self.farmers as i32) * food_per_farmer + food_bonus;
         let food_consumed = self.population as i32;
