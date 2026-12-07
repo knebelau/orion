@@ -193,6 +193,35 @@ pub fn draw_planet_screen(
                             ),
                         );
                     }
+                    // M84: Ökopolis-Ausbau & Gaia-Synthese
+                    let res = &engine.state().empire.research;
+                    let cr = engine.state().empire.credits;
+                    if !colony.is_ecopolis
+                        && res.is_unlocked(&moo_core::TechId("ecopolis_project".to_string()))
+                    {
+                        ui.separator();
+                        if ui
+                            .add_enabled(cr >= 250, egui::Button::new(i18n.t("planet_screen.ecopolis_btn")).small())
+                            .clicked()
+                        {
+                            command = Some(GameCommand::UpgradeToEcopolis {
+                                colony_id: colony.id,
+                            });
+                        }
+                    }
+                    if overview.biome != moo_core::Biome::Gaia
+                        && res.is_unlocked(&moo_core::TechId("gaia_synthesis".to_string()))
+                    {
+                        ui.separator();
+                        if ui
+                            .add_enabled(cr >= 200, egui::Button::new(i18n.t("planet_screen.gaia_btn")).small())
+                            .clicked()
+                        {
+                            command = Some(GameCommand::SynthesizeGaia {
+                                colony_id: colony.id,
+                            });
+                        }
+                    }
                 });
             });
 

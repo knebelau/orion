@@ -1051,8 +1051,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M84: Tiefes Planet- & Klima-Engineering
-**Status:** Offen
+## [x] M84: Tiefes Planet- & Klima-Engineering
+**Status:** Erledigt
 **Ziel:** Mehrstufiger Umwelt- und Planeten-Zweig: *Atmosphären-Konverter*, *Künstliche Magnetosphäre* (gegen Strahlung), *Ökopolis-Ausbau* (Hochdichte-Metropole mit +8 Max-Pop) und *Gaia-Synthese* als Krönung.
 
 ---

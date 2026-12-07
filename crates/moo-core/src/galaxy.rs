@@ -605,6 +605,14 @@ impl Galaxy {
             .flat_map(|s| s.planets.iter())
             .find(|p| p.id == id)
     }
+
+    /// Sucht einen Planeten veränderbar anhand seiner `PlanetId`.
+    pub fn planet_mut(&mut self, id: PlanetId) -> Option<&mut Planet> {
+        self.systems
+            .iter_mut()
+            .flat_map(|s| s.planets.iter_mut())
+            .find(|p| p.id == id)
+    }
 }
 
 fn generate_hyperlanes(systems: &[StarSystem]) -> Vec<(SystemId, SystemId)> {

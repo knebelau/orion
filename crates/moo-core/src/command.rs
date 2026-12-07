@@ -243,6 +243,10 @@ pub enum GameCommand {
     },
     /// Aktiviert oder deaktiviert einen Subraum-Blockierer in einem eigenen System (M83).
     ToggleSubspaceSnare { system_id: SystemId },
+    /// Baut eine eigene Kolonie zur Hochdichte-Ökopolis aus (+8 max. Pop, M84).
+    UpgradeToEcopolis { colony_id: ColonyId },
+    /// Führt eine sofortige Gaia-Synthese auf einer eigenen Kolonie durch (M84).
+    SynthesizeGaia { colony_id: ColonyId },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -661,6 +665,8 @@ pub enum GameEvent {
     },
     /// Ein Subraum-Blockierer wurde aktiviert oder deaktiviert (M83).
     SubspaceSnareToggled { system_id: SystemId, active: bool },
+    /// Eine Kolonie wurde zur Hochdichte-Ökopolis ausgebaut (M84).
+    ColonyUpgradedToEcopolis { colony_id: ColonyId },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

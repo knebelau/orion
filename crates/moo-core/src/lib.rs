@@ -787,6 +787,89 @@ impl GameEngine {
                 };
                 Ok(vec![GameEvent::SubspaceSnareToggled { system_id, active }])
             }
+            GameCommand::UpgradeToEcopolis { colony_id } => {
+                if !self
+                    .state
+                    .empire
+                    .research
+                    .is_unlocked(&TechId("ecopolis_project".to_string()))
+                {
+                    return Err(GameError::InvalidCommand(
+                        "Benötigt Technologie 'Ökopolis-Ausbau'.".to_string(),
+                    ));
+                }
+                if self.state.empire.credits < 250 {
+                    return Err(GameError::InvalidCommand(
+                        "Ökopolis-Ausbau kostet 250 Credits.".to_string(),
+                    ));
+                }
+                let player_id = self.state.empire.id;
+                let Some(col) = self
+                    .state
+                    .colonies
+                    .iter_mut()
+                    .find(|c| c.id == colony_id && c.owner == player_id)
+                else {
+                    return Err(GameError::InvalidCommand(
+                        "Eigene Kolonie nicht gefunden.".to_string(),
+                    ));
+                };
+                if col.is_ecopolis {
+                    return Err(GameError::InvalidCommand(
+                        "Diese Kolonie ist bereits eine Ökopolis.".to_string(),
+                    ));
+                }
+                col.is_ecopolis = true;
+                col.max_population = col.max_population.saturating_add(8);
+                self.state.empire.credits -= 250;
+                Ok(vec![GameEvent::ColonyUpgradedToEcopolis { colony_id }])
+            }
+            GameCommand::SynthesizeGaia { colony_id } => {
+                if !self
+                    .state
+                    .empire
+                    .research
+                    .is_unlocked(&TechId("gaia_synthesis".to_string()))
+                {
+                    return Err(GameError::InvalidCommand(
+                        "Benötigt Technologie 'Gaia-Synthese'.".to_string(),
+                    ));
+                }
+                if self.state.empire.credits < 200 {
+                    return Err(GameError::InvalidCommand(
+                        "Gaia-Synthese kostet 200 Credits.".to_string(),
+                    ));
+                }
+                let player_id = self.state.empire.id;
+                let Some(planet_id) = self
+                    .state
+                    .colonies
+                    .iter()
+                    .find(|c| c.id == colony_id && c.owner == player_id)
+                    .map(|c| c.planet_id)
+                else {
+                    return Err(GameError::InvalidCommand(
+                        "Eigene Kolonie nicht gefunden.".to_string(),
+                    ));
+                };
+                if let Some(planet) = self.state.galaxy.planet_mut(planet_id) {
+                    if planet.biome == Biome::Gaia {
+                        return Err(GameError::InvalidCommand(
+                            "Dieser Planet ist bereits eine Gaia-Welt.".to_string(),
+                        ));
+                    }
+                    planet.biome = Biome::Gaia;
+                }
+                if let Some(col) = self.state.colonies.iter_mut().find(|c| c.id == colony_id) {
+                    col.max_population = col.max_population.saturating_add(4);
+                }
+                self.state.empire.credits -= 200;
+                Ok(vec![GameEvent::PlanetTerraformed {
+                    colony_id,
+                    planet_id,
+                    new_biome: Biome::Gaia,
+                }])
+            }
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,

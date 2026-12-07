@@ -638,4 +638,44 @@
         tier: 4,
         prerequisites: ["stealth_fields", "subspace_snare"],
     ),
+
+    // =========================================================================
+    // 12. TIEFES PLANET- & KLIMA-ENGINEERING (M84)
+    // =========================================================================
+    (
+        id: "atmosphere_converter",
+        name: "Atmosphären-Konverter",
+        category: "Biologie",
+        description: "Großflächige Atmosphären-Synthese erhöht das Bevölkerungswachstum um +15 %.",
+        cost: 240,
+        tier: 3,
+        prerequisites: ["planetary_terraforming"],
+    ),
+    (
+        id: "artificial_magnetosphere",
+        name: "Künstliche Magnetosphäre",
+        category: "Biologie",
+        description: "Planetare Magnetfeld-Generatoren schützen vor Strahlung (+2 max. Bevölkerung).",
+        cost: 400,
+        tier: 4,
+        prerequisites: ["atmosphere_converter", "phase_shields"],
+    ),
+    (
+        id: "ecopolis_project",
+        name: "Ökopolis-Ausbau",
+        category: "Konstruktion",
+        description: "Verwandelt eine Kernwelt in eine Hochdichte-Ökopolis (+8 max. Bevölkerung).",
+        cost: 600,
+        tier: 5,
+        prerequisites: ["biosphere_mastery", "hyper_alloys"],
+    ),
+    (
+        id: "gaia_synthesis",
+        name: "Gaia-Synthese",
+        category: "Biologie",
+        description: "Krönung des Klima-Engineerings: wandelt jeden Planeten direkt in eine Gaia-Welt um.",
+        cost: 860,
+        tier: 6,
+        prerequisites: ["biosphere_mastery", "artificial_magnetosphere"],
+    ),
 ]

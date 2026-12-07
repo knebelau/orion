@@ -490,7 +490,8 @@ impl EventLog {
                 | GameEvent::ResearchWeightsUpdated { .. }
                 | GameEvent::WeaponModApplied { .. }
                 | GameEvent::StarlaneCreated { .. }
-                | GameEvent::SubspaceSnareToggled { .. } => None,
+                | GameEvent::SubspaceSnareToggled { .. }
+                | GameEvent::ColonyUpgradedToEcopolis { .. } => None,
                 GameEvent::ExcavationChapterCompleted {
                     system_id, chapter, ..
                 } => {

@@ -223,6 +223,19 @@ impl Empire {
         {
             mods.espionage_bonus += 15;
         }
+        // M84: Klima-Engineering-Boni
+        if self
+            .research
+            .is_unlocked(&crate::TechId("atmosphere_converter".to_string()))
+        {
+            mods.growth_bonus_pct += 15;
+        }
+        if self
+            .research
+            .is_unlocked(&crate::TechId("artificial_magnetosphere".to_string()))
+        {
+            mods.max_pop_bonus += 2;
+        }
         mods
     }
 
@@ -366,6 +379,9 @@ pub struct Colony {
     /// Ob die Konsumgüter-Bedürfnisse der aktuellen Bevölkerungsstufe gedeckt sind (M62).
     #[serde(default)]
     pub goods_supplied: bool,
+    /// Ob diese Kolonie zur Hochdichte-Ökopolis ausgebaut wurde (M84).
+    #[serde(default)]
+    pub is_ecopolis: bool,
 }
 
 impl Colony {
@@ -403,6 +419,7 @@ impl Colony {
             rally_point: None,
             citizen_tier: CitizenTier::Pioneers,
             goods_supplied: false,
+            is_ecopolis: false,
         }
     }
 
@@ -436,6 +453,7 @@ impl Colony {
             rally_point: None,
             citizen_tier: CitizenTier::Pioneers,
             goods_supplied: false,
+            is_ecopolis: false,
         }
     }
 

@@ -886,4 +886,43 @@ mod tests {
             .expect("enable snare");
         assert!(engine.state().snared_systems.contains(&home_sys));
     }
+
+    #[test]
+    fn ecopolis_and_gaia_synthesis_upgrade_colony_permanently() {
+        use crate::Biome;
+        let mut engine = test_engine();
+        let col_id = engine.player_colony_ids()[0];
+
+        let mut st = engine.state().clone();
+        st.empire
+            .research
+            .unlock_external(TechId("ecopolis_project".to_string()));
+        st.empire
+            .research
+            .unlock_external(TechId("gaia_synthesis".to_string()));
+        st.empire.credits = 600;
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        let max_before = engine.state().colonies[0].max_population;
+        engine
+            .execute(GameCommand::UpgradeToEcopolis { colony_id: col_id })
+            .expect("ecopolis");
+        assert!(engine.state().colonies[0].is_ecopolis);
+        assert_eq!(engine.state().colonies[0].max_population, max_before + 8);
+
+        let pid = engine.state().colonies[0].planet_id;
+        engine
+            .execute(GameCommand::SynthesizeGaia { colony_id: col_id })
+            .expect("gaia");
+        assert_eq!(
+            engine.state().galaxy.planet(pid).expect("planet").biome,
+            Biome::Gaia
+        );
+        assert_eq!(engine.state().colonies[0].max_population, max_before + 12);
+    }
 }
