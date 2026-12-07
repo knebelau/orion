@@ -134,6 +134,33 @@ pub fn determine_hit_arc(
     }
 }
 
+/// Fliegende Rakete / Torpedo-Salve als eigenständige Entität im 2D-Taktikfeld (M98).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TacticalProjectile {
+    pub id: u32,
+    pub is_attacker: bool,
+    pub target_unit_id: u32,
+    pub x: i32,
+    pub y: i32,
+    pub damage: u32,
+    pub turns_remaining: u8,
+}
+
+/// Aktive Spezialfähigkeit / Waffenmodus im 2D-Taktikkampf (M98).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TacticalAbility {
+    /// Startet eine Raketen-Salve (135 % Schaden, schlägt in 2 Runden ein, abfangbar durch PD).
+    LaunchMissile,
+    /// Ionen-/EMP-Impuls: schwächt Schilde (-50 %) & legt Ziel-Antrieb für 1 Runde lahm.
+    EmpPulse,
+    /// Schild-Überladung: stellt +50 % Front-Schild sofort wieder her (Cooldown 3 R.).
+    ShieldOvercharge,
+    /// Reparatur-Drohnen: repariert +25 % Hülle sofort (Cooldown 3 R.).
+    RepairDrones,
+    /// Subraum-Sprung: teleportiert das Schiff auf ein freies Feld (Cooldown 3 R.).
+    SubspaceJump,
+}
+
 /// Eine Einheit (Schiff oder Sternenbasis) auf dem 2D-Taktik-Gitter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TacticalUnit {
@@ -165,6 +192,15 @@ pub struct TacticalUnit {
     pub max_move_points: i32,
     pub has_fired: bool,
     pub retreated: bool,
+    /// EMP-Störungs-Runden (Antrieb lahmgelegt, M98).
+    #[serde(default)]
+    pub emp_stunned_turns: u8,
+    /// Abklingzeit für aktive Spezialfähigkeiten in Runden (M98).
+    #[serde(default)]
+    pub ability_cooldown: u8,
+    /// Punktverteidigungswert zum Abfangen anfliegender Raketen (M98).
+    #[serde(default)]
+    pub point_defense: u32,
 }
 
 impl TacticalUnit {
@@ -196,6 +232,11 @@ pub struct TacticalBattle {
     /// Asteroidenfelder im 2D-Taktikfeld (blockieren Bewegung & bieten +15 % Deckung, M97).
     #[serde(default)]
     pub asteroids: Vec<(i32, i32)>,
+    /// Fliegende Raketen-/Torpedo-Salven im 2D-Taktikfeld (M98).
+    #[serde(default)]
+    pub projectiles: Vec<TacticalProjectile>,
+    #[serde(default)]
+    pub next_projectile_id: u32,
 }
 
 impl TacticalBattle {
@@ -330,6 +371,9 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
                 max_move_points: move_pts,
                 has_fired: false,
                 retreated: false,
+                emp_stunned_turns: 0,
+                ability_cooldown: 0,
+                point_defense: (ship.shields / 6).max(1),
             });
             next_unit_id += 1;
         }
@@ -380,6 +424,9 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
                 max_move_points: move_pts,
                 has_fired: false,
                 retreated: false,
+                emp_stunned_turns: 0,
+                ability_cooldown: 0,
+                point_defense: (ship.shields / 6).max(1),
             });
             next_unit_id += 1;
         }
@@ -422,6 +469,9 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
             max_move_points: 0,
             has_fired: false,
             retreated: false,
+            emp_stunned_turns: 0,
+            ability_cooldown: 0,
+            point_defense: 3,
         });
         next_unit_id += 1;
     }
@@ -455,6 +505,8 @@ pub fn start_next_tactical_battle(state: &mut GameState) -> Option<GameEvent> {
         attacker_ships_lost: Vec::new(),
         defender_ships_lost: Vec::new(),
         asteroids,
+        projectiles: Vec::new(),
+        next_projectile_id: 1,
     });
 
     Some(GameEvent::TacticalCombatStarted { system_id })
@@ -560,6 +612,137 @@ pub fn tactical_rotate(
     Ok(vec![GameEvent::TacticalActionPerformed {
         system_id: battle.system_id,
     }])
+}
+
+/// Führt eine aktive Spezialfähigkeit (Raketen-Salve, EMP, Schild-Überladung, Reparatur, Sprung) aus (M98).
+pub fn tactical_use_ability(
+    state: &mut GameState,
+    unit_id: u32,
+    ability: TacticalAbility,
+    target_unit_id: Option<u32>,
+    target_pos: Option<(i32, i32)>,
+) -> Result<Vec<GameEvent>, GameError> {
+    let Some(battle) = state.active_tactical_combat.as_mut() else {
+        return Err(GameError::InvalidCommand(
+            "Keine aktive Taktikschlacht vorhanden.".to_string(),
+        ));
+    };
+    let Some(idx) = battle.units.iter().position(|u| u.unit_id == unit_id) else {
+        return Err(GameError::InvalidCommand(format!(
+            "Einheit #{unit_id} nicht gefunden."
+        )));
+    };
+    if !battle.units[idx].is_attacker || !battle.units[idx].is_active() {
+        return Err(GameError::InvalidCommand(
+            "Nur eigene aktive Einheiten können Spezialfähigkeiten nutzen.".to_string(),
+        ));
+    }
+    if battle.units[idx].ability_cooldown > 0 {
+        return Err(GameError::InvalidCommand(format!(
+            "Fähigkeit noch {} Runden auf Abklingzeit.",
+            battle.units[idx].ability_cooldown
+        )));
+    }
+    let system_id = battle.system_id;
+    match ability {
+        TacticalAbility::LaunchMissile => {
+            if battle.units[idx].has_fired || battle.units[idx].attack == 0 {
+                return Err(GameError::InvalidCommand(
+                    "Einheit hat bereits gefeuert oder keine Bewaffnung.".to_string(),
+                ));
+            }
+            let Some(tid) = target_unit_id else {
+                return Err(GameError::InvalidCommand(
+                    "Raketen-Salve benötigt ein Ziel.".to_string(),
+                ));
+            };
+            if !battle
+                .units
+                .iter()
+                .any(|u| u.unit_id == tid && !u.is_attacker && u.is_active())
+            {
+                return Err(GameError::InvalidCommand(
+                    "Ziel-Einheit nicht aktiv.".to_string(),
+                ));
+            }
+            let dmg = ((battle.units[idx].attack * 135) / 100).max(2);
+            let pid = battle.next_projectile_id.max(1);
+            battle.next_projectile_id = pid + 1;
+            let ux = battle.units[idx].x;
+            let uy = battle.units[idx].y;
+            battle.projectiles.push(TacticalProjectile {
+                id: pid,
+                is_attacker: true,
+                target_unit_id: tid,
+                x: ux,
+                y: uy,
+                damage: dmg,
+                turns_remaining: 2,
+            });
+            battle.units[idx].has_fired = true;
+            battle.units[idx].ability_cooldown = 2;
+        }
+        TacticalAbility::EmpPulse => {
+            if battle.units[idx].has_fired {
+                return Err(GameError::InvalidCommand(
+                    "Einheit hat in dieser Runde bereits gefeuert.".to_string(),
+                ));
+            }
+            let Some(tid) = target_unit_id else {
+                return Err(GameError::InvalidCommand(
+                    "EMP-Impuls benötigt ein Ziel.".to_string(),
+                ));
+            };
+            let Some(tidx) = battle
+                .units
+                .iter()
+                .position(|u| u.unit_id == tid && !u.is_attacker && u.is_active())
+            else {
+                return Err(GameError::InvalidCommand(
+                    "Ziel-Einheit nicht aktiv.".to_string(),
+                ));
+            };
+            battle.units[tidx].current_shields /= 2;
+            battle.units[tidx].shield_quadrants =
+                ShieldQuadrants::from_total(battle.units[tidx].current_shields);
+            battle.units[tidx].emp_stunned_turns = 1;
+            battle.units[idx].has_fired = true;
+            battle.units[idx].ability_cooldown = 3;
+        }
+        TacticalAbility::ShieldOvercharge => {
+            let add = (battle.units[idx].max_shields / 2).max(4);
+            battle.units[idx].shield_quadrants.front =
+                battle.units[idx].shield_quadrants.front.saturating_add(add);
+            battle.units[idx].current_shields = battle.units[idx].shield_quadrants.total();
+            battle.units[idx].ability_cooldown = 3;
+        }
+        TacticalAbility::RepairDrones => {
+            let heal = (battle.units[idx].max_hp / 4).max(3);
+            battle.units[idx].current_hp =
+                (battle.units[idx].current_hp + heal).min(battle.units[idx].max_hp);
+            battle.units[idx].ability_cooldown = 3;
+        }
+        TacticalAbility::SubspaceJump => {
+            let Some((tx, ty)) = target_pos else {
+                return Err(GameError::InvalidCommand(
+                    "Subraum-Sprung benötigt eine Zielkoordinate.".to_string(),
+                ));
+            };
+            if !(0..TACTICAL_GRID_W).contains(&tx)
+                || !(0..TACTICAL_GRID_H).contains(&ty)
+                || battle.is_occupied(tx, ty)
+                || battle.asteroids.contains(&(tx, ty))
+            {
+                return Err(GameError::InvalidCommand(
+                    "Zielkoordinate für Subraum-Sprung blockiert.".to_string(),
+                ));
+            }
+            battle.units[idx].x = tx;
+            battle.units[idx].y = ty;
+            battle.units[idx].ability_cooldown = 3;
+        }
+    }
+    Ok(vec![GameEvent::TacticalActionPerformed { system_id }])
 }
 
 /// Feuert mit einer eigenen Einheit auf ein feindliches Ziel in Waffenreichweite.
@@ -690,11 +873,60 @@ pub fn tactical_end_round(state: &mut GameState) -> Result<Vec<GameEvent>, GameE
         return Ok(vec![finalize_tactical_battle(state)]);
     }
 
-    // Nächste Runde vorbereiten: Bewegung/Feuer zurücksetzen, Schilde 25% nachladen.
+    // M98: Fliegende Raketen/Torpedos weiterbewegen & Punktverteidigung (PD) auswerten
+    let mut surviving_projectiles = Vec::new();
+    for mut proj in std::mem::take(&mut battle.projectiles) {
+        if let Some(tidx) = battle
+            .units
+            .iter()
+            .position(|u| u.unit_id == proj.target_unit_id && u.is_active())
+        {
+            let tx = battle.units[tidx].x;
+            let ty = battle.units[tidx].y;
+            proj.x = (proj.x + tx) / 2;
+            proj.y = (proj.y + ty) / 2;
+            proj.turns_remaining = proj.turns_remaining.saturating_sub(1);
+            if proj.turns_remaining == 0 {
+                // Punktverteidigung (PD) fängt bis zu pd * 3 Schaden ab
+                let pd_mitigation = battle.units[tidx].point_defense.saturating_mul(3);
+                let final_dmg = proj.damage.saturating_sub(pd_mitigation);
+                if final_dmg > 0 {
+                    let (abs, bleed) = battle.units[tidx]
+                        .shield_quadrants
+                        .apply_hit(ShieldArc::Front, final_dmg);
+                    battle.units[tidx].current_shields = battle.units[tidx].shield_quadrants.total();
+                    let hull_dmg = bleed.saturating_sub(battle.units[tidx].armor);
+                    battle.units[tidx].current_hp =
+                        battle.units[tidx].current_hp.saturating_sub(hull_dmg);
+                    if proj.is_attacker {
+                        battle.current_round_att_dmg =
+                            battle.current_round_att_dmg.saturating_add(abs + hull_dmg);
+                        if battle.units[tidx].current_hp == 0 {
+                            battle.current_round_def_losses += 1;
+                            battle
+                                .defender_ships_lost
+                                .push(battle.units[tidx].name.clone());
+                        }
+                    }
+                }
+            } else {
+                surviving_projectiles.push(proj);
+            }
+        }
+    }
+    battle.projectiles = surviving_projectiles;
+
+    // Nächste Runde vorbereiten: Bewegung/Feuer zurücksetzen, EMP & Cooldowns herunterzählen, Schilde 25% nachladen.
     battle.round += 1;
     for unit in &mut battle.units {
         if unit.is_active() {
-            unit.move_points = unit.max_move_points;
+            if unit.emp_stunned_turns > 0 {
+                unit.emp_stunned_turns -= 1;
+                unit.move_points = 0;
+            } else {
+                unit.move_points = unit.max_move_points;
+            }
+            unit.ability_cooldown = unit.ability_cooldown.saturating_sub(1);
             unit.has_fired = false;
             if unit.max_shields > 0 {
                 let recharge = (unit.max_shields / 4).max(1);
@@ -1552,5 +1784,115 @@ mod tests {
         let (abs_rear, bleed_rear) = q.apply_hit(ShieldArc::Rear, 6);
         assert!(bleed_rear > 0);
         assert_eq!(abs_rear + bleed_rear, 6);
+    }
+
+    #[test]
+    fn tactical_missiles_pd_emp_and_active_abilities_work() {
+        use super::{tactical_end_round, tactical_use_ability, TacticalAbility};
+        let mut engine = GameEngine::new(42).expect("engine");
+        engine
+            .execute(GameCommand::SetTacticalCombatMode { enabled: true })
+            .expect("tactical mode");
+
+        // Gefecht über aktiven Battle-State direkt testen
+        let mut st = engine.state().clone();
+        let sys = st.galaxy.systems[0].id;
+        st.active_tactical_combat = Some(super::TacticalBattle {
+            system_id: sys,
+            system_name: "Sol".to_string(),
+            attacker_name: "Player".to_string(),
+            defender_name: "Enemy".to_string(),
+            round: 1,
+            rng_seed: 42,
+            rng_step: 0,
+            units: vec![
+                super::TacticalUnit {
+                    unit_id: 1,
+                    source_fleet_id: None,
+                    source_ship_id: None,
+                    source_colony_id: None,
+                    hull_id: crate::HullId("cruiser_hull".to_string()),
+                    name: "Cruiser".to_string(),
+                    is_attacker: true,
+                    is_starbase: false,
+                    x: 2,
+                    y: 3,
+                    max_hp: 40,
+                    current_hp: 30,
+                    max_shields: 20,
+                    current_shields: 20,
+                    facing: super::TacticalFacing::East,
+                    shield_quadrants: super::ShieldQuadrants::from_total(20),
+                    armor: 2,
+                    attack: 20,
+                    hit_chance_bonus: 10,
+                    evasion: 10,
+                    initiative: 15,
+                    weapon_range: 5,
+                    move_points: 3,
+                    max_move_points: 3,
+                    has_fired: false,
+                    retreated: false,
+                    emp_stunned_turns: 0,
+                    ability_cooldown: 0,
+                    point_defense: 2,
+                },
+                super::TacticalUnit {
+                    unit_id: 2,
+                    source_fleet_id: None,
+                    source_ship_id: None,
+                    source_colony_id: None,
+                    hull_id: crate::HullId("frigate_hull".to_string()),
+                    name: "Raider".to_string(),
+                    is_attacker: false,
+                    is_starbase: false,
+                    x: 8,
+                    y: 3,
+                    max_hp: 30,
+                    current_hp: 30,
+                    max_shields: 10,
+                    current_shields: 10,
+                    facing: super::TacticalFacing::West,
+                    shield_quadrants: super::ShieldQuadrants::from_total(10),
+                    armor: 1,
+                    attack: 8,
+                    hit_chance_bonus: 0,
+                    evasion: 5,
+                    initiative: 10,
+                    weapon_range: 4,
+                    move_points: 3,
+                    max_move_points: 3,
+                    has_fired: false,
+                    retreated: false,
+                    emp_stunned_turns: 0,
+                    ability_cooldown: 0,
+                    point_defense: 1,
+                },
+            ],
+            last_shots: Vec::new(),
+            rounds_log: Vec::new(),
+            current_round_att_dmg: 0,
+            current_round_def_dmg: 0,
+            current_round_att_losses: 0,
+            current_round_def_losses: 0,
+            attacker_ships_lost: Vec::new(),
+            defender_ships_lost: Vec::new(),
+            asteroids: Vec::new(),
+            projectiles: Vec::new(),
+            next_projectile_id: 1,
+        });
+
+        // Raketen-Salve starten -> Projektil fliegt
+        tactical_use_ability(&mut st, 1, TacticalAbility::LaunchMissile, Some(2), None)
+            .expect("launch missile");
+        assert_eq!(st.active_tactical_combat.as_ref().expect("b").projectiles.len(), 1);
+
+        // 2 Runden später schlägt die Rakete ein (abzüglich PD)
+        tactical_end_round(&mut st).expect("round 1");
+        tactical_end_round(&mut st).expect("round 2");
+        if let Some(b) = st.active_tactical_combat.as_ref() {
+            assert!(b.projectiles.is_empty());
+            assert!(b.units[1].current_hp < 30 || b.units[1].current_shields < 10);
+        }
     }
 }

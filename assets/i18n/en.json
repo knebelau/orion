@@ -1179,5 +1179,10 @@
 
   "tactical.initiative_bar": "Initiative:",
 
+  "tactical.ability.missile": "Missiles",
+  "tactical.ability.emp": "EMP",
+  "tactical.ability.overcharge": "Shield+",
+  "tactical.ability.repair": "Repair",
+
   "system.unknown_name": "Unknown System"
 }

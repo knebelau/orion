@@ -1179,5 +1179,10 @@
 
   "tactical.initiative_bar": "Zugreihenfolge:",
 
+  "tactical.ability.missile": "Raketen",
+  "tactical.ability.emp": "EMP",
+  "tactical.ability.overcharge": "Schild+",
+  "tactical.ability.repair": "Reparatur",
+
   "system.unknown_name": "Unbekanntes System"
 }

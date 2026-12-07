@@ -118,6 +118,38 @@ pub fn draw_tactical_combat_modal(
                                     });
                                 }
                             }
+                            // M98: Aktive Spezialsystem-Buttons mit Cooldown
+                            let cd = u.ability_cooldown;
+                            let first_enemy = battle
+                                .units
+                                .iter()
+                                .find(|e| !e.is_attacker && e.is_active())
+                                .map(|e| e.unit_id);
+                            ui.separator();
+                            for (key, ability, needs_target) in [
+                                ("tactical.ability.missile", moo_core::TacticalAbility::LaunchMissile, true),
+                                ("tactical.ability.emp", moo_core::TacticalAbility::EmpPulse, true),
+                                ("tactical.ability.overcharge", moo_core::TacticalAbility::ShieldOvercharge, false),
+                                ("tactical.ability.repair", moo_core::TacticalAbility::RepairDrones, false),
+                            ] {
+                                let label = if cd > 0 {
+                                    format!("{} ({cd})", i18n.t(key))
+                                } else {
+                                    i18n.t(key).to_string()
+                                };
+                                let enabled = cd == 0 && (!needs_target || first_enemy.is_some());
+                                if ui
+                                    .add_enabled(enabled, egui::Button::new(label).small())
+                                    .clicked()
+                                {
+                                    command = Some(GameCommand::TacticalUseAbility {
+                                        unit_id: u.unit_id,
+                                        ability,
+                                        target_unit_id: if needs_target { first_enemy } else { None },
+                                        target_pos: None,
+                                    });
+                                }
+                            }
                         }
                     });
                 }
@@ -147,6 +179,17 @@ pub fn draw_tactical_combat_modal(
                     Pos2::new(cx, cy),
                     r,
                     Stroke::new(1.5_f32, Color32::from_rgb(155, 145, 132)),
+                );
+            }
+            // M98: Fliegende Raketen-Salven im Taktikfeld
+            for proj in &battle.projectiles {
+                let px = rect.min.x + (proj.x as f32 + 0.5) * cell_size;
+                let py = rect.min.y + (proj.y as f32 + 0.5) * cell_size;
+                painter.circle_filled(Pos2::new(px, py), 5.0_f32, Color32::from_rgb(255, 175, 55));
+                painter.circle_stroke(
+                    Pos2::new(px, py),
+                    8.0_f32,
+                    Stroke::new(1.2_f32, Color32::from_rgb(255, 225, 125)),
                 );
             }
             for si in 0..36_u32 {

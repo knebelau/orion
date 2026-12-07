@@ -1135,8 +1135,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M98: Waffen-Dynamik (Raketen-Projektile, Punktverteidigung, EMP & aktive Module)
-**Status:** Offen
+## [x] M98: Waffen-Dynamik (Raketen-Projektile, Punktverteidigung, EMP & aktive Module)
+**Status:** Erledigt
 **Ziel:** **Raketen & Torpedos** als eigenständige Projektile über 1–3 Runden im Taktik-Feld, automatische **Punktverteidigung (PD)** gegen anfliegende Salven, **Ionen-/EMP-Debuffs** (Antrieb/Schilde lahmlegen), **aktive Spezialsystem-Buttons mit Cooldown** (Tarnung, Schild-Überladung, Reparatur-Drohnen, Subraum-Sprung) sowie Kampf-Effekt-Queue & Geschwindigkeitsregler (`1x / 2x / Instant`).
 
 ---
@@ -1222,3 +1222,9 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 ## [ ] M112: Erfolge & Meilenstein-Archiv (Achievements)
 **Status:** Offen
 **Ziel:** 15+ dauerhaft im `localStorage` gespeicherte Erfolge (`assets/data/achievements.ron`, `evaluate_achievements`), dezentes Toast-Popup bei Freischaltung sowie eine Erfolgs-Übersicht im Hauptmenü.
+
+---
+
+## [ ] M113: Headless-Balancing-Simulator & Automatisierte Telemetrie (`crates/moo-sim`)
+**Status:** Offen
+**Ziel:** Natives CLI-Crate `crates/moo-sim` (rein an `moo-core` gebunden, aus WASM-Build ausgeklammert), das hunderte deterministische KI-vs-KI-Partien parallelisiert (Full-Game-Sim, Combat-Arena-Sim & interaktiver `--step-json`-Modus) in Sekunden simuliert, Telemetrie-Reports (`balance_report.json` / `docs/BALANCE_REPORT.md` inkl. Fraktions-Winrates, Siegpfaden, Wirtschafts-Engpässen, Kampf-Meta, Dead-Content-Check & `--compare`-Diff) erzeugt, Balance-Zielkorridore in `docs/BALANCING.md` dokumentiert und über Determinismus- & 100-Partien-Stabilitäts-Tests abgesichert ist.

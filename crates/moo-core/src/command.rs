@@ -17,7 +17,7 @@ use crate::{
     megastructures::MegastructureId,
     politics::{AscensionPerk, EmpireEdict, GalacticResolution, TraditionTree},
     state::GameResult,
-    tactical::TacticalFacing,
+    tactical::{TacticalAbility, TacticalFacing},
     tech::RepeatableTech,
 };
 
@@ -141,6 +141,13 @@ pub enum GameCommand {
     TacticalRotate {
         unit_id: u32,
         facing: TacticalFacing,
+    },
+    /// Aktiviert eine Spezialfähigkeit oder Raketen-Salve im 2D-Taktikkampf (M98).
+    TacticalUseAbility {
+        unit_id: u32,
+        ability: TacticalAbility,
+        target_unit_id: Option<u32>,
+        target_pos: Option<(i32, i32)>,
     },
     /// Feuert mit einer eigenen Einheit auf ein feindliches Ziel in der 2D-Taktikschlacht.
     TacticalFire {
