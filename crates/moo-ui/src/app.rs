@@ -28,6 +28,7 @@ use crate::{
         ship_designer::{draw_ship_designer_window, ShipDesignerState},
         starmap::{draw_starmap, StarmapCamera},
         system_panel::draw_system_panel,
+        system_view::draw_system_view,
         tactical_combat::{draw_tactical_combat_modal, TacticalUiState},
         tech::draw_tech_window,
     },
@@ -86,6 +87,7 @@ pub struct OrionApp {
     camera: StarmapCamera,
     selected_system: Option<SystemId>,
     selected_fleet: Option<FleetId>,
+    open_system_view: Option<SystemId>,
     open_colony: Option<ColonyId>,
     show_tech_window: bool,
     show_empire_screens: bool,
@@ -141,6 +143,7 @@ impl OrionApp {
             camera: StarmapCamera::default(),
             selected_system,
             selected_fleet: None,
+            open_system_view: None,
             open_colony: None,
             show_tech_window: false,
             show_empire_screens: false,
@@ -192,6 +195,7 @@ impl OrionApp {
                     self.selected_system =
                         self.engine.state().galaxy.systems.first().map(|s| s.id);
                     self.selected_fleet = None;
+                    self.open_system_view = None;
                     self.open_colony = None;
                     self.show_tech_window = false;
                     self.show_empire_screens = false;
@@ -735,6 +739,7 @@ impl eframe::App for OrionApp {
                                         self.selected_system,
                                         &mut self.selected_fleet,
                                         &mut self.open_colony,
+                                        &mut self.open_system_view,
                                     );
                                 });
                         }
@@ -759,6 +764,7 @@ impl eframe::App for OrionApp {
                         self.selected_system,
                         &mut self.selected_fleet,
                         &mut self.open_colony,
+                        &mut self.open_system_view,
                     );
                 });
 
@@ -807,6 +813,17 @@ impl eframe::App for OrionApp {
             &mut self.tactical_ui,
         ) {
             self.execute_command(tac_cmd);
+        }
+
+        if let Some(sys_cmd) = draw_system_view(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.open_system_view,
+            &mut self.open_colony,
+        ) {
+            self.execute_command(sys_cmd);
         }
 
         if let Some(planet_cmd) = draw_planet_screen(

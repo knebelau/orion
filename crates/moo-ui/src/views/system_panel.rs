@@ -10,6 +10,7 @@ use crate::{i18n::I18n, sprites::SpriteAtlas};
 
 /// Zeichnet das rechte Detailpanel für das aktuell ausgewählte Sternensystem
 /// und gibt bei Spieler-Interaktion ggf. ein `GameCommand` zurück.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_system_panel(
     ui: &mut egui::Ui,
     engine: &GameEngine,
@@ -18,6 +19,7 @@ pub fn draw_system_panel(
     selected: Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
     open_colony: &mut Option<ColonyId>,
+    open_system_view: &mut Option<SystemId>,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
@@ -46,6 +48,11 @@ pub fn draw_system_panel(
         let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), egui::Sense::hover());
         ui.painter().circle_filled(dot_rect.center(), 6.0, color);
         ui.label(RichText::new(&system.name).strong().size(18.0));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button(i18n.t("sysview.open_button")).clicked() {
+                *open_system_view = Some(system_id);
+            }
+        });
     });
 
     let x_str = format!("{:.0}", system.x);

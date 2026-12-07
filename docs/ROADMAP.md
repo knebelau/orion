@@ -470,8 +470,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M31: System-Ansicht (Stern & Umlaufbahnen wie in MoO2)
-**Status:** Offen
+## [x] M31: System-Ansicht (Stern & Umlaufbahnen wie in MoO2)
+**Status:** Erledigt
 **Ziel:** Klick auf ein Sternensystem öffnet eine visuelle System-Ansicht mit dem zentralen Stern und allen Planeten auf ihren Umlaufbahnen.
 
 - **Navigation (`moo-ui`):**

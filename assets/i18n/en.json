@@ -710,5 +710,12 @@
   "mega.btn_start": "Start {name} ({cost} Cr)",
   "mega.btn_upgrade": "Upgrade to Stage {stage} ({cost} Cr)",
   "mega.complete": "Fully Completed!",
-  "events.log.mega_completed": "[T{turn}] Megastructure Stage {stage} completed in {system}!"
+  "events.log.mega_completed": "[T{turn}] Megastructure Stage {stage} completed in {system}!",
+
+  "sysview.open_button": "System View",
+  "sysview.title": "Star System – {name}",
+  "sysview.back_to_galaxy": "← Back to Galaxy",
+  "sysview.click_open_colony": "Click: Open Planet Surface",
+  "sysview.click_colonize": "Click: Colonize Planet",
+  "sysview.hint": "Click an own colony to open the Planet Surface (ESC = Back to Galaxy)."
 }

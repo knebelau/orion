@@ -710,5 +710,12 @@
   "mega.btn_start": "{name} starten ({cost} Cr)",
   "mega.btn_upgrade": "Ausbau auf Stufe {stage} ({cost} Cr)",
   "mega.complete": "Vollständig ausgebaut!",
-  "events.log.mega_completed": "[R{turn}] Megastruktur-Stufe {stage} in {system} fertiggestellt!"
+  "events.log.mega_completed": "[R{turn}] Megastruktur-Stufe {stage} in {system} fertiggestellt!",
+
+  "sysview.open_button": "System-Ansicht",
+  "sysview.title": "Sternensystem – {name}",
+  "sysview.back_to_galaxy": "← Zurück zur Galaxie",
+  "sysview.click_open_colony": "Klick: Planeten-Oberfläche öffnen",
+  "sysview.click_colonize": "Klick: Planet kolonisieren",
+  "sysview.hint": "Klicke auf eine eigene Kolonie für die Planeten-Oberfläche (ESC = Zurück zur Galaxie)."
 }
