@@ -1013,3 +1013,14 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - **UI (`crates/moo-ui/src/views/planet_screen.rs`):**
   - Ersetzen des starren 2-Reihen-Bodenrasters durch definierte, überlappungsfreie Ankerpunkte pro Gebäude-Kategorie bzw. Ebene (Orbit/Himmel, Hintergrund-Horizont, Mittelgrund, Vordergrund) inkl. tiefenabhängiger Skalierung (kleiner im Hintergrund, größer im Vordergrund) und passendem Bodenschatten.
   - Unit-Test aktualisieren, damit weiterhin alle 16 Gebäude auf Desktop und Mobile sauber, überlappungsfrei und innerhalb der Panorama-Fläche platziert werden.
+
+---
+
+## [ ] M79: Ausgebauter Forschungsbaum & visuelle Knoten-Baumstruktur
+**Status:** Offen
+**Ziel:** Deutlich tieferer, verzweigter Technologiebaum mit zusätzlichen Forschungszweigen, Stufen und Synergien sowie einer echten, visuell verbundenen Knoten-Baumstruktur statt einer einfachen flachen Liste.
+
+- **Daten & Core (`assets/data/techs.ron`, `crates/moo-core/src/tech.rs`):**
+  - Ausbau des Tech-Baums um weitere Forschungsstufen (Tier 4–6), klar getrennte Disziplinen (*Physik*, *Ingenieurwesen*, *Gesellschaft/Biologie*, *Wirtschaft/Logistik*) sowie echte Verzweigungen und optionale Quer-Voraussetzungen inkl. Zyklen- & Validierungs-Tests.
+- **UI (`crates/moo-ui/src/views/tech_tree.rs`, `assets/i18n/{de,en}.json`):**
+  - Echter grafischer Tech-Tree-Canvas mit horizontalen/vertikalen Tier-Spalten, gezeichneten Verbindungslinien (Pfeile/Kurven) zwischen Voraussetzungen und Folgetechnologien, farbcodiertem Status (*Erforscht*, *Aktiv*, *Verfügbar*, *Gesperrt*, *Übersprungen*), Zoom/Scroll sowie Detail-Tooltip für Freischaltungen (Gebäude, Waffen, Systeme, Boni).
