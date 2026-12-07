@@ -151,38 +151,85 @@ pub enum MenuAction {
     ChangeLanguage(Language),
 }
 
-/// Zeichnet das Hauptmenü (`AppScreen::MainMenu`).
+/// Zeichnet den vollflächigen Pixelart-Galaxie-Hintergrund mit Cover-Skalierung (M52).
+fn draw_menu_galaxy_backdrop(ui: &egui::Ui, sprites: &SpriteAtlas, scrim_alpha: u8) {
+    let rect = ui.max_rect();
+    let painter = ui.painter_at(rect);
+    if let Some(tex) = sprites.menu_galaxy_bg() {
+        let tex_size = tex.size_vec2();
+        let tex_aspect = tex_size.x / tex_size.y.max(1.0);
+        let rect_aspect = rect.width() / rect.height().max(1.0);
+        let uv = if rect_aspect > tex_aspect {
+            let visible_h = tex_aspect / rect_aspect;
+            let margin = (1.0 - visible_h) * 0.5;
+            egui::Rect::from_min_max(egui::Pos2::new(0.0, margin), egui::Pos2::new(1.0, 1.0 - margin))
+        } else {
+            let visible_w = rect_aspect / tex_aspect;
+            let margin = (1.0 - visible_w) * 0.5;
+            egui::Rect::from_min_max(egui::Pos2::new(margin, 0.0), egui::Pos2::new(1.0 - margin, 1.0))
+        };
+        painter.image(tex.id(), rect, uv, Color32::WHITE);
+    }
+    if scrim_alpha > 0 {
+        painter.rect_filled(
+            rect,
+            0.0,
+            Color32::from_rgba_unmultiplied(6, 10, 20, scrim_alpha),
+        );
+    }
+}
+
+/// Zeichnet das Hauptmenü (`AppScreen::MainMenu`) mit Pixelart-Galaxie & Hero-Planet (M52).
 pub fn draw_main_menu(
     ctx: &egui::Context,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     has_active_game: bool,
 ) -> Option<MenuAction> {
     let mut action = None;
     let layout = UiLayout::from_ctx(ctx);
-    let card_w = layout.card_width(360.0);
+    let card_w = layout.card_width(400.0);
     let btn_w = (card_w - 48.0).clamp(180.0, 260.0);
     let btn_h = if layout.is_mobile {
         TOUCH_MIN_BUTTON_HEIGHT
     } else {
         38.0
     };
+    let planet_px = if layout.is_mobile { 88.0 } else { 128.0 };
 
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(theme::BG_SPACE))
         .show(ctx, |ui| {
+            draw_menu_galaxy_backdrop(ui, sprites, 65);
+
             ui.vertical_centered(|ui| {
-                let top_pad = ((ui.available_height() - 320.0) * 0.4).max(16.0);
+                let card_est_h = if layout.is_mobile { 390.0 } else { 440.0 };
+                let top_pad = ((ui.available_height() - card_est_h) * 0.42).max(16.0);
                 ui.add_space(top_pad);
 
                 egui::Frame::group(ui.style())
-                    .fill(theme::BG_CARD)
+                    .fill(Color32::from_rgba_unmultiplied(12, 18, 32, 224))
+                    .stroke(egui::Stroke::new(
+                        1.2_f32,
+                        Color32::from_rgba_unmultiplied(90, 210, 255, 115),
+                    ))
+                    .corner_radius(10.0)
                     .inner_margin(egui::Margin::same(if layout.is_mobile { 16 } else { 24 }))
                     .show(ui, |ui| {
                         ui.set_width(card_w);
                         ui.vertical_centered(|ui| {
+                            // Pixelart-Planet direkt vor/über dem Titel „Orion 4X“ (M52)
+                            if let Some(planet_tex) = sprites.menu_hero_planet() {
+                                ui.add(egui::Image::new((
+                                    planet_tex.id(),
+                                    egui::Vec2::splat(planet_px),
+                                )));
+                                ui.add_space(6.0);
+                            }
+
                             ui.label(
                                 RichText::new(i18n.t("app.title"))
-                                    .size(if layout.is_mobile { 26.0 } else { 32.0 })
+                                    .size(if layout.is_mobile { 28.0 } else { 36.0 })
                                     .strong()
                                     .color(theme::ACCENT_CYAN),
                             );
@@ -258,6 +305,7 @@ pub fn draw_new_game_setup(
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(theme::BG_SPACE))
         .show(ctx, |ui| {
+            draw_menu_galaxy_backdrop(ui, sprites, 125);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
                     let top_pad = if layout.is_mobile {
@@ -268,7 +316,12 @@ pub fn draw_new_game_setup(
                     ui.add_space(top_pad);
 
                     egui::Frame::group(ui.style())
-                        .fill(theme::BG_CARD)
+                        .fill(Color32::from_rgba_unmultiplied(14, 20, 34, 232))
+                        .stroke(egui::Stroke::new(
+                            1.0_f32,
+                            Color32::from_rgba_unmultiplied(90, 210, 255, 95),
+                        ))
+                        .corner_radius(10.0)
                         .inner_margin(egui::Margin::same(if layout.is_mobile { 14 } else { 24 }))
                         .show(ui, |ui| {
                             ui.set_width(card_w);

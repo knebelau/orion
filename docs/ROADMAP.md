@@ -765,8 +765,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M52: Pixelart-Startscreen (Galaxie-Hintergrund & Planet vor „Orion 4X“)
-**Status:** Offen
+## [x] M52: Pixelart-Startscreen (Galaxie-Hintergrund & Planet vor „Orion 4X“)
+**Status:** Erledigt
 **Ziel:** Den schlichten dunklen Hauptmenü-Hintergrund durch eine atmosphärische Pixelart-Galaxie und einen detailreichen Pixelart-Planeten hinter/über dem Titel **Orion 4X** aufwerten.
 
 - **Assets & UI (`crates/moo-ui/src/views/menu.rs`, `sprites.rs`):**

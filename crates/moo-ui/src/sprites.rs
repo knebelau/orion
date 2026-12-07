@@ -117,6 +117,10 @@ const EVENT_RUINS: &[u8] = include_bytes!("../../../assets/sprites/events/ruins.
 const EVENT_DISCOVERY: &[u8] = include_bytes!("../../../assets/sprites/events/discovery.png");
 const EVENT_TRADE: &[u8] = include_bytes!("../../../assets/sprites/events/trade.png");
 
+// Startscreen-Pixelart (M52: 640x360 Spiralgalaxie & 128x128 Hero-Planet)
+const MENU_GALAXY_BG: &[u8] = include_bytes!("../../../assets/sprites/menu/galaxy_bg.png");
+const MENU_HERO_PLANET: &[u8] = include_bytes!("../../../assets/sprites/menu/hero_planet.png");
+
 // Fraktions-Porträts (96x96 Pixelart PNGs, 1:1 zu assets/data/races.ron, M48)
 const RACE_PORTRAITS_EMBEDDED: &[(&str, &[u8])] = &[
     ("terrans", include_bytes!("../../../assets/sprites/races/terrans.png")),
@@ -168,6 +172,8 @@ pub struct SpriteAtlas {
     event_ruins: Option<TextureHandle>,
     event_discovery: Option<TextureHandle>,
     event_trade: Option<TextureHandle>,
+    menu_galaxy_bg: Option<TextureHandle>,
+    menu_hero_planet: Option<TextureHandle>,
 }
 
 impl SpriteAtlas {
@@ -228,6 +234,8 @@ impl SpriteAtlas {
             event_ruins: load_png_texture(ctx, "event_ruins", EVENT_RUINS),
             event_discovery: load_png_texture(ctx, "event_discovery", EVENT_DISCOVERY),
             event_trade: load_png_texture(ctx, "event_trade", EVENT_TRADE),
+            menu_galaxy_bg: load_png_texture(ctx, "menu_galaxy_bg", MENU_GALAXY_BG),
+            menu_hero_planet: load_png_texture(ctx, "menu_hero_planet", MENU_HERO_PLANET),
         }
     }
 
@@ -323,6 +331,18 @@ impl SpriteAtlas {
             "galactic_trade_boom" => self.event_trade.as_ref(),
             _ => self.event_anomaly.as_ref(),
         }
+    }
+
+    /// Liefert den Pixelart-Galaxie-Hintergrund für das Hauptmenü (640x360, M52).
+    #[must_use]
+    pub fn menu_galaxy_bg(&self) -> Option<&TextureHandle> {
+        self.menu_galaxy_bg.as_ref()
+    }
+
+    /// Liefert den Pixelart-Hero-Planeten für das Hauptmenü (128x128, M52).
+    #[must_use]
+    pub fn menu_hero_planet(&self) -> Option<&TextureHandle> {
+        self.menu_hero_planet.as_ref()
     }
 }
 
@@ -434,5 +454,14 @@ mod tests {
                 .expect("Event-Banner-PNG muss dekodierbar sein");
             assert_eq!((img.width(), img.height()), (48, 32));
         }
+
+        let menu_bg = image::load_from_memory_with_format(MENU_GALAXY_BG, image::ImageFormat::Png)
+            .expect("Startscreen-Galaxie-PNG muss dekodierbar sein");
+        assert_eq!((menu_bg.width(), menu_bg.height()), (640, 360));
+
+        let menu_planet =
+            image::load_from_memory_with_format(MENU_HERO_PLANET, image::ImageFormat::Png)
+                .expect("Startscreen-Planet-PNG muss dekodierbar sein");
+        assert_eq!((menu_planet.width(), menu_planet.height()), (128, 128));
     }
 }

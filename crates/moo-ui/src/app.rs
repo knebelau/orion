@@ -337,7 +337,9 @@ impl eframe::App for OrionApp {
 
         match self.screen {
             AppScreen::MainMenu => {
-                if let Some(action) = draw_main_menu(ctx, &self.i18n, self.has_started_game) {
+                if let Some(action) =
+                    draw_main_menu(ctx, &self.sprites, &self.i18n, self.has_started_game)
+                {
                     self.handle_menu_action(action);
                 }
                 return;
