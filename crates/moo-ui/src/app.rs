@@ -186,6 +186,10 @@ impl OrionApp {
         let is_load_game = matches!(cmd, GameCommand::LoadGame { .. });
         let is_end_turn = matches!(cmd, GameCommand::EndTurn);
         let is_tactical_fire = matches!(cmd, GameCommand::TacticalFire { .. });
+        let is_torpedo = matches!(
+            cmd,
+            GameCommand::BombardColony { .. } | GameCommand::InvadeColony { .. }
+        );
         match self.engine.execute(cmd) {
             Ok(events) => {
                 if is_end_turn || is_new_game || is_load_game {
@@ -195,11 +199,15 @@ impl OrionApp {
                 }
                 if is_end_turn {
                     self.audio.play(SoundEffect::EndTurn);
+                } else if is_torpedo {
+                    self.audio.play(SoundEffect::Torpedo);
                 } else if is_tactical_fire {
                     self.audio.play(SoundEffect::Laser);
                 } else {
                     self.audio.play(SoundEffect::Click);
                 }
+                self.audio
+                    .set_mood(AudioManager::mood_for_state(self.engine.state()));
                 self.status_error = None;
                 self.status_notice = None;
                 if is_new_game || is_load_game {
@@ -226,6 +234,7 @@ impl OrionApp {
                 for event in events {
                     match event {
                         GameEvent::TechResearched { tech_id } => {
+                            self.audio.play(SoundEffect::Discovery);
                             let tech_name = self
                                 .engine
                                 .db()
@@ -264,12 +273,24 @@ impl OrionApp {
                             );
                         }
                         GameEvent::CombatResolved { report_id, .. } => {
-                            self.audio.play(SoundEffect::Laser);
+                            self.audio.play(SoundEffect::Torpedo);
                             self.active_combat_report = Some(report_id);
                         }
+                        GameEvent::SystemExplored { .. }
+                        | GameEvent::RelicDiscovered { .. }
+                        | GameEvent::DebrisSalvaged { .. } => {
+                            self.audio.play(SoundEffect::Discovery);
+                        }
                         GameEvent::EventTriggered { .. }
-                        | GameEvent::CouncilConvened { .. }
-                        | GameEvent::OrionGuardianDefeated { .. } => {
+                        | GameEvent::ResolutionVoted { .. }
+                        | GameEvent::DeliveryContractOffered { .. } => {
+                            self.audio.play(SoundEffect::EventChime);
+                        }
+                        GameEvent::CouncilConvened { .. }
+                        | GameEvent::OrionGuardianDefeated { .. }
+                        | GameEvent::CrisisStarted { .. }
+                        | GameEvent::MidGameCrisisStarted { .. }
+                        | GameEvent::PrecursorAwakened { .. } => {
                             self.audio.play(SoundEffect::Alert);
                         }
                         _ => {}

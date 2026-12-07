@@ -988,8 +988,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M76: Adaptiver WebAudio-Soundtrack & Kampf-Sounddesign
-**Status:** Offen
+## [x] M76: Adaptiver WebAudio-Soundtrack & Kampf-Sounddesign
+**Status:** Erledigt
 **Ziel:** Stimmungsabhängige prozedurale Klangwelten (Frieden, Erkundung, Krieg) plus dezente Sci-Fi-UI-, Laser-, Torpedo- und Event-Sounds.
 
 ---
