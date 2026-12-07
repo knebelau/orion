@@ -561,6 +561,7 @@ fn draw_population_and_focus_card(
 enum BuildingSlotZone {
     Orbit,
     Horizon,
+    Midground,
     Surface,
 }
 
@@ -571,7 +572,16 @@ fn building_slot_zone(id: &moo_core::BuildingId) -> BuildingSlotZone {
         | "star_fortress"
         | "artemis_system_net"
         | "planetary_shield_gen" => BuildingSlotZone::Orbit,
-        "fusion_plant" | "robo_miner_plant" | "missile_base" => BuildingSlotZone::Horizon,
+        "research_lab"
+        | "supercomputer"
+        | "quantum_institute"
+        | "missile_base"
+        | "fusion_plant" => BuildingSlotZone::Horizon,
+        "automated_factory"
+        | "robo_miner_plant"
+        | "hydroponic_farm"
+        | "soil_enrichment"
+        | "pollution_processor" => BuildingSlotZone::Midground,
         _ => BuildingSlotZone::Surface,
     }
 }
@@ -636,106 +646,120 @@ struct PlacedBuildingSlot {
     size_px: f32,
 }
 
-/// Berechnet überlappungsfreie, gestaffelte Bau-Terrassen-Slots für alle gebauten Gebäude (M53).
-/// Garantiert, dass alle Gebäude innerhalb von `canvas_rect` liegen und sich in keiner Reihe überlappen.
+/// Berechnet organische, tiefengestaffelte Panorama-Slots über 4 Landschaftsebenen (M78):
+/// Orbit/Himmel, Hintergrund-Horizont, Mittelgrund und Vordergrund – perspektivisch skaliert
+/// und garantiert 2D-überlappungsfrei auf Desktop und Mobile.
 fn compute_building_slots(
     buildings: &[moo_core::BuildingId],
     canvas_rect: egui::Rect,
-    split_y: f32,
+    _split_y: f32,
     is_mobile: bool,
 ) -> Vec<PlacedBuildingSlot> {
     let mut orbit_blds = Vec::new();
     let mut horizon_blds = Vec::new();
+    let mut midground_blds = Vec::new();
     let mut surface_blds = Vec::new();
     for bid in buildings {
         match building_slot_zone(bid) {
             BuildingSlotZone::Orbit => orbit_blds.push(bid.clone()),
             BuildingSlotZone::Horizon => horizon_blds.push(bid.clone()),
+            BuildingSlotZone::Midground => midground_blds.push(bid.clone()),
             BuildingSlotZone::Surface => surface_blds.push(bid.clone()),
         }
     }
 
-    let pano_h = (split_y - canvas_rect.min.y).max(40.0);
-    let terrace_h = (canvas_rect.max.y - split_y).max(40.0);
-    let base_px = if is_mobile { 32.0_f32 } else { 52.0_f32 };
-    let min_gap = if is_mobile { 4.0_f32 } else { 8.0_f32 };
-    let side_pad = if is_mobile { 10.0_f32 } else { 18.0_f32 };
-
-    // Oberflächengebäude ab > 5 Stück sauber auf zwei versetzte Terrassen-Reihen aufteilen.
-    let (surface_back, surface_front): (Vec<_>, Vec<_>) = if surface_blds.len() > 5 {
-        let mid = surface_blds.len().div_ceil(2);
-        let front = surface_blds.split_off(mid);
-        (surface_blds, front)
-    } else {
-        (Vec::new(), surface_blds)
-    };
-
-    // Obere Terrassen-Reihe: Horizontgebäude + ggf. hintere Oberflächen-Reihe zusammenführen,
-    // aber mit klarer Trennung und sauberer Y-Position im oberen Terrassenbereich.
-    let mut upper_terrace = Vec::new();
-    for bid in horizon_blds {
-        upper_terrace.push((BuildingSlotZone::Horizon, bid));
-    }
-    for bid in surface_back {
-        upper_terrace.push((BuildingSlotZone::Surface, bid));
-    }
-
-    let orbit_row: Vec<(BuildingSlotZone, moo_core::BuildingId)> = orbit_blds
-        .into_iter()
-        .map(|b| (BuildingSlotZone::Orbit, b))
-        .collect();
-    let front_row: Vec<(BuildingSlotZone, moo_core::BuildingId)> = surface_front
-        .into_iter()
-        .map(|b| (BuildingSlotZone::Surface, b))
-        .collect();
-
-    let rows = [
-        // 1. Orbit-Reihe im oberen Himmelsbereich des Panoramas
-        (canvas_rect.min.y + pano_h * 0.28, 0.0_f32, orbit_row),
-        // 2. Obere Bau-Terrasse (Horizont- & hintere Oberflächengebäude)
-        (split_y + terrace_h * 0.28, 0.5_f32, upper_terrace),
-        // 3. Vordere Bau-Terrasse (Oberflächengebäude, versetzt)
-        (split_y + terrace_h * 0.72, 0.0_f32, front_row),
-    ];
-
-    let mut placed = Vec::with_capacity(buildings.len());
+    let h = canvas_rect.height().max(120.0);
+    let base_px = if is_mobile { 32.0_f32 } else { 54.0_f32 };
+    let min_gap = if is_mobile { 4.0_f32 } else { 10.0_f32 };
+    let side_pad = if is_mobile { 10.0_f32 } else { 24.0_f32 };
     let usable_w = (canvas_rect.width() - side_pad * 2.0).max(32.0);
 
-    for (row_y, phase_shift, items) in rows {
+    // 4 klar getrennte Tiefenebenen mit perspektivischer Skalierung & sanfter Landschafts-Welle:
+    // (zone, y_band_center_norm, y_wave_amp_norm, depth_scale, x_phase_offset, items)
+    let layers = [
+        (
+            BuildingSlotZone::Orbit,
+            0.13_f32,
+            0.025_f32,
+            0.78_f32,
+            0.0_f32,
+            orbit_blds,
+        ),
+        (
+            BuildingSlotZone::Horizon,
+            0.38_f32,
+            0.024_f32,
+            0.74_f32,
+            0.35_f32,
+            horizon_blds,
+        ),
+        (
+            BuildingSlotZone::Midground,
+            0.62_f32,
+            0.024_f32,
+            0.88_f32,
+            -0.30_f32,
+            midground_blds,
+        ),
+        (
+            BuildingSlotZone::Surface,
+            0.86_f32,
+            0.018_f32,
+            1.02_f32,
+            0.20_f32,
+            surface_blds,
+        ),
+    ];
+
+    // Maximale vertikale Bandhöhe pro Ebene, damit benachbarte Ebenen sich niemals vertikal schneiden.
+    let band_max_h = (h * 0.21).max(22.0);
+    let mut placed = Vec::with_capacity(buildings.len());
+
+    for (zone, y_norm, wave_amp, depth_scale, phase_offset, items) in layers {
         let count = items.len();
         if count == 0 {
             continue;
         }
-        // Adaptive Größe, damit bei vielen Gebäuden niemals Überlappung entsteht.
+        let target_px = (base_px * depth_scale).min(band_max_h);
         let max_slot_w = ((usable_w - min_gap * (count.saturating_sub(1) as f32)) / count as f32)
-            .clamp(22.0, base_px);
-        let max_slot_h = (terrace_h * 0.44).clamp(24.0, base_px);
-        let size_px = max_slot_w.min(max_slot_h).floor().max(22.0);
+            .clamp(20.0, target_px);
+        let size_px = max_slot_w.min(target_px).floor().max(20.0);
         let half = size_px * 0.5;
 
         let step = if count == 1 {
             0.0
         } else {
-            ((usable_w - size_px) / (count as f32 - 1.0)).min(size_px * 1.95)
+            ((usable_w - size_px) / (count as f32 - 1.0)).min(size_px * 2.45)
         };
         let total_span = step * (count.saturating_sub(1) as f32) + size_px;
-        let start_x = canvas_rect.center().x - total_span * 0.5 + half;
+        let max_shift = ((usable_w - total_span) * 0.5).max(0.0);
+        let shift_px = (phase_offset * size_px * 0.55).clamp(-max_shift, max_shift);
+        let start_x = canvas_rect.center().x - total_span * 0.5 + half + shift_px;
 
-        // Leichter horizontaler Versatz bei wenigen Gebäuden für organische Terrassen-Optik
-        let shift_px = if count < 5 && step > 0.0 {
-            (phase_shift - 0.25) * (size_px * 0.22)
-        } else {
-            0.0
-        };
+        let band_center_y = canvas_rect.min.y + h * y_norm;
+        let max_wave = ((band_max_h - size_px) * 0.45).max(0.0).min(h * wave_amp);
 
-        let clamped_y = row_y.clamp(canvas_rect.min.y + half + 4.0, canvas_rect.max.y - half - 4.0);
-
-        for (idx, (zone, bid)) in items.into_iter().enumerate() {
-            let raw_x = start_x + idx as f32 * step + shift_px;
-            let cx = raw_x
-                .clamp(canvas_rect.min.x + side_pad + half, canvas_rect.max.x - side_pad - half)
+        for (idx, bid) in items.into_iter().enumerate() {
+            let cx = (start_x + idx as f32 * step)
+                .clamp(
+                    canvas_rect.min.x + side_pad + half,
+                    canvas_rect.max.x - side_pad - half,
+                )
                 .round();
-            let cy = clamped_y.round();
+            // Organische Höhenvariation (leichte Bogen-/Hügellinie je Gebäude-Index)
+            let wave = if count <= 1 {
+                0.0
+            } else {
+                let t = (idx as f32 / (count as f32 - 1.0)) * std::f32::consts::PI;
+                let dir = if idx % 2 == 0 { -1.0 } else { 0.85 };
+                (t.sin() * 0.65 + dir * 0.35) * max_wave
+            };
+            let cy = (band_center_y + wave)
+                .clamp(
+                    canvas_rect.min.y + half + 2.0,
+                    canvas_rect.max.y - half - 2.0,
+                )
+                .round();
             placed.push(PlacedBuildingSlot {
                 building_id: bid,
                 zone,
@@ -745,6 +769,8 @@ fn compute_building_slots(
         }
     }
 
+    // Maler-Reihenfolge: von hinten (kleines y) nach vorne (großes y)
+    placed.sort_by(|a, b| a.center.y.total_cmp(&b.center.y));
     placed
 }
 
@@ -765,22 +791,28 @@ fn draw_building_slot(
     let snapped = egui::Pos2::new(center.x.round(), center.y.round());
     let slot_rect = egui::Rect::from_center_size(snapped, Vec2::splat(px));
 
-    // Bau-Fundament & Bodenschatten für Horizont- und Oberflächengebäude (M53)
-    if matches!(zone, BuildingSlotZone::Horizon | BuildingSlotZone::Surface) {
+    // Bodenschatten für Landschaftsgebäude, subtiler Orbit-Ring für Raumstationen (M78)
+    if zone == BuildingSlotZone::Orbit {
+        painter.circle_stroke(
+            snapped,
+            px * 0.54,
+            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(110, 210, 255, 55)),
+        );
+    } else {
+        let shadow_alpha = match zone {
+            BuildingSlotZone::Horizon => 85,
+            BuildingSlotZone::Midground => 115,
+            BuildingSlotZone::Surface => 140,
+            BuildingSlotZone::Orbit => 0,
+        };
         let pad_rect = egui::Rect::from_center_size(
             egui::Pos2::new(snapped.x, slot_rect.max.y - 2.0),
-            Vec2::new(px * 0.94, (px * 0.22).max(6.0)),
+            Vec2::new(px * 0.88, (px * 0.20).max(5.0)),
         );
         painter.rect_filled(
             pad_rect,
-            px * 0.16,
-            Color32::from_rgba_unmultiplied(12, 18, 30, 125),
-        );
-        painter.rect_stroke(
-            pad_rect,
-            px * 0.16,
-            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(130, 170, 210, 65)),
-            egui::StrokeKind::Inside,
+            px * 0.22,
+            Color32::from_rgba_unmultiplied(10, 14, 24, shadow_alpha),
         );
     }
 
@@ -1611,18 +1643,33 @@ mod tests {
                 );
                 for b in &slots[i + 1..] {
                     let rb = egui::Rect::from_center_size(b.center, Vec2::splat(b.size_px));
-                    // Same row: must not intersect horizontally.
-                    if (a.center.y - b.center.y).abs() < 1.0 {
-                        assert!(
-                            !ra.intersects(rb),
-                            "{label}: slots {} and {} overlap on row y={}: {ra:?} vs {rb:?}",
-                            a.building_id.as_str(),
-                            b.building_id.as_str(),
-                            a.center.y
-                        );
-                    }
+                    // M78: Strikte globale 2D-Überlappungsfreiheit über alle 4 Tiefenebenen!
+                    assert!(
+                        !ra.intersects(rb),
+                        "{label}: slots {} ({:?}) and {} ({:?}) overlap: {ra:?} vs {rb:?}",
+                        a.building_id.as_str(),
+                        a.zone,
+                        b.building_id.as_str(),
+                        b.zone
+                    );
                 }
             }
+
+            // Tiefenperspektive prüfen: Vordergrund-Gebäude sind größer als Horizont-Gebäude
+            let horizon_px = slots
+                .iter()
+                .find(|s| s.zone == BuildingSlotZone::Horizon)
+                .map(|s| s.size_px)
+                .expect("horizon building");
+            let surface_px = slots
+                .iter()
+                .find(|s| s.zone == BuildingSlotZone::Surface)
+                .map(|s| s.size_px)
+                .expect("surface building");
+            assert!(
+                surface_px >= horizon_px,
+                "{label}: foreground buildings ({surface_px}) should be >= horizon buildings ({horizon_px})"
+            );
         }
     }
 }

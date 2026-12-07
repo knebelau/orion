@@ -1006,8 +1006,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M78: Organische Gebäude-Platzierung im Planeten-Panorama
-**Status:** Offen
+## [x] M78: Organische Gebäude-Platzierung im Planeten-Panorama
+**Status:** Erledigt
 **Ziel:** Gebäude werden nicht mehr einfach nur unten in einer starren Reihe aufgereiht, sondern landschafts- und kontextgerecht in das Planeten-Panorama eingebettet (z. B. Orbit-Strukturen wie *Sternenbasis* & *Orbitalwerft* am Himmel/Orbit, Forschung & Monumente auf Anhöhen/Horizont, Industrie & Farmen in passenden Tiefenebenen mit perspektivischer Skalierung und Boden-Schatten).
 
 - **UI (`crates/moo-ui/src/views/planet_screen.rs`):**
