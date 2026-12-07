@@ -84,7 +84,8 @@ pub use megastructures::{
     MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
 };
 pub use politics::{
-    influence_per_turn_for_colonies, AscensionPerk, EmpireEdict, EmpireEthic, TraditionTree,
+    evaluate_domestic_factions, influence_per_turn_for_colonies, total_faction_influence_delta,
+    AscensionPerk, EmpireEdict, EmpireEthic, FactionStatus, PoliticalFaction, TraditionTree,
     MAX_TRADITION_LEVEL,
 };
 pub use race::{
@@ -2423,14 +2424,17 @@ impl GameEngine {
         credits_delta +=
             gov_credits + mega_cr + route_cr - leader_upkeep - spy_upkeep - edict_upkeep;
         research_delta += gov_research + mega_rp;
-        // M68: Einfluss pro Runde für das Spieler-Imperium gutschreiben
+        // M68/M72: Einfluss pro Runde inkl. innenpolitischer Fraktionen gutschreiben
         let player_colonies = self
             .state
             .colonies
             .iter()
             .filter(|c| c.owner == self.state.empire.id)
             .count();
-        self.state.empire.influence += politics::influence_per_turn_for_colonies(player_colonies);
+        let inf_gain = (politics::influence_per_turn_for_colonies(player_colonies)
+            + politics::total_faction_influence_delta(&self.state))
+        .max(0);
+        self.state.empire.influence += inf_gain;
         events.extend(leader_events);
         events.extend(spy_events);
         events.extend(market_events);

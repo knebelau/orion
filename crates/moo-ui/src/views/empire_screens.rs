@@ -865,7 +865,9 @@ fn draw_politics_tab(
             .iter()
             .filter(|c| c.owner == empire.id)
             .count();
-        let inf_rate = moo_core::influence_per_turn_for_colonies(player_colonies);
+        let inf_rate = (moo_core::influence_per_turn_for_colonies(player_colonies)
+            + moo_core::total_faction_influence_delta(engine.state()))
+        .max(0);
         let next_cost = empire.next_tradition_cost();
 
         ui.add_space(10.0);
@@ -979,6 +981,63 @@ fn draw_politics_tab(
             ui.add_space(4.0);
         }
 
+        // M72: Innere Politik & Fraktionen
+        let factions = moo_core::evaluate_domestic_factions(engine.state());
+        let faction_inf_delta: i32 = factions.iter().map(|f| f.influence_delta).sum();
+        let delta_str = if faction_inf_delta >= 0 {
+            format!("+{faction_inf_delta}")
+        } else {
+            faction_inf_delta.to_string()
+        };
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(i18n.tf(
+                "empire.politics.factions_heading",
+                &[("delta", &delta_str)],
+            ))
+            .strong()
+            .color(Color32::from_rgb(130, 215, 255)),
+        );
+        ui.add_space(6.0);
+        for fs in &factions {
+            let (f_name, f_desc) = faction_i18n_keys(fs.faction);
+            let app_color = if fs.approval >= 75 {
+                Color32::from_rgb(110, 235, 175)
+            } else if fs.approval >= 55 {
+                Color32::from_rgb(185, 225, 150)
+            } else if fs.approval >= 35 {
+                Color32::from_rgb(245, 200, 105)
+            } else {
+                Color32::from_rgb(245, 115, 115)
+            };
+            let inf_str = if fs.influence_delta >= 0 {
+                format!("+{}", fs.influence_delta)
+            } else {
+                fs.influence_delta.to_string()
+            };
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(i18n.t(f_name)).strong());
+                    ui.colored_label(app_color, format!("{} %", fs.approval));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.colored_label(
+                            Color32::from_rgb(205, 165, 255),
+                            format!("{inf_str} Infl."),
+                        );
+                    });
+                });
+                ui.add(
+                    egui::ProgressBar::new((fs.approval as f32) / 100.0)
+                        .desired_height(5.0)
+                        .fill(app_color),
+                );
+                ui.small(i18n.t(f_desc));
+            });
+            ui.add_space(4.0);
+        }
+
         // M70: Relikt-Tresor
         let relics = &engine.state().relics;
         ui.add_space(10.0);
@@ -1057,6 +1116,21 @@ fn relic_i18n_keys(relic: moo_core::RelicId) -> (&'static str, &'static str) {
         ),
         moo_core::RelicId::SolarForgeCore => {
             ("relic.solar_forge_core.name", "relic.solar_forge_core.desc")
+        }
+    }
+}
+
+fn faction_i18n_keys(faction: moo_core::PoliticalFaction) -> (&'static str, &'static str) {
+    match faction {
+        moo_core::PoliticalFaction::TradeGuild => {
+            ("faction.trade_guild.name", "faction.trade_guild.desc")
+        }
+        moo_core::PoliticalFaction::Academy => ("faction.academy.name", "faction.academy.desc"),
+        moo_core::PoliticalFaction::FleetCommand => {
+            ("faction.fleet_command.name", "faction.fleet_command.desc")
+        }
+        moo_core::PoliticalFaction::Ecologists => {
+            ("faction.ecologists.name", "faction.ecologists.desc")
         }
     }
 }

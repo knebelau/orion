@@ -342,6 +342,174 @@ pub fn unlock_ascension_perk(
     Ok(vec![GameEvent::AscensionPerkUnlocked { perk }])
 }
 
+/// Politische Interessengruppen im eigenen Imperium (M72).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PoliticalFaction {
+    TradeGuild,
+    Academy,
+    FleetCommand,
+    Ecologists,
+}
+
+impl PoliticalFaction {
+    /// Alle 4 innenpolitischen Fraktionen.
+    #[must_use]
+    pub const fn all() -> [Self; 4] {
+        [
+            Self::TradeGuild,
+            Self::Academy,
+            Self::FleetCommand,
+            Self::Ecologists,
+        ]
+    }
+}
+
+/// Berechneter Zufriedenheits- und Einfluss-Status einer innenpolitischen Fraktion (M72).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FactionStatus {
+    pub faction: PoliticalFaction,
+    /// Zustimmung in Prozent (`0..=100`).
+    pub approval: i32,
+    /// Zusätzlicher Einfluss pro Runde (`-1..=+2`).
+    pub influence_delta: i32,
+}
+
+/// Berechnet Zustimmung und Einfluss-Beitrag aller 4 innenpolitischen Fraktionen live aus dem State (M72).
+#[must_use]
+pub fn evaluate_domestic_factions(state: &GameState) -> Vec<FactionStatus> {
+    let empire = &state.empire;
+    let at_war = state
+        .relations
+        .iter()
+        .any(|r| r.stance == crate::DiplomaticStance::War);
+    let armed_ships: usize = state
+        .fleets
+        .iter()
+        .filter(|f| f.owner == empire.id)
+        .flat_map(|f| &f.ships)
+        .filter(|s| s.attack > 0)
+        .count();
+    let has_research_director = state
+        .hired_leaders
+        .iter()
+        .any(|l| l.assignment == crate::LeaderAssignment::Council(crate::CouncilPost::ResearchDirector));
+    let has_fleet_admiral = state
+        .hired_leaders
+        .iter()
+        .any(|l| l.assignment == crate::LeaderAssignment::Council(crate::CouncilPost::FleetAdmiral));
+    let has_advanced_citizens = state
+        .colonies
+        .iter()
+        .any(|c| c.owner == empire.id && c.citizen_tier != crate::CitizenTier::Pioneers);
+
+    PoliticalFaction::all()
+        .into_iter()
+        .map(|faction| {
+            let mut approval: i32 = match faction {
+                PoliticalFaction::TradeGuild => {
+                    let mut a = 55;
+                    if empire.tax_rate <= 10 {
+                        a += 15;
+                    } else if empire.tax_rate >= 30 {
+                        a -= 20;
+                    }
+                    a += ((state.market.trade_routes.len() as i32) * 10).min(20);
+                    if empire.active_edicts.contains(&EmpireEdict::FreeTradeCharter)
+                        || empire.ethic == EmpireEthic::TradeRepublic
+                    {
+                        a += 10;
+                    }
+                    if at_war {
+                        a -= 10;
+                    }
+                    a
+                }
+                PoliticalFaction::Academy => {
+                    let mut a = 55;
+                    if empire.research.active_tech.is_some() {
+                        a += 15;
+                    }
+                    if empire.active_edicts.contains(&EmpireEdict::ResearchGrants)
+                        || empire.ethic == EmpireEthic::ResearchFocus
+                    {
+                        a += 15;
+                    }
+                    if has_research_director {
+                        a += 10;
+                    }
+                    a += ((state.relics.len() as i32) * 5).min(15);
+                    a
+                }
+                PoliticalFaction::FleetCommand => {
+                    let mut a = 55;
+                    if empire.active_edicts.contains(&EmpireEdict::FleetMobilization)
+                        || empire.ethic == EmpireEthic::Expansionist
+                    {
+                        a += 15;
+                    }
+                    if armed_ships >= 3 {
+                        a += 10;
+                    } else if armed_ships == 0 {
+                        a -= 15;
+                    }
+                    if has_fleet_admiral {
+                        a += 10;
+                    }
+                    if at_war {
+                        a += 10;
+                    }
+                    if empire.ethic == EmpireEthic::Pacifist {
+                        a -= 10;
+                    }
+                    a
+                }
+                PoliticalFaction::Ecologists => {
+                    let mut a = 60;
+                    if empire.active_edicts.contains(&EmpireEdict::FestivalOfWorlds)
+                        || empire.ethic == EmpireEthic::Pacifist
+                    {
+                        a += 15;
+                    }
+                    if has_advanced_citizens {
+                        a += 10;
+                    }
+                    if empire.tax_rate >= 30 {
+                        a -= 15;
+                    }
+                    if at_war {
+                        a -= 15;
+                    }
+                    a
+                }
+            };
+            approval = approval.clamp(0, 100);
+            let influence_delta = if approval >= 75 {
+                2
+            } else if approval >= 55 {
+                1
+            } else if approval >= 35 {
+                0
+            } else {
+                -1
+            };
+            FactionStatus {
+                faction,
+                approval,
+                influence_delta,
+            }
+        })
+        .collect()
+}
+
+/// Summierter Einfluss-Beitrag pro Runde aller innenpolitischen Fraktionen (M72).
+#[must_use]
+pub fn total_faction_influence_delta(state: &GameState) -> i32 {
+    evaluate_domestic_factions(state)
+        .into_iter()
+        .map(|f| f.influence_delta)
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{EmpireEdict, EmpireEthic, GameCommand, GameConfig, GameEngine};
@@ -470,5 +638,61 @@ mod tests {
                 .research_per_scientist_bonus,
             rp_mod_before + 5
         );
+    }
+
+    #[test]
+    fn domestic_factions_react_to_taxes_edicts_and_affect_influence() {
+        use crate::{evaluate_domestic_factions, total_faction_influence_delta, PoliticalFaction};
+
+        let mut engine = GameEngine::new(42).expect("engine");
+        let base_factions = evaluate_domestic_factions(engine.state());
+        assert_eq!(base_factions.len(), 4);
+
+        let guild_low_tax = base_factions
+            .iter()
+            .find(|f| f.faction == PoliticalFaction::TradeGuild)
+            .expect("guild")
+            .approval;
+        let eco_low_tax = base_factions
+            .iter()
+            .find(|f| f.faction == PoliticalFaction::Ecologists)
+            .expect("eco")
+            .approval;
+
+        // Hohe Steuern senken Zufriedenheit von Handelsgilde & Ökologen deutlich
+        engine
+            .execute(GameCommand::SetTaxRate { rate: 40 })
+            .expect("high tax");
+        let high_tax_factions = evaluate_domestic_factions(engine.state());
+        let guild_high_tax = high_tax_factions
+            .iter()
+            .find(|f| f.faction == PoliticalFaction::TradeGuild)
+            .expect("guild")
+            .approval;
+        let eco_high_tax = high_tax_factions
+            .iter()
+            .find(|f| f.faction == PoliticalFaction::Ecologists)
+            .expect("eco")
+            .approval;
+        assert!(guild_high_tax < guild_low_tax);
+        assert!(eco_high_tax < eco_low_tax);
+
+        // Steuern senken + Freihandels-Charta -> Handelsgilde steigt & liefert positiven Einfluss
+        engine
+            .execute(GameCommand::SetTaxRate { rate: 5 })
+            .expect("low tax");
+        engine
+            .execute(GameCommand::ToggleEmpireEdict {
+                edict: EmpireEdict::FreeTradeCharter,
+            })
+            .expect("edict");
+        let boosted = evaluate_domestic_factions(engine.state());
+        let guild_boosted = boosted
+            .iter()
+            .find(|f| f.faction == PoliticalFaction::TradeGuild)
+            .expect("guild");
+        assert!(guild_boosted.approval >= 75);
+        assert_eq!(guild_boosted.influence_delta, 2);
+        assert!(total_faction_influence_delta(engine.state()) > 0);
     }
 }

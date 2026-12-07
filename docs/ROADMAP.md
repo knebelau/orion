@@ -964,8 +964,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M72: Innere Politik & Fraktionen
-**Status:** Offen
+## [x] M72: Innere Politik & Fraktionen
+**Status:** Erledigt
 **Ziel:** Politische Interessengruppen im eigenen Imperium (*Handelsgilde*, *Akademie*, *Flottenkommando*, *Ökologen*), deren Zufriedenheit von Entscheidungen, Steuern und Kriegen abhängt und zusätzlichen *Einfluss* oder Unruhe erzeugt.
 
 ---
