@@ -7,6 +7,7 @@ use moo_core::{
 use crate::{
     i18n::{I18n, Language},
     responsive::{UiLayout, TOUCH_MIN_BUTTON_HEIGHT},
+    sprites::SpriteAtlas,
     theme,
 };
 
@@ -240,6 +241,7 @@ pub fn draw_main_menu(
 pub fn draw_new_game_setup(
     ctx: &egui::Context,
     db: &GameDatabase,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     setup: &mut NewGameSetupState,
 ) -> Option<MenuAction> {
@@ -441,26 +443,38 @@ pub fn draw_new_game_setup(
                                     }
                                 });
                                 if let Some(race) = db.race(&setup.selected_race) {
-                                    ui.add_space(4.0);
-                                    ui.weak(i18n.race_desc(race));
-                                    let trait_labels: Vec<String> = race
-                                        .traits
-                                        .iter()
-                                        .filter_map(|id| db.trait_def(id))
-                                        .map(|t| {
-                                            format!(
-                                                "{} ({})",
-                                                i18n.trait_name(t),
-                                                i18n.trait_desc(t)
-                                            )
-                                        })
-                                        .collect();
-                                    if !trait_labels.is_empty() {
-                                        ui.small(i18n.tf(
-                                            "setup.race.active_traits",
-                                            &[("list", &trait_labels.join(" · "))],
-                                        ));
-                                    }
+                                    ui.add_space(6.0);
+                                    ui.horizontal(|ui| {
+                                        if let Some(tex) = sprites.race_portrait(race.id.as_str()) {
+                                            egui::Frame::group(ui.style()).show(ui, |ui| {
+                                                ui.add(egui::Image::new((
+                                                    tex.id(),
+                                                    egui::Vec2::splat(64.0),
+                                                )));
+                                            });
+                                        }
+                                        ui.vertical(|ui| {
+                                            ui.weak(i18n.race_desc(race));
+                                            let trait_labels: Vec<String> = race
+                                                .traits
+                                                .iter()
+                                                .filter_map(|id| db.trait_def(id))
+                                                .map(|t| {
+                                                    format!(
+                                                        "{} ({})",
+                                                        i18n.trait_name(t),
+                                                        i18n.trait_desc(t)
+                                                    )
+                                                })
+                                                .collect();
+                                            if !trait_labels.is_empty() {
+                                                ui.small(i18n.tf(
+                                                    "setup.race.active_traits",
+                                                    &[("list", &trait_labels.join(" · "))],
+                                                ));
+                                            }
+                                        });
+                                    });
                                 }
                             } else {
                                 ui.horizontal(|ui| {

@@ -4,12 +4,13 @@ use moo_core::{
     PEACE_TREATY_COST, SPY_RECRUIT_COST, TRADE_AGREEMENT_CREDITS_BONUS,
 };
 
-use crate::{i18n::I18n, responsive::UiLayout};
+use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
-/// Zeichnet das Diplomatie- & Fraktionen-Fenster (Verträge, Geschenke, Tech-Tausch).
+/// Zeichnet das Diplomatie- & Fraktionen-Fenster (Verträge, Geschenke, Tech-Tausch, Porträts).
 pub fn draw_factions_window(
     ctx: &egui::Context,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     open: &mut bool,
 ) -> Option<GameCommand> {
@@ -30,7 +31,7 @@ pub fn draw_factions_window(
         .resizable(true)
         .show(ctx, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
-                draw_player_card(ui, engine, i18n, &state.empire, total_techs);
+                draw_player_card(ui, engine, sprites, i18n, &state.empire, total_techs);
                 ui.add_space(6.0);
 
                 // M42: Galaktische Krise Status-Banner
@@ -88,7 +89,9 @@ pub fn draw_factions_window(
                 ui.add_space(8.0);
 
                 for ai in &state.ai_empires {
-                    if let Some(cmd) = draw_ai_diplomacy_card(ui, engine, i18n, ai, total_techs) {
+                    if let Some(cmd) =
+                        draw_ai_diplomacy_card(ui, engine, sprites, i18n, ai, total_techs)
+                    {
                         command = Some(cmd);
                     }
                     ui.add_space(8.0);
@@ -102,6 +105,7 @@ pub fn draw_factions_window(
 fn draw_player_card(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     empire: &Empire,
     total_techs: usize,
@@ -122,6 +126,13 @@ fn draw_player_card(
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
+            let rid = empire
+                .race_id
+                .as_ref()
+                .map_or("terrans", |r| r.as_str());
+            if let Some(tex) = sprites.race_portrait(rid) {
+                ui.add(egui::Image::new((tex.id(), egui::Vec2::splat(48.0))));
+            }
             ui.colored_label(
                 Color32::from_rgb(100, 225, 165),
                 RichText::new(&empire.name).strong(),
@@ -149,6 +160,7 @@ fn draw_player_card(
 fn draw_ai_diplomacy_card(
     ui: &mut egui::Ui,
     engine: &GameEngine,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     ai: &Empire,
     total_techs: usize,
@@ -176,6 +188,10 @@ fn draw_ai_diplomacy_card(
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
+            let rid = ai.race_id.as_ref().map_or("aetherians", |r| r.as_str());
+            if let Some(tex) = sprites.race_portrait(rid) {
+                ui.add(egui::Image::new((tex.id(), egui::Vec2::splat(48.0))));
+            }
             ui.colored_label(
                 Color32::from_rgb(255, 165, 110),
                 RichText::new(&ai.name).strong(),

@@ -708,8 +708,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M48: Pixelart-Porträts für alle Völker & Fraktionen (via Nano Banana)
-**Status:** Offen
+## [x] M48: Pixelart-Porträts für alle Völker & Fraktionen (via Nano Banana)
+**Status:** Erledigt
 **Ziel:** Jede der 7 spielbaren Fraktionen aus `assets/data/races.ron` erhält ein eigenes, ausdrucksstarkes Retro-Sci-Fi-Pixelart-Porträt (erzeugt via Nano Banana / `image-generator` + Pixelart-Downscaling/Quantisierung).
 
 - **Porträt-Assets (`assets/sprites/races/<race_id>.png`):**
@@ -752,3 +752,33 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
     - Texturen nur **einmal** beim Laden erzeugen und als `egui::TextureHandle` (mit `TextureOptions::LINEAR` für weiche Übergänge) cachen – niemals pro Frame neu berechnen.
     - Nebel auf der Sternenkarte mit individueller Skalierung zeichnen (immer *hinter* den Sternen, Wurmlöchern und Flotten).
 - **Akzeptanzkriterium:** Nebel wirken auf Desktop und Mobile wie unregelmäßige, durchscheinende Gaswolken ohne sichtbare Kreisränder; Zoomen und Pannen bleibt flüssig (`cargo test`, `wasm32`, `clippy` grün).
+
+---
+
+## [ ] M51: Hochdetaillierte Pixelart für alle 16 Gebäude (Art-Pass v3)
+**Status:** Offen
+**Ziel:** Alle 16 Koloniegebäude aus `assets/data/buildings.ron` erhalten hochwertige, isometrische 16-Bit-Pixelart-Sprites (`48×48` oder `64×64` px, transparentes PNG, via Nano Banana / hochwertiger Pixelart-Pipeline) analog zur Qualität der neuen Planeten-Panoramen und Fraktions-Porträts.
+
+- **Assets (`assets/sprites/buildings/<building_id>.png`):**
+  - Einheitlicher isometrischer 16-Bit-Stil mit sauber freigestelltem transparentem Hintergrund und stimmiger Beleuchtung für alle 16 Gebäude.
+  - 100-%-Abdeckungstest im `SpriteAtlas` aktualisiert auf die neue Auflösung.
+
+---
+
+## [ ] M52: Pixelart-Startscreen (Galaxie-Hintergrund & Planet vor „Orion 4X“)
+**Status:** Offen
+**Ziel:** Den schlichten dunklen Hauptmenü-Hintergrund durch eine atmosphärische Pixelart-Galaxie und einen detailreichen Pixelart-Planeten hinter/über dem Titel **Orion 4X** aufwerten.
+
+- **Assets & UI (`crates/moo-ui/src/views/menu.rs`, `sprites.rs`):**
+  - Hochauflösender Pixelart-Galaxie-Hintergrund (vollflächig im Hauptmenü, `NEAREST`-scharf) und ein imposanter Pixelart-Planet als Blickfang direkt beim Titel **Orion 4X**.
+  - Halbtransparente, kontrastreiche Menü-Karte (WCAG AA) darüber, responsiv für Desktop & Mobile.
+
+---
+
+## [ ] M53: Großzügige Planeten-Baufläche & Panorama-Sichtbarkeit
+**Status:** Offen
+**Ziel:** Im Planeten-Screen deutlich mehr visuellen Raum im Vordergrund der Planetenoberfläche schaffen, sodass alle gebauten Gebäude klar erkennbar, ohne Überlappung und prominent in der Landschaft stehen.
+
+- **UI (`crates/moo-ui/src/views/planet_screen.rs`):**
+  - Größere, klar strukturierte Bau-Terrassen im Vordergrund der Planetenoberfläche (mehrere versetzte Bauslot-Reihen mit sauberem Abstand & Beschriftung bei Hover/Auswahl).
+  - Jedes gebaute Gebäude aus der Kolonie-Liste ist sofort prominent und unverdeckt in der Planeten-Landschaft sichtbar (inkl. sinnvoller Skalierung bei vielen Gebäuden).

@@ -346,6 +346,7 @@ impl eframe::App for OrionApp {
                 if let Some(action) = draw_new_game_setup(
                     ctx,
                     self.engine.db(),
+                    &self.sprites,
                     &self.i18n,
                     &mut self.new_game_setup,
                 ) {
@@ -963,9 +964,13 @@ impl eframe::App for OrionApp {
             self.execute_command(market_cmd);
         }
 
-        if let Some(diplo_cmd) =
-            draw_factions_window(ctx, &self.engine, &self.i18n, &mut self.show_factions)
-        {
+        if let Some(diplo_cmd) = draw_factions_window(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.show_factions,
+        ) {
             self.execute_command(diplo_cmd);
         }
 

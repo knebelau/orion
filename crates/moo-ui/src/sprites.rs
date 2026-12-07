@@ -117,6 +117,17 @@ const EVENT_RUINS: &[u8] = include_bytes!("../../../assets/sprites/events/ruins.
 const EVENT_DISCOVERY: &[u8] = include_bytes!("../../../assets/sprites/events/discovery.png");
 const EVENT_TRADE: &[u8] = include_bytes!("../../../assets/sprites/events/trade.png");
 
+// Fraktions-Porträts (96x96 Pixelart PNGs, 1:1 zu assets/data/races.ron, M48)
+const RACE_PORTRAITS_EMBEDDED: &[(&str, &[u8])] = &[
+    ("terrans", include_bytes!("../../../assets/sprites/races/terrans.png")),
+    ("aetherians", include_bytes!("../../../assets/sprites/races/aetherians.png")),
+    ("torvaks", include_bytes!("../../../assets/sprites/races/torvaks.png")),
+    ("virex", include_bytes!("../../../assets/sprites/races/virex.png")),
+    ("xylar", include_bytes!("../../../assets/sprites/races/xylar.png")),
+    ("umbrans", include_bytes!("../../../assets/sprites/races/umbrans.png")),
+    ("nyxari", include_bytes!("../../../assets/sprites/races/nyxari.png")),
+];
+
 /// Hält alle dekodierten Pixelart-Texturen mit `TextureOptions::NEAREST` (scharfe Pixel-Skalierung).
 pub struct SpriteAtlas {
     planet_gaia: Option<TextureHandle>,
@@ -150,6 +161,7 @@ pub struct SpriteAtlas {
     ship_doom_star: Option<TextureHandle>,
     ship_transport: Option<TextureHandle>,
     buildings: BTreeMap<String, TextureHandle>,
+    race_portraits: BTreeMap<String, TextureHandle>,
     mega_dyson_sphere: Option<TextureHandle>,
     event_anomaly: Option<TextureHandle>,
     event_ruins: Option<TextureHandle>,
@@ -165,6 +177,12 @@ impl SpriteAtlas {
         for &(id, bytes) in BUILDING_SPRITES_EMBEDDED {
             if let Some(tex) = load_png_texture(ctx, &format!("bld_{id}"), bytes) {
                 buildings.insert(id.to_string(), tex);
+            }
+        }
+        let mut race_portraits = BTreeMap::new();
+        for &(id, bytes) in RACE_PORTRAITS_EMBEDDED {
+            if let Some(tex) = load_png_texture(ctx, &format!("race_{id}"), bytes) {
+                race_portraits.insert(id.to_string(), tex);
             }
         }
 
@@ -200,6 +218,7 @@ impl SpriteAtlas {
             ship_doom_star: load_png_texture(ctx, "ship_doom_star", SHIP_DOOM_STAR),
             ship_transport: load_png_texture(ctx, "ship_transport", SHIP_TRANSPORT),
             buildings,
+            race_portraits,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
             event_anomaly: load_png_texture(ctx, "event_anomaly", EVENT_ANOMALY),
             event_ruins: load_png_texture(ctx, "event_ruins", EVENT_RUINS),
@@ -265,6 +284,14 @@ impl SpriteAtlas {
     #[must_use]
     pub fn building(&self, building_id: &BuildingId) -> Option<&TextureHandle> {
         self.buildings.get(building_id.as_str())
+    }
+
+    /// Liefert das 96x96-Pixelart-Porträt für eine Fraktion (M48).
+    #[must_use]
+    pub fn race_portrait(&self, race_id: &str) -> Option<&TextureHandle> {
+        self.race_portraits
+            .get(race_id)
+            .or_else(|| self.race_portraits.get("terrans"))
     }
 
     /// Liefert das Pixelart-Sprite für die Dyson-Sphäre.
@@ -370,6 +397,22 @@ mod tests {
         let dyson = image::load_from_memory_with_format(MEGA_DYSON_SPHERE, image::ImageFormat::Png)
             .expect("Dyson-PNG muss dekodierbar sein");
         assert_eq!((dyson.width(), dyson.height()), (32, 32));
+
+        // 100%-Abdeckung: Jede Fraktion aus races.ron hat ein eigenes 96x96 Porträt-PNG (M48)!
+        for r in &db.races {
+            let found = RACE_PORTRAITS_EMBEDDED
+                .iter()
+                .find(|&&(id, _)| id == r.id.as_str())
+                .unwrap_or_else(|| panic!("Fehlendes Fraktions-Porträt für '{}'", r.id.as_str()));
+            let img = image::load_from_memory_with_format(found.1, image::ImageFormat::Png)
+                .expect("Fraktions-Porträt-PNG muss dekodierbar sein");
+            assert_eq!(
+                (img.width(), img.height()),
+                (96, 96),
+                "Porträt '{}' muss 96x96 sein",
+                r.id.as_str()
+            );
+        }
 
         let events = [EVENT_ANOMALY, EVENT_RUINS, EVENT_DISCOVERY, EVENT_TRADE];
         for bytes in events {
