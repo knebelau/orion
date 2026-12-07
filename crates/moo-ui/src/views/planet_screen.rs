@@ -93,6 +93,14 @@ pub fn draw_planet_screen(
                         )
                         .on_hover_text(i18n.planet_special_desc(special));
                     }
+                    if let Some(dep) = overview.deposit {
+                        ui.colored_label(
+                            Color32::from_rgb(95, 232, 195),
+                            RichText::new(format!("[{}]", i18n.resource_deposit_name(dep)))
+                                .strong(),
+                        )
+                        .on_hover_text(i18n.resource_deposit_desc(dep));
+                    }
                     let (tier_key, tier_tip_key, tier_col) = match overview.citizen_tier {
                         moo_core::CitizenTier::Pioneers => (
                             "colony.tier.pioneers",

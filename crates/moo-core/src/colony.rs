@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::{
     data::{BuildingId, GameDatabase},
     fleet::{ShipDesign, ShipDesignId},
-    galaxy::{Biome, MineralRichness, Planet, PlanetId, PlanetSize, PlanetSpecial, SystemId},
+    galaxy::{
+        Biome, MineralRichness, Planet, PlanetId, PlanetSize, PlanetSpecial, ResourceDeposit,
+        SystemId,
+    },
     race::{RaceId, RaceModifiers, TraitId},
     tech::ResearchState,
 };
@@ -201,6 +204,7 @@ pub struct ColonyOverview {
     pub size: PlanetSize,
     pub minerals: MineralRichness,
     pub special: Option<PlanetSpecial>,
+    pub deposit: Option<ResourceDeposit>,
     pub citizen_tier: CitizenTier,
     pub goods_supplied: bool,
     pub yields: ColonyYields,
@@ -1037,6 +1041,7 @@ mod tests {
             biome: Biome::Terran,
             minerals: MineralRichness::Abundant,
             special: None,
+            deposit: None,
         };
         let colony = Colony::new_home(ColonyId(99), SystemId(0), &base_planet, EmpireId(0));
         let base_y = colony.yields(&base_planet, &db);

@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use moo_core::{
     Biome, BuildingDef, CombatOutcome, Difficulty, DiplomaticStance, EventDef, GalaxySize, HullDef,
-    LeaderDef, MineralRichness, PlanetSize, PlanetSpecial, RaceDef, ShipSystemDef, StarType,
-    TechDef, TraitDef, VictoryKind, WeaponDef,
+    LeaderDef, MineralRichness, PlanetSize, PlanetSpecial, RaceDef, ResourceDeposit, ShipSystemDef,
+    StarType, TechDef, TraitDef, VictoryKind, WeaponDef,
 };
 
 const DE_JSON: &str = include_str!("../../../assets/i18n/de.json");
@@ -173,6 +173,28 @@ impl I18n {
             PlanetSpecial::LushBiosphere => "special.lush_biosphere.desc",
             PlanetSpecial::GravityAnomaly => "special.gravity_anomaly.desc",
             PlanetSpecial::OrbitalDebris => "special.orbital_debris.desc",
+        };
+        self.t(key)
+    }
+
+    #[must_use]
+    pub fn resource_deposit_name(&self, deposit: ResourceDeposit) -> &str {
+        let key = match deposit {
+            ResourceDeposit::RichOreVeins => "deposit.rich_ore_veins.name",
+            ResourceDeposit::CrystalVeins => "deposit.crystal_veins.name",
+            ResourceDeposit::Helium3Pockets => "deposit.helium3_pockets.name",
+            ResourceDeposit::ExoticSpores => "deposit.exotic_spores.name",
+        };
+        self.t(key)
+    }
+
+    #[must_use]
+    pub fn resource_deposit_desc(&self, deposit: ResourceDeposit) -> &str {
+        let key = match deposit {
+            ResourceDeposit::RichOreVeins => "deposit.rich_ore_veins.desc",
+            ResourceDeposit::CrystalVeins => "deposit.crystal_veins.desc",
+            ResourceDeposit::Helium3Pockets => "deposit.helium3_pockets.desc",
+            ResourceDeposit::ExoticSpores => "deposit.exotic_spores.desc",
         };
         self.t(key)
     }

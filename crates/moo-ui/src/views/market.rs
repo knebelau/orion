@@ -64,6 +64,13 @@ pub fn draw_market_window(
                             ui.label(RichText::new(&good.name).strong().color(theme::TEXT_PRIMARY));
                             if good.is_raw {
                                 ui.weak(i18n.t("market.tag_raw"));
+                            } else if good.inputs.iter().any(|(in_id, _)| {
+                                db.good(in_id).is_some_and(|g| !g.is_raw)
+                            }) {
+                                ui.colored_label(
+                                    Color32::from_rgb(255, 200, 95),
+                                    i18n.t("market.tag_hightech"),
+                                );
                             } else {
                                 ui.colored_label(theme::ACCENT_CYAN, i18n.t("market.tag_processed"));
                             }

@@ -212,6 +212,19 @@ impl PlanetSpecial {
     }
 }
 
+/// Seltenes planetarisches Rohstoffvorkommen für spezialisierte Kolonien (M64).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ResourceDeposit {
+    /// Reiche Erz-Flöze: +3 Erz/Runde.
+    RichOreVeins,
+    /// Kristalladern: +3 Kristalle/Runde.
+    CrystalVeins,
+    /// Helium-3-Taschen: +3 Helium-3/Runde.
+    Helium3Pockets,
+    /// Exotische Sporen: +3 Bio-Masse/Runde.
+    ExoticSpores,
+}
+
 /// Ein einzelner Planet im Orbit eines Sternensystems.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Planet {
@@ -223,6 +236,8 @@ pub struct Planet {
     pub minerals: MineralRichness,
     #[serde(default)]
     pub special: Option<PlanetSpecial>,
+    #[serde(default)]
+    pub deposit: Option<ResourceDeposit>,
 }
 
 /// Ein interstellarer Nebel auf der Sternenkarte (deaktiviert Schilde im Kampf).
@@ -377,6 +392,7 @@ impl Galaxy {
                         biome: Biome::Gaia,
                         minerals: MineralRichness::UltraRich,
                         special: Some(PlanetSpecial::AncientArtifacts),
+                        deposit: Some(ResourceDeposit::CrystalVeins),
                     });
                 } else {
                     let p = &mut orion.planets[0];
@@ -385,6 +401,7 @@ impl Galaxy {
                     p.biome = Biome::Gaia;
                     p.minerals = MineralRichness::UltraRich;
                     p.special = Some(PlanetSpecial::AncientArtifacts);
+                    p.deposit = Some(ResourceDeposit::CrystalVeins);
                 }
             }
         }
@@ -764,6 +781,12 @@ fn generate_planets(
             roll_planet_special(rng, biome)
         };
 
+        let deposit = if is_home_system && orbit == 1 {
+            None
+        } else {
+            roll_resource_deposit(id, biome)
+        };
+
         planets.push(Planet {
             id,
             orbit_index: (orbit + 1) as u8,
@@ -772,10 +795,35 @@ fn generate_planets(
             biome,
             minerals,
             special,
+            deposit,
         });
     }
 
     planets
+}
+
+fn roll_resource_deposit(planet_id: PlanetId, biome: Biome) -> Option<ResourceDeposit> {
+    // Deterministischer Hash ohne Eingriff in den Sternen-RNG-Stream (~36 % Vorkommen, M64).
+    let mut h = planet_id.0.wrapping_mul(0x9E37_79B9);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x85EB_CA6B);
+    h ^= h >> 13;
+    let roll = h % 100;
+    if roll >= 36 {
+        return None;
+    }
+    match roll {
+        0..=8 => Some(ResourceDeposit::RichOreVeins),
+        9..=17 => Some(ResourceDeposit::CrystalVeins),
+        18..=26 => Some(ResourceDeposit::Helium3Pockets),
+        _ => {
+            if matches!(biome, Biome::Gaia | Biome::Terran | Biome::Swamp | Biome::Ocean) {
+                Some(ResourceDeposit::ExoticSpores)
+            } else {
+                Some(ResourceDeposit::Helium3Pockets)
+            }
+        }
+    }
 }
 
 fn roll_planet_special(rng: &mut StdRng, biome: Biome) -> Option<PlanetSpecial> {

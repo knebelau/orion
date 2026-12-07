@@ -171,6 +171,17 @@ pub fn draw_system_panel(
                                 .strong(),
                             );
                         }
+                        if let Some(dep) = planet.deposit {
+                            ui.colored_label(
+                                Color32::from_rgb(95, 232, 195),
+                                RichText::new(format!(
+                                    "{} ({})",
+                                    i18n.resource_deposit_name(dep),
+                                    i18n.resource_deposit_desc(dep)
+                                ))
+                                .small(),
+                            );
+                        }
                     });
                 });
 

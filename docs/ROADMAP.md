@@ -916,9 +916,9 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M64: 3-stufige Produktionsketten & planetare Rohstoffvorkommen
-**Status:** Offen
-**Ziel:** Ausbau von `assets/data/goods.ron` auf echte 3-Stufen-Ketten (Rohstoff -> Zwischenprodukt -> High-Tech-/Luxusgut) sowie planetare Vorkommen (*Helium-3*, *Kristalladern*, *Exotische Sporen*) für echte Arbeitsteilung zwischen spezialisierten Kolonien.
+## [x] M64: 3-stufige Produktionsketten & planetare Rohstoffvorkommen
+**Status:** Erledigt
+**Ziel:** Ausbau von `assets/data/goods.json` auf echte 3-Stufen-Ketten (Rohstoff -> Zwischenprodukt -> High-Tech-/Luxusgut) sowie planetare Vorkommen (*Helium-3*, *Kristalladern*, *Exotische Sporen*, *Reiche Erzadern*) für echte Arbeitsteilung zwischen spezialisierten Kolonien.
 
 ---
 

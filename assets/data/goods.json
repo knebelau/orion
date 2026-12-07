@@ -62,5 +62,29 @@
     "is_raw": false,
     "inputs": [["helium3", 2]],
     "producer_building": "fusion_plant"
+  },
+  {
+    "id": "holo_matrices",
+    "name": "Holomatrizen",
+    "base_price": 68,
+    "is_raw": false,
+    "inputs": [["microchips", 1], ["luxury_goods", 1]],
+    "producer_building": "quantum_institute"
+  },
+  {
+    "id": "quantum_cores",
+    "name": "Quantenkerne",
+    "base_price": 82,
+    "is_raw": false,
+    "inputs": [["alloys", 1], ["antimatter", 1]],
+    "producer_building": "star_base"
+  },
+  {
+    "id": "bio_elixirs",
+    "name": "Bio-Elixiere",
+    "base_price": 64,
+    "is_raw": false,
+    "inputs": [["biomass", 1], ["luxury_goods", 1]],
+    "producer_building": "cloning_center"
   }
 ]

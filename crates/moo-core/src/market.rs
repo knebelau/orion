@@ -324,6 +324,16 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> (i32, Ve
             if bio_gain > 0 {
                 add_capped(&mut state.market.stockpile, &biomass_id, bio_gain);
             }
+            // M64: Planetare Rohstoffvorkommen (+3 spezialisierter Rohstoff/Runde)
+            if let Some(dep) = planet.deposit {
+                let dep_good = match dep {
+                    crate::ResourceDeposit::RichOreVeins => &ore_id,
+                    crate::ResourceDeposit::CrystalVeins => &crystals_id,
+                    crate::ResourceDeposit::Helium3Pockets => &helium_id,
+                    crate::ResourceDeposit::ExoticSpores => &biomass_id,
+                };
+                add_capped(&mut state.market.stockpile, dep_good, 3);
+            }
 
             let crystal_gain = match planet.biome {
                 Biome::Barren | Biome::Tundra | Biome::Arid => 2,
@@ -677,5 +687,47 @@ mod tests {
         // Route beenden -> Frachter wieder frei
         cancel_trade_route(&mut state, route_id).expect("cancel route");
         assert_eq!(state.market.assigned_route_freighters(), 0);
+    }
+
+    #[test]
+    fn tier_three_chains_and_planetary_deposits_produce_high_tech_goods() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("db");
+        assert!(db.good(&GoodId("holo_matrices".to_string())).is_some());
+        assert!(db.good(&GoodId("quantum_cores".to_string())).is_some());
+        assert!(db.good(&GoodId("bio_elixirs".to_string())).is_some());
+
+        let mut state = GameState::new(42);
+        // Planet mit Kristalladern-Vorkommen + Quanten-Institut ausstatten
+        let home_pid = state.colonies[0].planet_id;
+        for sys in &mut state.galaxy.systems {
+            for p in &mut sys.planets {
+                if p.id == home_pid {
+                    p.deposit = Some(crate::ResourceDeposit::CrystalVeins);
+                }
+            }
+        }
+        state.colonies[0]
+            .buildings
+            .push(BuildingId("quantum_institute".to_string()));
+        state
+            .market
+            .stockpile
+            .insert(GoodId("microchips".to_string()), 2);
+        state
+            .market
+            .stockpile
+            .insert(GoodId("luxury_goods".to_string()), 2);
+
+        advance_market_turn(&mut state, &db);
+
+        assert!(
+            state.market.stock(&GoodId("crystals".to_string())) >= 3,
+            "CrystalVeins deposit must yield at least +3 crystals"
+        );
+        assert!(
+            state.market.stock(&GoodId("holo_matrices".to_string())) >= 1,
+            "Quantum Institute must produce Tier-3 holo_matrices from microchips + luxury_goods"
+        );
     }
 }

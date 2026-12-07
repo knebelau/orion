@@ -59,8 +59,8 @@ pub use fleet::{
 };
 pub use galaxy::{
     Biome, Galaxy, MineralRichness, Nebula, Planet, PlanetId, PlanetSize, PlanetSpecial,
-    StarSystem, StarType, SystemId, Wormhole, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT,
-    MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
+    ResourceDeposit, StarSystem, StarType, SystemId, Wormhole, DEFAULT_SYSTEM_COUNT,
+    MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
 };
 pub use leaders::{
     HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole, LEADER_XP_PER_TURN,
@@ -166,6 +166,7 @@ impl GameEngine {
             size: planet.size,
             minerals: planet.minerals,
             special: planet.special,
+            deposit: planet.deposit,
             citizen_tier: colony.citizen_tier,
             goods_supplied: colony.goods_supplied,
             yields,
