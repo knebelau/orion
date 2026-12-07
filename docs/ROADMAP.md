@@ -676,8 +676,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M46: Mega-Galaxien (3 zusätzliche Größenstufen)
-**Status:** Offen
+## [x] M46: Mega-Galaxien (3 zusätzliche Größenstufen)
+**Status:** Erledigt
 **Ziel:** Drei noch größere Galaxie-Stufen oberhalb von *Riesig (60 Systeme)* für epische Langzeit-Partien.
 
 - **Core (`crates/moo-core/src/config.rs` & `galaxy.rs`):**

@@ -3,7 +3,7 @@ use moo_core::{FleetId, FleetStatus, Galaxy, GameCommand, GameEngine, StarType, 
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
-const MIN_ZOOM: f32 = 0.25;
+const MIN_ZOOM: f32 = 0.12;
 const MAX_ZOOM: f32 = 3.5;
 const CLICK_RADIUS_PX: f32 = 20.0;
 const TOUCH_CLICK_RADIUS_PX: f32 = 32.0;

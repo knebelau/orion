@@ -116,6 +116,9 @@
   "size.medium": "Mittel",
   "size.large": "Groß",
   "size.huge": "Riesig",
+  "size.massive": "Massiv",
+  "size.colossal": "Kolossal",
+  "size.galactic": "Galaktisch",
 
   "biome.barren": "Ödland",
   "biome.toxic": "Toxisch",

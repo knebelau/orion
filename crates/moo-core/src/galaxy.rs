@@ -12,7 +12,6 @@ pub const MIN_STAR_DISTANCE: f32 = 85.0;
 
 const STAR_NAMES: &[&str] = &[
     "Sol",
-    "Orion",
     "Vega",
     "Altair",
     "Sirius",
@@ -270,7 +269,11 @@ impl Galaxy {
             let name = if idx < name_indices.len() {
                 STAR_NAMES[name_indices[idx]].to_string()
             } else {
-                format!("Sector-{:03}", idx + 1)
+                const SUFFIXES: &[&str] = &["Alpha", "Beta", "Gamma", "Delta", "Prime"];
+                let base = STAR_NAMES[name_indices[idx % name_indices.len()]];
+                let tier_idx = (idx / name_indices.len()).saturating_sub(1);
+                let suffix = SUFFIXES[tier_idx % SUFFIXES.len()];
+                format!("{base} {suffix}")
             };
 
             let is_home_system = idx == 0;
@@ -342,8 +345,8 @@ impl Galaxy {
             }
         }
 
-        // M21: Nebel generieren (2–4 Wolken) und betroffene Systeme markieren.
-        let nebula_count = (count / 10).clamp(2, 4);
+        // M21/M46: Nebel generieren (skaliert mit Galaxiegröße) und betroffene Systeme markieren.
+        let nebula_count = (count / 10).clamp(2, 10);
         let mut nebulae = Vec::with_capacity(nebula_count);
         for i in 0..nebula_count {
             let nx = rng.gen_range(margin..(width - margin).max(margin + 1.0));

@@ -15,7 +15,7 @@ pub const DEFAULT_AI_COUNT: usize = 1;
 /// Deterministischer Fallback-Seed, falls `GameConfig::seed` `None` ist.
 pub const DEFAULT_GAME_SEED: u64 = 42;
 
-/// Vordefinierte Galaxie-Größen für das „Neues Spiel“-Setup.
+/// Vordefinierte Galaxie-Größen für das „Neues Spiel“-Setup (M46: inkl. 3 Mega-Stufen).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum GalaxySize {
     Small,
@@ -23,13 +23,24 @@ pub enum GalaxySize {
     Medium,
     Large,
     Huge,
+    Massive,
+    Colossal,
+    Galactic,
 }
 
 impl GalaxySize {
     /// Alle verfügbaren Galaxie-Größen in aufsteigender Reihenfolge.
     #[must_use]
-    pub const fn all() -> [Self; 4] {
-        [Self::Small, Self::Medium, Self::Large, Self::Huge]
+    pub const fn all() -> [Self; 7] {
+        [
+            Self::Small,
+            Self::Medium,
+            Self::Large,
+            Self::Huge,
+            Self::Massive,
+            Self::Colossal,
+            Self::Galactic,
+        ]
     }
 
     /// Anzahl der generierten Sternensysteme für diese Galaxie-Größe.
@@ -40,6 +51,9 @@ impl GalaxySize {
             Self::Medium => DEFAULT_SYSTEM_COUNT,
             Self::Large => 40,
             Self::Huge => 60,
+            Self::Massive => 90,
+            Self::Colossal => 130,
+            Self::Galactic => 180,
         }
     }
 }
@@ -208,6 +222,17 @@ mod tests {
             };
             let state = GameState::from_config(&cfg);
             assert_eq!(state.galaxy.systems.len(), size.system_count());
+            let unique_names: std::collections::HashSet<&str> = state
+                .galaxy
+                .systems
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect();
+            assert_eq!(
+                unique_names.len(),
+                size.system_count(),
+                "Doppelte Systemnamen bei Größe {size:?}"
+            );
         }
     }
 

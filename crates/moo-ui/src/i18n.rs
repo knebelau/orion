@@ -193,6 +193,9 @@ impl I18n {
             GalaxySize::Medium => "size.medium",
             GalaxySize::Large => "size.large",
             GalaxySize::Huge => "size.huge",
+            GalaxySize::Massive => "size.massive",
+            GalaxySize::Colossal => "size.colossal",
+            GalaxySize::Galactic => "size.galactic",
         };
         self.t(key)
     }
