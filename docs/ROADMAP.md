@@ -662,8 +662,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M45: Visueller Forschungsbaum (Interaktiver Tech-Graph)
-**Status:** Offen
+## [x] M45: Visueller Forschungsbaum (Interaktiver Tech-Graph)
+**Status:** Erledigt
 **Ziel:** Den bestehenden Forschungs-Screen um eine echte, grafische Baum-Ansicht mit Knoten, Stufen-Spalten und Verbindungslinien (Voraussetzungen -> Folge-Techs) erweitern.
 
 - **Darstellung (`crates/moo-ui/src/views/tech.rs`):**

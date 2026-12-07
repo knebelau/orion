@@ -783,5 +783,9 @@
   "events.log.planet_terraformed": "[T{turn}] {planet} has been terraformed into {biome} (+2 Max Pop)!",
 
   "app.ambient.on": "Ambient: On",
-  "app.ambient.off": "Ambient: Off"
+  "app.ambient.off": "Ambient: Off",
+
+  "tech.view_tree": "Tech Tree",
+  "tech.view_list": "List",
+  "tech.tree_click_hint": "Click: Start Research"
 }
