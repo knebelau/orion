@@ -12,6 +12,7 @@ use crate::{
     },
     responsive::UiLayout,
     sprites::SpriteAtlas,
+    theme,
     views::{
         combat_report::draw_combat_report_modal,
         empire_screens::{draw_empire_screens_window, EmpireScreensState},
@@ -76,6 +77,7 @@ pub struct OrionApp {
 impl OrionApp {
     /// Initialisiert die UI-Anwendung mit einer frischen `GameEngine`.
     pub fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, DataError> {
+        theme::apply_dark_theme(&cc.egui_ctx);
         let engine = GameEngine::new(DEFAULT_SEED)?;
         let sprites = SpriteAtlas::load(&cc.egui_ctx);
         let initial_lang = load_persisted_language(cc.storage);

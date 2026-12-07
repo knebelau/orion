@@ -324,8 +324,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M22: Zentrales UI-Theme & Kontrast-Korrektur (`egui` Dark Theme)
-**Status:** Offen
+## [x] M22: Zentrales UI-Theme & Kontrast-Korrektur (`egui` Dark Theme)
+**Status:** Erledigt
 **Ziel:** Einheitliches, gut lesbares Sci-Fi-Dark-Theme für alle Screens ohne Kontrastfehler (WCAG-taugliche Lesbarkeit).
 
 - **UI (`moo-ui`):**

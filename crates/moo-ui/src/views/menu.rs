@@ -7,6 +7,7 @@ use moo_core::{
 use crate::{
     i18n::{I18n, Language},
     responsive::{UiLayout, TOUCH_MIN_BUTTON_HEIGHT},
+    theme,
 };
 
 /// Aktive Bildschirm-Ansicht der UI-Anwendung.
@@ -166,14 +167,14 @@ pub fn draw_main_menu(
     };
 
     egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(Color32::from_rgb(8, 11, 20)))
+        .frame(egui::Frame::NONE.fill(theme::BG_SPACE))
         .show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 let top_pad = ((ui.available_height() - 320.0) * 0.4).max(16.0);
                 ui.add_space(top_pad);
 
                 egui::Frame::group(ui.style())
-                    .fill(Color32::from_rgb(16, 22, 36))
+                    .fill(theme::BG_CARD)
                     .inner_margin(egui::Margin::same(if layout.is_mobile { 16 } else { 24 }))
                     .show(ui, |ui| {
                         ui.set_width(card_w);
@@ -182,18 +183,16 @@ pub fn draw_main_menu(
                                 RichText::new(i18n.t("app.title"))
                                     .size(if layout.is_mobile { 26.0 } else { 32.0 })
                                     .strong()
-                                    .color(Color32::from_rgb(120, 215, 255)),
+                                    .color(theme::ACCENT_CYAN),
                             );
                             ui.add_space(4.0);
-                            ui.weak(i18n.t("menu.subtitle"));
+                            ui.colored_label(theme::TEXT_MUTED, i18n.t("menu.subtitle"));
                             ui.add_space(20.0);
 
                             if ui
                                 .add_sized(
                                     [btn_w, btn_h],
-                                    egui::Button::new(
-                                        RichText::new(i18n.t("menu.new_game")).size(16.0).strong(),
-                                    ),
+                                    theme::primary_button(i18n.t("menu.new_game"), 16.0),
                                 )
                                 .clicked()
                             {
@@ -205,9 +204,7 @@ pub fn draw_main_menu(
                                 if ui
                                     .add_sized(
                                         [btn_w, btn_h],
-                                        egui::Button::new(
-                                            RichText::new(i18n.t("menu.continue")).size(15.0),
-                                        ),
+                                        theme::secondary_button(i18n.t("menu.continue"), 15.0),
                                     )
                                     .clicked()
                                 {
@@ -257,7 +254,7 @@ pub fn draw_new_game_setup(
     };
 
     egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(Color32::from_rgb(8, 11, 20)))
+        .frame(egui::Frame::NONE.fill(theme::BG_SPACE))
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
@@ -269,7 +266,7 @@ pub fn draw_new_game_setup(
                     ui.add_space(top_pad);
 
                     egui::Frame::group(ui.style())
-                        .fill(Color32::from_rgb(16, 22, 36))
+                        .fill(theme::BG_CARD)
                         .inner_margin(egui::Margin::same(if layout.is_mobile { 14 } else { 24 }))
                         .show(ui, |ui| {
                             ui.set_width(card_w);
@@ -278,7 +275,7 @@ pub fn draw_new_game_setup(
                                 ui.heading(
                                     RichText::new(i18n.t("setup.title"))
                                         .size(22.0)
-                                        .color(Color32::from_rgb(120, 215, 255)),
+                                        .color(theme::ACCENT_CYAN),
                                 );
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
@@ -512,7 +509,7 @@ pub fn draw_new_game_setup(
 
                             if let Some(err) = &setup.seed_error {
                                 ui.add_space(4.0);
-                                ui.colored_label(Color32::from_rgb(255, 110, 110), err);
+                                ui.colored_label(theme::ACCENT_RED, err);
                             }
 
                             ui.add_space(18.0);
@@ -523,7 +520,10 @@ pub fn draw_new_game_setup(
                                 let back_w = if layout.is_mobile { 110.0 } else { 120.0 };
                                 let start_w = if layout.is_mobile { 160.0 } else { 180.0 };
                                 if ui
-                                    .add_sized([back_w, action_btn_h], egui::Button::new(i18n.t("setup.back")))
+                                    .add_sized(
+                                        [back_w, action_btn_h],
+                                        theme::secondary_button(i18n.t("setup.back"), 14.0),
+                                    )
                                     .clicked()
                                 {
                                     action = Some(MenuAction::Back);
@@ -535,12 +535,7 @@ pub fn draw_new_game_setup(
                                         if ui
                                             .add_sized(
                                                 [start_w, action_btn_h],
-                                                egui::Button::new(
-                                                    RichText::new(i18n.t("setup.start"))
-                                                        .size(15.0)
-                                                        .strong()
-                                                        .color(Color32::from_rgb(120, 235, 155)),
-                                                ),
+                                                theme::primary_button(i18n.t("setup.start"), 15.0),
                                             )
                                             .clicked()
                                         {

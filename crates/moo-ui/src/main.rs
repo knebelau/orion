@@ -3,6 +3,7 @@ mod audio;
 mod i18n;
 mod responsive;
 mod sprites;
+mod theme;
 mod views;
 
 use app::OrionApp;
