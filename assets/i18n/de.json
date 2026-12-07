@@ -790,5 +790,7 @@
 
   "tech.view_tree": "Forschungsbaum",
   "tech.view_list": "Liste",
-  "tech.tree_click_hint": "Klick: Forschung starten"
+  "tech.tree_click_hint": "Klick: Forschung starten",
+
+  "system.unknown_name": "Unbekanntes System"
 }

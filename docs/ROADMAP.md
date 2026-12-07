@@ -723,8 +723,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M49: Strikter Fog of War (Verborgene Systemnamen & Gegner)
-**Status:** Offen
+## [x] M49: Strikter Fog of War (Verborgene Systemnamen & Gegner)
+**Status:** Erledigt
 **Ziel:** Unerforschte Sternensysteme verraten vor ihrer Entdeckung weder ihren Namen noch feindliche Flotten, Piraten, Wächter oder den Orion-Status.
 
 - **Galaxiekarte (`crates/moo-ui/src/views/starmap.rs`):**

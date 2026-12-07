@@ -48,12 +48,19 @@ pub fn draw_system_panel(
         };
         let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), egui::Sense::hover());
         ui.painter().circle_filled(dot_rect.center(), 6.0, color);
-        ui.label(RichText::new(&system.name).strong().size(18.0));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button(i18n.t("sysview.open_button")).clicked() {
-                *open_system_view = Some(system_id);
-            }
-        });
+        let title_text = if explored {
+            system.name.as_str()
+        } else {
+            i18n.t("system.unknown_name")
+        };
+        ui.label(RichText::new(title_text).strong().size(18.0));
+        if explored {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button(i18n.t("sysview.open_button")).clicked() {
+                    *open_system_view = Some(system_id);
+                }
+            });
+        }
     });
 
     let x_str = format!("{:.0}", system.x);
@@ -194,7 +201,12 @@ fn draw_fleets_section(
     open_fleet_view: &mut Option<FleetId>,
 ) {
     let state = engine.state();
-    let orbiting = state.fleets_orbiting(system_id);
+    let explored = state.is_explored(system_id);
+    let orbiting: Vec<_> = state
+        .fleets_orbiting(system_id)
+        .into_iter()
+        .filter(|f| explored || f.owner == state.empire.id)
+        .collect();
     let incoming: Vec<_> = state
         .fleets
         .iter()

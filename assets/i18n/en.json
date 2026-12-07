@@ -790,5 +790,7 @@
 
   "tech.view_tree": "Tech Tree",
   "tech.view_list": "List",
-  "tech.tree_click_hint": "Click: Start Research"
+  "tech.tree_click_hint": "Click: Start Research",
+
+  "system.unknown_name": "Unknown System"
 }

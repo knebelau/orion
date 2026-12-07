@@ -182,8 +182,8 @@ pub fn draw_starmap(
     painter.rect_filled(rect, 0.0, Color32::from_rgb(8, 11, 20));
     draw_parallax_starfield(&painter, camera, rect);
 
-    // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21).
-    draw_nebulae_and_wormholes(&painter, galaxy, i18n, camera, rect);
+    // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21/M49: Orion erst nach Entdeckung sichtbar).
+    draw_nebulae_and_wormholes(&painter, state, i18n, camera, rect);
 
     // Dyson-Sphären-Ringe & Pixelart-Sprite um Sterne mit Megastrukturen zeichnen (M29/M30).
     for (&sys_id, inst) in &state.megastructures {
@@ -331,8 +331,12 @@ pub fn draw_starmap(
             painter.circle_stroke(pos, core_radius + 5.5, Stroke::new(1.4_f32, hover_color));
         }
 
-        // Orbitierende Flotten als Pixelart-Schiff-Sprite neben dem Stern.
-        let orbiting = state.fleets_orbiting(system.id);
+        // Orbitierende Flotten nur bei erkundeten Systemen oder eigenen Flotten anzeigen (M49).
+        let orbiting: Vec<_> = state
+            .fleets_orbiting(system.id)
+            .into_iter()
+            .filter(|f| explored || f.owner == state.empire.id)
+            .collect();
         let orbiting_count = orbiting.len();
         if let Some(lead_fleet) = orbiting.first() {
             let is_hostile = lead_fleet.owner != state.empire.id;
@@ -368,12 +372,12 @@ pub fn draw_starmap(
             }
         }
 
-        // Systemname (bei unerkundeten Systemen gedimmt + "?").
+        // Systemname erst nach Erkundung anzeigen (M49: strikter Fog of War).
         let label_pos = pos + Vec2::new(0.0, core_radius + 11.0);
         let label_text = if explored {
             system.name.clone()
         } else {
-            format!("{} ?", system.name)
+            "???".to_string()
         };
         let label_color = if is_selected {
             Color32::from_rgb(180, 240, 255)
@@ -484,11 +488,12 @@ fn draw_parallax_starfield(painter: &egui::Painter, camera: &StarmapCamera, rect
 
 fn draw_nebulae_and_wormholes(
     painter: &egui::Painter,
-    galaxy: &Galaxy,
+    state: &moo_core::GameState,
     i18n: &I18n,
     camera: &StarmapCamera,
     rect: Rect,
 ) {
+    let galaxy = &state.galaxy;
     // Nebel-Wolken
     for neb in &galaxy.nebulae {
         let center = camera.world_to_screen(Pos2::new(neb.x, neb.y), rect);
@@ -523,9 +528,9 @@ fn draw_nebulae_and_wormholes(
         }
     }
 
-    // Orion-System hervorheben
+    // Orion-System erst nach Entdeckung hervorheben (M49: strikter Fog of War)
     for sys in &galaxy.systems {
-        if sys.is_orion {
+        if sys.is_orion && state.is_explored(sys.id) {
             let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
             painter.circle_stroke(
                 p,
@@ -582,19 +587,21 @@ fn draw_minimap(
                         }
                     }
 
-                    // Systeme auf Minimap
+                    // Systeme auf Minimap (M49: unerforschte Systeme neutral ohne Orion-Spoiler)
                     for sys in &galaxy.systems {
                         let pos = Pos2::new(mm_rect.min.x + sys.x * sx, mm_rect.min.y + sys.y * sy);
-                        let color = if sys.is_orion {
+                        let explored = state.is_explored(sys.id);
+                        let color = if !explored {
+                            Color32::from_rgb(85, 95, 115)
+                        } else if sys.is_orion {
                             Color32::from_rgb(255, 215, 70)
                         } else if state.system_has_colony(sys.id) {
                             Color32::from_rgb(80, 230, 140)
-                        } else if state.is_explored(sys.id) {
-                            Color32::from_rgb(170, 195, 235)
                         } else {
-                            Color32::from_rgb(85, 95, 115)
+                            Color32::from_rgb(170, 195, 235)
                         };
-                        p.circle_filled(pos, if sys.is_orion { 3.0 } else { 2.0 }, color);
+                        let r = if explored && sys.is_orion { 3.0 } else { 2.0 };
+                        p.circle_filled(pos, r, color);
                     }
 
                     p.text(
@@ -627,11 +634,15 @@ fn pick_orbiting_fleet(
     let state = engine.state();
     let hit_r = if is_mobile { 20.0_f32 } else { 14.0_f32 };
     for system in &state.galaxy.systems {
-        let orbiting = state.fleets_orbiting(system.id);
+        let explored = state.is_explored(system.id);
+        let orbiting: Vec<_> = state
+            .fleets_orbiting(system.id)
+            .into_iter()
+            .filter(|f| explored || f.owner == state.empire.id)
+            .collect();
         let Some(lead_fleet) = orbiting.first() else {
             continue;
         };
-        let explored = state.is_explored(system.id);
         let core_radius = if explored {
             (5.5 * camera.zoom.sqrt()).clamp(3.5, 9.0)
         } else {
