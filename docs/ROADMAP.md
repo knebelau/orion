@@ -605,8 +605,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M40: Interaktives Tutorial & Enzyklopädie (Onboarding)
-**Status:** Offen
+## [x] M40: Interaktives Tutorial & Enzyklopädie (Onboarding)
+**Status:** Erledigt
 **Ziel:** Neuen Spielern einen reibungslosen Einstieg bieten und alle Spielinhalte direkt im Spiel nachschlagbar machen.
 
 - **Einsteiger-Checkliste (`moo-ui`):**

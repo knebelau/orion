@@ -735,5 +735,26 @@
   "fleet_view.btn_move": "Move",
   "fleet_view.btn_inspect": "Ships",
   "fleet_view.btn_split": "Split",
-  "fleet_view.btn_scrap": "Scrap"
+  "fleet_view.btn_scrap": "Scrap",
+
+  "tutorial.title": "Starter Checklist",
+  "tutorial.step_research": "1. Select a technology to research",
+  "tutorial.step_build": "2. Queue a building in a colony",
+  "tutorial.step_explore": "3. Send a scout to a neighboring star",
+  "tutorial.step_colonize": "4. Colonize a second planet",
+  "tutorial.complete": "All basics mastered!",
+  "tutorial.btn_open_tech": "Open Research",
+
+  "codex.nav_button": "Codex",
+  "codex.window_title": "Galactic Codex (Encyclopedia)",
+  "codex.search_label": "Search:",
+  "codex.search_hint": "Type to filter...",
+  "codex.tab.techs": "Technologies",
+  "codex.tab.buildings": "Buildings",
+  "codex.tab.weapons": "Weapons & Systems",
+  "codex.tab.hulls": "Ship Hulls",
+  "codex.tab.goods": "Goods",
+  "codex.tab.biomes": "Biomes",
+  "codex.section.weapons": "Weapons",
+  "codex.section.systems": "Ship Systems"
 }

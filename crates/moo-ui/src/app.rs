@@ -14,6 +14,7 @@ use crate::{
     sprites::SpriteAtlas,
     theme,
     views::{
+        codex::{draw_codex_window, draw_tutorial_checklist, CodexState},
         combat_report::draw_combat_report_modal,
         empire_screens::{draw_empire_screens_window, EmpireScreensState},
         events::{draw_event_modal, EventLog},
@@ -98,6 +99,9 @@ pub struct OrionApp {
     show_market: bool,
     show_factions: bool,
     show_save_load: bool,
+    show_codex: bool,
+    tutorial_dismissed: bool,
+    codex_state: CodexState,
     show_mobile_menu: bool,
     mobile_sheet_tab: MobileSheetTab,
     empire_screens: EmpireScreensState,
@@ -155,6 +159,9 @@ impl OrionApp {
             show_market: false,
             show_factions: false,
             show_save_load: false,
+            show_codex: false,
+            tutorial_dismissed: false,
+            codex_state: CodexState::default(),
             show_mobile_menu: false,
             mobile_sheet_tab: MobileSheetTab::Hidden,
             empire_screens: EmpireScreensState::default(),
@@ -507,6 +514,12 @@ impl eframe::App for OrionApp {
                         self.show_save_load = !self.show_save_load;
                     }
                     if ui
+                        .selectable_label(self.show_codex, self.i18n.t("codex.nav_button"))
+                        .clicked()
+                    {
+                        self.show_codex = !self.show_codex;
+                    }
+                    if ui
                         .selectable_label(self.show_event_log, self.i18n.t("app.nav.log"))
                         .clicked()
                     {
@@ -609,6 +622,13 @@ impl eframe::App for OrionApp {
                         self.show_save_load = !self.show_save_load;
                         self.show_mobile_menu = false;
                     }
+                    if ui
+                        .selectable_label(self.show_codex, self.i18n.t("codex.nav_button"))
+                        .clicked()
+                    {
+                        self.show_codex = !self.show_codex;
+                        self.show_mobile_menu = false;
+                    }
                     if ui.button(self.i18n.t("app.new_game")).clicked() {
                         open_new_game_setup = true;
                         self.show_mobile_menu = false;
@@ -673,6 +693,9 @@ impl eframe::App for OrionApp {
                 }
                 if i.key_pressed(egui::Key::F) {
                     self.show_factions = !self.show_factions;
+                }
+                if i.key_pressed(egui::Key::C) {
+                    self.show_codex = !self.show_codex;
                 }
             });
         }
@@ -929,5 +952,30 @@ impl eframe::App for OrionApp {
         if let Some(game_over_cmd) = draw_game_over_modal(ctx, &self.engine, &self.i18n) {
             self.execute_command(game_over_cmd);
         }
+
+        // Einsteiger-Checkliste nur zeigen, wenn kein Vollbild-Overlay offen ist (M40)
+        if self.open_system_view.is_none()
+            && self.open_colony.is_none()
+            && self.open_fleet_view.is_none()
+            && !self.show_codex
+        {
+            draw_tutorial_checklist(
+                ctx,
+                &self.engine,
+                &self.i18n,
+                &mut self.tutorial_dismissed,
+                &mut self.show_tech_window,
+                &mut self.show_codex,
+            );
+        }
+
+        draw_codex_window(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.codex_state,
+            &mut self.show_codex,
+        );
     }
 }

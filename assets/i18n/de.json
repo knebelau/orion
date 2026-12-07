@@ -735,5 +735,26 @@
   "fleet_view.btn_move": "Bewegen",
   "fleet_view.btn_inspect": "Schiffe",
   "fleet_view.btn_split": "Abspalten",
-  "fleet_view.btn_scrap": "Verschrotten"
+  "fleet_view.btn_scrap": "Verschrotten",
+
+  "tutorial.title": "Einsteiger-Checkliste",
+  "tutorial.step_research": "1. Eine Technologie zur Forschung wählen",
+  "tutorial.step_build": "2. Erstes Gebäude in einer Kolonie bauen",
+  "tutorial.step_explore": "3. Aufklärer zu einem Nachbarstern schicken",
+  "tutorial.step_colonize": "4. Zweiten Planeten kolonisieren",
+  "tutorial.complete": "Alle Grundlagen gemeistert!",
+  "tutorial.btn_open_tech": "Forschung öffnen",
+
+  "codex.nav_button": "Codex",
+  "codex.window_title": "Galaktischer Codex (Enzyklopädie)",
+  "codex.search_label": "Suche:",
+  "codex.search_hint": "Begriff eingeben...",
+  "codex.tab.techs": "Technologien",
+  "codex.tab.buildings": "Gebäude",
+  "codex.tab.weapons": "Waffen & Systeme",
+  "codex.tab.hulls": "Schiffsrümpfe",
+  "codex.tab.goods": "Güter",
+  "codex.tab.biomes": "Biome",
+  "codex.section.weapons": "Waffen",
+  "codex.section.systems": "Schiffssysteme"
 }
