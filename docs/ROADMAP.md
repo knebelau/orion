@@ -1123,8 +1123,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M96: Spielstand-Manager (Mehrere Slots, Autosave & Export/Import)
-**Status:** Offen
+## [x] M96: Spielstand-Manager (Mehrere Slots, Autosave & Export/Import)
+**Status:** Erledigt
 **Ziel:** Mehrere benannte Speicherstände im Browser (`localStorage`), konfigurierbares automatisches Speichern alle *N* Runden sowie JSON-Download/-Upload zum Sichern, Teilen oder Übertragen von Kampagnen.
 
 ---

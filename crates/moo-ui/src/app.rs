@@ -195,7 +195,13 @@ impl OrionApp {
         );
         match self.engine.execute(cmd) {
             Ok(events) => {
-                if is_end_turn || is_new_game || is_load_game {
+                if is_new_game
+                    || is_load_game
+                    || (is_end_turn
+                        && self
+                            .save_load_state
+                            .should_autosave(self.engine.state().turn))
+                {
                     if let Ok(json) = self.engine.save_to_json() {
                         persist_autosave_to_browser(&json);
                     }

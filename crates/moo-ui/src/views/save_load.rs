@@ -8,12 +8,116 @@ use crate::{i18n::I18n, responsive::UiLayout};
 #[cfg(target_arch = "wasm32")]
 const LOCAL_STORAGE_KEY: &str = "orion_4x_save_v1";
 
-/// UI-lokaler Zustand für das Speichern/Laden-Fenster (inkl. asynchronem JSON-Datei-Import).
-#[derive(Debug, Default)]
+/// Anzahl benannter Speicher-Slots im Spielstand-Manager (M96).
+pub const SAVE_SLOT_COUNT: usize = 5;
+
+/// Metadaten + Inhalt eines Speicher-Slots (M96).
+#[derive(Debug, Clone, Default)]
+pub struct SaveSlotEntry {
+    pub label: String,
+    pub turn: u32,
+    pub payload: Option<String>,
+}
+
+/// UI-lokaler Zustand für das Speichern/Laden-Fenster (inkl. Multi-Slots, Autosave & JSON-Datei-Import, M96).
+#[derive(Debug)]
 pub struct SaveLoadState {
     pub ron_buffer: String,
     pub message: Option<(String, bool)>,
     pub pending_imported_json: Rc<RefCell<Option<String>>>,
+    pub slots: Vec<SaveSlotEntry>,
+    /// Autosave-Intervall in Runden (0 = Aus, 1 = jede Runde, 5 = alle 5 Runden, 10 = alle 10 Runden).
+    pub autosave_interval: u32,
+}
+
+impl Default for SaveLoadState {
+    fn default() -> Self {
+        let slots = (1..=SAVE_SLOT_COUNT)
+            .map(|i| SaveSlotEntry {
+                label: format!("Slot {i}"),
+                turn: 0,
+                payload: load_slot_from_browser(i),
+            })
+            .collect();
+        Self {
+            ron_buffer: String::new(),
+            message: None,
+            pending_imported_json: Rc::new(RefCell::new(None)),
+            slots,
+            autosave_interval: 1,
+        }
+    }
+}
+
+impl SaveLoadState {
+    /// Prüft, ob in dieser Runde ein automatisches Speichern fällig ist (M96).
+    #[must_use]
+    pub const fn should_autosave(&self, turn: u32) -> bool {
+        self.autosave_interval > 0 && turn.is_multiple_of(self.autosave_interval)
+    }
+
+    /// Speichert einen Spielstand in Slot `slot_idx` (0-basiert) inkl. Browser-`localStorage` (M96).
+    pub fn save_to_slot(&mut self, slot_idx: usize, turn: u32, json: String) {
+        if let Some(slot) = self.slots.get_mut(slot_idx) {
+            slot.turn = turn;
+            slot.payload = Some(json.clone());
+            persist_slot_to_browser(slot_idx + 1, &json);
+        }
+    }
+
+    /// Löscht einen Speicher-Slot (M96).
+    pub fn delete_slot(&mut self, slot_idx: usize) {
+        if let Some(slot) = self.slots.get_mut(slot_idx) {
+            slot.turn = 0;
+            slot.payload = None;
+            delete_slot_from_browser(slot_idx + 1);
+        }
+    }
+}
+
+fn load_slot_from_browser(slot_num: usize) -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let key = format!("orion_4x_slot_{slot_num}_v1");
+        if let Some(win) = web_sys::window() {
+            if let Ok(Some(ls)) = win.local_storage() {
+                if let Ok(Some(raw)) = ls.get_item(&key) {
+                    return Some(raw);
+                }
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = slot_num;
+    None
+}
+
+fn persist_slot_to_browser(slot_num: usize, json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let key = format!("orion_4x_slot_{slot_num}_v1");
+        if let Some(win) = web_sys::window() {
+            if let Ok(Some(ls)) = win.local_storage() {
+                let _ = ls.set_item(&key, json);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (slot_num, json);
+}
+
+fn delete_slot_from_browser(slot_num: usize) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let key = format!("orion_4x_slot_{slot_num}_v1");
+        if let Some(win) = web_sys::window() {
+            if let Ok(Some(ls)) = win.local_storage() {
+                let _ = ls.remove_item(&key);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = slot_num;
 }
 
 /// Zeichnet das Speichern/Laden-Fenster (Browser `localStorage`, JSON-Datei Export/Import & Copy/Paste).
@@ -96,7 +200,75 @@ pub fn draw_save_load_window(
             ui.add_space(8.0);
             ui.separator();
 
-            // 2. Browser localStorage
+            // 2. Mehrere benannte Speicher-Slots & Autosave-Intervall (M96)
+            ui.label(RichText::new(i18n.t("save.slots_heading")).strong());
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(i18n.t("save.autosave_label"));
+                for (iv, key) in [
+                    (0_u32, "save.autosave.off"),
+                    (1, "save.autosave.every1"),
+                    (5, "save.autosave.every5"),
+                    (10, "save.autosave.every10"),
+                ] {
+                    if ui
+                        .selectable_label(ui_state.autosave_interval == iv, i18n.t(key))
+                        .clicked()
+                    {
+                        ui_state.autosave_interval = iv;
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            let mut slot_save_idx = None;
+            let mut slot_load_json = None;
+            let mut slot_del_idx = None;
+            for (idx, slot) in ui_state.slots.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut slot.label).desired_width(110.0));
+                    if slot.payload.is_some() {
+                        ui.small(format!("R{}", slot.turn.max(1)));
+                    } else {
+                        ui.weak("—");
+                    }
+                    if ui.small_button(i18n.t("save.slot.save")).clicked() {
+                        slot_save_idx = Some(idx);
+                    }
+                    if ui
+                        .add_enabled(slot.payload.is_some(), egui::Button::new(i18n.t("save.slot.load")).small())
+                        .clicked()
+                    {
+                        slot_load_json = slot.payload.clone();
+                    }
+                    if ui
+                        .add_enabled(slot.payload.is_some(), egui::Button::new("×").small())
+                        .clicked()
+                    {
+                        slot_del_idx = Some(idx);
+                    }
+                });
+            }
+            if let Some(idx) = slot_save_idx {
+                if let Ok(json) = engine.save_to_json() {
+                    ui_state.save_to_slot(idx, engine.state().turn, json);
+                    ui_state.message =
+                        Some((i18n.t("save.msg.browser_saved").to_string(), false));
+                }
+            }
+            if let Some(json) = slot_load_json {
+                ui_state.ron_buffer = json.clone();
+                ui_state.message = Some((i18n.t("save.msg.browser_loaded").to_string(), false));
+                command = Some(GameCommand::LoadGame {
+                    serialized_state: json,
+                });
+            }
+            if let Some(idx) = slot_del_idx {
+                ui_state.delete_slot(idx);
+            }
+
+            ui.add_space(8.0);
+            ui.separator();
+
+            // 3. Browser localStorage (Quick-Slot)
             ui.label(RichText::new(i18n.t("save.browser_heading")).strong());
             ui.horizontal(|ui| {
                 #[cfg(target_arch = "wasm32")]
@@ -303,4 +475,29 @@ fn load_from_local_storage(i18n: &I18n) -> Result<Option<String>, String> {
     storage
         .get_item(LOCAL_STORAGE_KEY)
         .map_err(|_| i18n.t("save.err.read_failed").to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SaveLoadState, SAVE_SLOT_COUNT};
+
+    #[test]
+    fn multi_slot_save_delete_and_autosave_interval_work() {
+        let mut st = SaveLoadState::default();
+        assert_eq!(st.slots.len(), SAVE_SLOT_COUNT);
+        assert!(st.should_autosave(5));
+        st.autosave_interval = 5;
+        assert!(!st.should_autosave(4));
+        assert!(st.should_autosave(5));
+        st.autosave_interval = 0;
+        assert!(!st.should_autosave(5));
+
+        st.save_to_slot(2, 12, "{\"ok\":true}".to_string());
+        assert_eq!(st.slots[2].turn, 12);
+        assert_eq!(st.slots[2].payload.as_deref(), Some("{\"ok\":true}"));
+
+        st.delete_slot(2);
+        assert!(st.slots[2].payload.is_none());
+        assert_eq!(st.slots[2].turn, 0);
+    }
 }

@@ -1168,5 +1168,14 @@
   "ai.personality.conqueror": "Conqueror",
   "ai.personality.diplomat": "Diplomat",
 
+  "save.slots_heading": "Save Slots & Autosave",
+  "save.autosave_label": "Autosave:",
+  "save.autosave.off": "Off",
+  "save.autosave.every1": "Every 1T",
+  "save.autosave.every5": "Every 5T",
+  "save.autosave.every10": "Every 10T",
+  "save.slot.save": "Save",
+  "save.slot.load": "Load",
+
   "system.unknown_name": "Unknown System"
 }

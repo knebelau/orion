@@ -1168,5 +1168,14 @@
   "ai.personality.conqueror": "Eroberer",
   "ai.personality.diplomat": "Diplomat",
 
+  "save.slots_heading": "Speicher-Slots & Autosave",
+  "save.autosave_label": "Autosave:",
+  "save.autosave.off": "Aus",
+  "save.autosave.every1": "Jede R.",
+  "save.autosave.every5": "Alle 5 R.",
+  "save.autosave.every10": "Alle 10 R.",
+  "save.slot.save": "Speichern",
+  "save.slot.load": "Laden",
+
   "system.unknown_name": "Unbekanntes System"
 }
