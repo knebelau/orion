@@ -579,3 +579,15 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - **UI (`moo-ui`):**
   - `.open(&mut window_open)` in `system_view.rs` (System-Ansicht), `planet_screen.rs` (Planeten-Screen), `fleet_view.rs` (Flotten-Inspektor) und `combat_report.rs` (Kampfbericht) ergänzt.
   - Pflicht-Modals (Game Over, Galaktischer Rat, Taktikkampf, Pflicht-Events) bleiben bewusst nicht wegklickbar, bis eine Entscheidung getroffen wurde.
+
+---
+
+## [x] M38: Atmosphärische 16-Bit-Planetenoberfläche & Kolonie-Skyline
+**Status:** Erledigt
+**Ziel:** Noch hochwertigere, organische 16-Bit-Pixelart für alle 10 Biom-Panoramen und eine lebendige Sci-Fi-Arkologie-Skyline im Planeten-Screen.
+
+- **Organische 16-Bit-Panoramen (`tools/gen_sprites.py`, `assets/sprites/biomes/*.png`):**
+  - Facettierte Alpengipfel mit klarer Licht-/Schattenkante (ohne Streifenartefakte), mehrschichtige Kumuluswolken, Sonnen-/Horizont-Bloom und Polarlicht-/Nebelbänder (Gaia, Tundra, Radiated).
+  - Geschwungene *Civ-3*-Promenade mit gewölbter Flussbrücke, zentralem ovalem Platz mit leuchtendem Holo-Brunnen, Wildblumen und dichteren Baumgruppen.
+- **Arkologie-Skyline (`crates/moo-ui/src/views/planet_screen.rs`):**
+  - Prozedurale Sci-Fi-Türme mit Kuppeln, Leuchtspitzen, Skybridges und warmen/cyanfarbenen Fensterlichtern wachsen dynamisch mit der Koloniebevölkerung.

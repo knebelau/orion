@@ -641,25 +641,39 @@ fn draw_planet_panorama(
         painter.rect_filled(ground_rect, 0.0, ground_col);
     }
 
-    // 1b. Civ-3-inspirierte Siedlungs-Skyline (wächst dynamisch mit der Bevölkerung)
+    // 1b. Civ-3-inspirierte Sci-Fi-Arkologie-Skyline (wächst dynamisch mit der Bevölkerung)
     let hab_count = (colony.population as usize).clamp(1, 14);
-    let skyline_y = rect.min.y + rect.height() * 0.68;
+    let skyline_y = rect.min.y + rect.height() * 0.67;
+    let mut prev_anchor: Option<egui::Pos2> = None;
     for i in 0..hab_count {
         let frac = (i as f32 + 0.5) / (hab_count as f32);
-        let hx = (rect.min.x + 36.0 + frac * (rect.width() - 72.0).max(20.0)).round();
-        let tw = if is_mobile { 7.0 } else { 11.0 };
+        let hx = (rect.min.x + 38.0 + frac * (rect.width() - 76.0).max(20.0)).round();
+        let tw = if is_mobile { 8.0 } else { 13.0 };
         let th = if is_mobile {
-            9.0 + ((i * 7) % 8) as f32
+            10.0 + ((i * 7) % 9) as f32
         } else {
-            14.0 + ((i * 11) % 16) as f32
+            16.0 + ((i * 11) % 20) as f32
         };
         let hy = (skyline_y + ((i % 3) as f32 - 1.0) * 3.0).round();
         let tower = egui::Rect::from_min_max(
             egui::Pos2::new(hx - tw * 0.5, hy - th),
             egui::Pos2::new(hx + tw * 0.5, hy),
         );
-        // 2.5D-Schattierung + leuchtende Fenster
-        painter.rect_filled(tower, 0.0, Color32::from_rgba_unmultiplied(54, 68, 92, 215));
+
+        // Optionale Skybridge zwischen benachbarten Arkologie-Türmen
+        if let Some(prev) = prev_anchor {
+            if !is_mobile && i % 2 == 1 {
+                let bridge_y = (hy - th * 0.55).max(prev.y);
+                painter.line_segment(
+                    [egui::Pos2::new(prev.x, bridge_y), egui::Pos2::new(hx, bridge_y)],
+                    egui::Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(120, 155, 195, 165)),
+                );
+            }
+        }
+        prev_anchor = Some(egui::Pos2::new(hx, hy - th * 0.55));
+
+        // 2.5D-Arkologie: sonnenbeschienene linke + schattierte rechte Fassade + Turmspitze
+        painter.rect_filled(tower, 0.0, Color32::from_rgba_unmultiplied(68, 86, 114, 225));
         let shaded_half = egui::Rect::from_min_max(
             egui::Pos2::new(hx + 1.0, hy - th),
             egui::Pos2::new(hx + tw * 0.5, hy),
@@ -667,25 +681,46 @@ fn draw_planet_panorama(
         painter.rect_filled(
             shaded_half,
             0.0,
-            Color32::from_rgba_unmultiplied(32, 42, 60, 225),
+            Color32::from_rgba_unmultiplied(36, 48, 70, 232),
         );
+        // Dachkrone / kleine Kuppel oder Antennenspitze
+        if i.is_multiple_of(3) {
+            painter.circle_filled(
+                egui::Pos2::new(hx, hy - th),
+                tw * 0.36,
+                Color32::from_rgba_unmultiplied(110, 195, 225, 210),
+            );
+        } else {
+            painter.line_segment(
+                [
+                    egui::Pos2::new(hx, hy - th),
+                    egui::Pos2::new(hx, hy - th - 5.0),
+                ],
+                egui::Stroke::new(1.2_f32, Color32::from_rgb(175, 200, 228)),
+            );
+            painter.circle_filled(
+                egui::Pos2::new(hx, hy - th - 5.5),
+                1.3_f32,
+                Color32::from_rgb(120, 235, 255),
+            );
+        }
         painter.rect_stroke(
             tower,
             0.0,
-            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(18, 24, 38, 210)),
+            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(16, 22, 36, 220)),
             egui::StrokeKind::Outside,
         );
-        // Beleuchtete Fensterreihen
+        // Beleuchtete Fensterreihen (warmes Gold & Cyan)
         let mut wy = hy - th + 3.0;
         while wy < hy - 3.0 {
             let win = egui::Rect::from_min_size(
-                egui::Pos2::new(hx - tw * 0.3, wy),
-                Vec2::new(2.5, 2.0),
+                egui::Pos2::new(hx - tw * 0.32, wy),
+                Vec2::new(3.0, 2.0),
             );
             let win_col = if (i + wy as usize).is_multiple_of(3) {
-                Color32::from_rgb(130, 230, 255)
+                Color32::from_rgb(130, 232, 255)
             } else {
-                Color32::from_rgb(250, 224, 130)
+                Color32::from_rgb(252, 226, 132)
             };
             painter.rect_filled(win, 0.0, win_col);
             wy += 4.5;
