@@ -735,3 +735,20 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Bei Klick auf ein unerforschtes System werden Titel als *„Unbekanntes System“* (`system.unknown_name`) angezeigt und keine orbitierenden feindlichen Flotten aufgelistet.
 - **i18n & Tests:**
   - DE/EN-Texte für unbekannte Systeme ergänzen; alle Pflicht-Checks grün.
+
+---
+
+## [ ] M50: Organische Galaxie-Nebel (Prozedurale Wolken-Texturen)
+**Status:** Offen
+**Ziel:** Die bisherigen runden Nebel-Kreise auf der Sternenkarte durch weiche, organisch geformte Gaswolken ersetzen, ohne die Lesbarkeit von Sternen und Routen zu beeinträchtigen.
+
+- **UI (`crates/moo-ui` – kein Umbau in `moo-core`):**
+  - Neues Modul `nebula.rs` (oder Erweiterung im Map-Renderer), das pro Nebel (oder für 3–4 wiederverwendbare Varianten) deterministisch anhand der Nebel-ID / des Galaxie-Seeds eine `egui::ColorImage`-Textur generiert (`128x128` oder `192x192` px).
+  - **Prozedurale Wolken-Erzeugung:**
+    - Mehrstufiges 2D-Noise (3–4 Oktaven Value-/fBm-Noise) für wolkige, ausgefranste Strukturen.
+    - Weicher radialer Falloff (inkl. Domain-Warping), damit **keine** harten Kreis- oder Quadratkanten entstehen.
+    - Mehrfarbiger Farbverlauf (dunklerer, transparenter Rand in Violett/Blau, hellerer Kern in Cyan/Magenta oder Bernstein) mit niedriger Gesamt-Deckkraft (Alpha ca. 15–40 %), damit Sterne, Namen und Flottenlinien gut lesbar bleiben.
+  - **Performance & Caching:**
+    - Texturen nur **einmal** beim Laden erzeugen und als `egui::TextureHandle` (mit `TextureOptions::LINEAR` für weiche Übergänge) cachen – niemals pro Frame neu berechnen.
+    - Nebel auf der Sternenkarte mit individueller Skalierung zeichnen (immer *hinter* den Sternen, Wurmlöchern und Flotten).
+- **Akzeptanzkriterium:** Nebel wirken auf Desktop und Mobile wie unregelmäßige, durchscheinende Gaswolken ohne sichtbare Kreisränder; Zoomen und Pannen bleibt flüssig (`cargo test`, `wasm32`, `clippy` grün).
