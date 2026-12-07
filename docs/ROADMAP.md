@@ -591,3 +591,71 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Geschwungene *Civ-3*-Promenade mit gewölbter Flussbrücke, zentralem ovalem Platz mit leuchtendem Holo-Brunnen, Wildblumen und dichteren Baumgruppen.
 - **Arkologie-Skyline (`crates/moo-ui/src/views/planet_screen.rs`):**
   - Prozedurale Sci-Fi-Türme mit Kuppeln, Leuchtspitzen, Skybridges und warmen/cyanfarbenen Fensterlichtern wachsen dynamisch mit der Koloniebevölkerung.
+
+---
+
+## [ ] M39 (Optional): Animiertes Leben auf Planeten & Galaxiekarte (Juice & Atmosphäre)
+**Status:** Offen (Optional)
+**Ziel:** Subtile, performante Echtzeit-Animationen machen Planeten-Panoramen und Galaxiekarte lebendig (WASM-sicher über `egui`-Frame-Zeit, kein `std::time::Instant`).
+
+- **Planeten-Panorama (`moo-ui`):**
+  - Sanft ziehende Wolken, blinkende Positionslichter an Arkologie-Türmen, kleine animierte Shuttles im Himmel und pulsierende Energiekerne/Schildkuppeln.
+- **Galaxiekarte (`moo-ui`):**
+  - Pulsierende Nebel/Wurmlöcher, sanft bewegte Flotten-Icons im Transit und dezente Selektions-Animation.
+
+---
+
+## [ ] M40: Interaktives Tutorial & Enzyklopädie (Onboarding)
+**Status:** Offen
+**Ziel:** Neuen Spielern einen reibungslosen Einstieg bieten und alle Spielinhalte direkt im Spiel nachschlagbar machen.
+
+- **Einsteiger-Checkliste (`moo-ui`):**
+  - Wegklickbare Schritt-für-Schritt-Hilfe in den ersten Runden (*1. Forschung wählen -> 2. Gebäude bauen -> 3. Aufklärer zu einem Nachbarstern schicken -> 4. Planeten kolonisieren*).
+- **Codex / Enzyklopädie (`moo-ui`):**
+  - Durchsuchbares Nachschlagewerk für alle Technologien, Gebäude, Waffen, Subsysteme, Güter und Biome direkt aus `GameDatabase` (DE & EN).
+
+---
+
+## [ ] M41: Kolonie-Auto-Verwalter & Flotten-Sammelpunkte (Late-Game-Komfort)
+**Status:** Offen
+**Ziel:** Mikromanagement bei großen Imperien (10+ Kolonien) drastisch reduzieren.
+
+- **Kolonie-Gouverneur (`moo-core` & `moo-ui`):**
+  - Pro Kolonie umschaltbare Auto-Bau-Priorität (`Manual`, `Balanced`, `Research`, `Industry`, `Growth`) per `GameCommand::SetColonyAutoBuild`.
+  - Deterministische Bauschleifen-Auswahl in `moo-core` inkl. Unit-Tests.
+- **Flotten-Sammelpunkt (`moo-core` & `moo-ui`):**
+  - `GameCommand::SetRallyPoint { colony_id, target_system }`: Neu gebaute Schiffe fliegen automatisch zum Sammelpunkt und schließen sich dortigen eigenen Flotten an.
+
+---
+
+## [ ] M42: Erweiterte Diplomatie, Allianzen & Galaktische Krise (Endgame)
+**Status:** Offen
+**Ziel:** Tiefere Diplomatie und ein spannendes Endgame-Ereignis mit eigener Sci-Fi-IP.
+
+- **Allianzen & Verteidigungspakte (`moo-core` & `moo-ui`):**
+  - Neue Vertragsstufen inkl. geteilter Sicht (Fog-of-War-Sharing) und gegenseitiger Kriegserklärung bei Angriffen.
+- **Endgame-Krise – *Leeren-Nomaden* (`moo-core` & `moo-ui`):**
+  - Ab Runde 60+ spawnt eine eigenständige außer-galaktische Invasionsflotte (*Void Harvesters* / *Leeren-Nomaden*) am Galaxierand mit eigenem Event, Bedrohungsanzeige und Belohnung bei Vernichtung.
+
+---
+
+## [ ] M43: Planeten-Terraforming & Klima-Umbau
+**Status:** Offen
+**Ziel:** Unwirtliche Planeten schrittweise in blühende Welten verwandeln – live sichtbar im Planeten-Panorama.
+
+- **Core (`moo-core`):**
+  - Neues Kolonie-Projekt `BuildTarget::Terraform` (freigeschaltet durch neue Tech *Planetary Terraforming* / *Gaia Transformation*).
+  - Stufenweise Biom-Verbesserung (z. B. *Barren -> Desert -> Terran -> Gaia*), Erhöhung der Maximalbevölkerung und Unit-Tests.
+- **UI (`moo-ui`):**
+  - Nach Abschluss wechselt das Biom-Panorama im Planeten-Screen sofort auf das neue Pixelart-Biom; Fortschritt in der Bauschleife sichtbar.
+
+---
+
+## [ ] M44: 2D-Taktikkampf-Effekte & WebAudio-Ambient-Soundtrack
+**Status:** Offen
+**Ziel:** Taktische Raumschlachten visuell aufwerten und eine optionale Sci-Fi-Klangkulisse per WebAudio erzeugen.
+
+- **2D-Taktikkampf (`moo-ui`):**
+  - Echte Pixelart-Schiffssprites auf dem Taktik-Raster, animierte Laser-/Plasma-/Raketen-Projektile, Schild-Aufleuchten und kleine Pixel-Explosionen.
+- **WebAudio-Ambient-Synth (`crates/moo-ui/src/audio.rs`):**
+  - Dezente, abschaltbare prozedurale Weltraum-Atmosphäre per WebAudio API (keine externen Audio-Dateien nötig).
