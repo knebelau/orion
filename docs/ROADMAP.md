@@ -554,3 +554,18 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Direkte Aktionen: **Flotte bewegen** (wechselt in den Zielwahl-Modus auf der Galaxiekarte), **Schiff abspalten** (`GameCommand::SplitFleet`) und **Schiff verschrotten** (`GameCommand::ScrapShip`).
 - **i18n & Pflicht-Checks:**
   - Vollständige DE/EN-Übersetzung ohne fehlende Glyphen; `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` und `cargo clippy --workspace --all-targets -- -D warnings` sind grün.
+
+---
+
+## [x] M36: Civ-3-inspirierte Detail-Pixelart für Planeten-Panoramen & Gebäude
+**Status:** Erledigt
+**Ziel:** Planeten-Oberflächen und alle 16 Gebäude erhalten deutlich detailreichere Retro-Pixelart im Stil der *Civilization 3*-Stadtansicht.
+
+- **Detail-Panoramen (`assets/sprites/biomes/*.png`, `320×120` px via `tools/gen_sprites.py`):**
+  - Mehrschichtiger Dither-Himmel mit funkelnden Sternen, beringtem Mond/Planet, Wolken und Horizont-Glow.
+  - Schattierte Gebirgszüge (mit Schneegipfeln bei Terran/Gaia/Tundra, Mesas bei Wüste/Arid), Biom-Wahrzeichen (Flüsse mit Lichtreflexen, Baumgruppen, Oasen, Atoll-Riff, Krater & Säure-/Energiebecken).
+  - *Civ-3*-Kolonie-Terrasse mit beleuchteter Prachtstraße und zentralem Landeplatz im Vordergrund.
+- **2.5D-Gebäude-Sprites (`assets/sprites/buildings/*.png`, `32×32` px):**
+  - Alle 16 Gebäude aus `buildings.ron` mit dunkler 1px-Pixel-Outline, sonnenbeschienener Front, schattierter Seitenfassade, leuchtenden Fenstern, Glaskuppeln, Rauchfahnen, Reaktorkernen und detaillierten Orbit-Trägern.
+- **Dynamische Stadt-Skyline (`crates/moo-ui/src/views/planet_screen.rs`):**
+  - Prozedurale Habitat-Türme mit leuchtenden Fenstern wachsen dynamisch mit der Kolonie-Bevölkerung (`colony.population`) im Hintergrund des Panoramas, ergänzt um eine *Civ-3*-Namensplakette.

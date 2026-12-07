@@ -600,7 +600,7 @@ fn draw_planet_panorama(
         }
     }
 
-    let pano_h = if is_mobile { 120.0 } else { 186.0 };
+    let pano_h = if is_mobile { 126.0 } else { 210.0 };
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), pano_h), egui::Sense::click());
     let painter = ui.painter_at(rect);
@@ -638,6 +638,85 @@ fn draw_planet_panorama(
             egui::Rect::from_min_max(egui::Pos2::new(rect.min.x, horizon_y), rect.max);
         painter.rect_filled(ground_rect, 0.0, ground_col);
     }
+
+    // 1b. Civ-3-inspirierte Siedlungs-Skyline (wächst dynamisch mit der Bevölkerung)
+    let hab_count = (colony.population as usize).clamp(1, 14);
+    let skyline_y = rect.min.y + rect.height() * 0.68;
+    for i in 0..hab_count {
+        let frac = (i as f32 + 0.5) / (hab_count as f32);
+        let hx = (rect.min.x + 36.0 + frac * (rect.width() - 72.0).max(20.0)).round();
+        let tw = if is_mobile { 7.0 } else { 11.0 };
+        let th = if is_mobile {
+            9.0 + ((i * 7) % 8) as f32
+        } else {
+            14.0 + ((i * 11) % 16) as f32
+        };
+        let hy = (skyline_y + ((i % 3) as f32 - 1.0) * 3.0).round();
+        let tower = egui::Rect::from_min_max(
+            egui::Pos2::new(hx - tw * 0.5, hy - th),
+            egui::Pos2::new(hx + tw * 0.5, hy),
+        );
+        // 2.5D-Schattierung + leuchtende Fenster
+        painter.rect_filled(tower, 0.0, Color32::from_rgba_unmultiplied(54, 68, 92, 215));
+        let shaded_half = egui::Rect::from_min_max(
+            egui::Pos2::new(hx + 1.0, hy - th),
+            egui::Pos2::new(hx + tw * 0.5, hy),
+        );
+        painter.rect_filled(
+            shaded_half,
+            0.0,
+            Color32::from_rgba_unmultiplied(32, 42, 60, 225),
+        );
+        painter.rect_stroke(
+            tower,
+            0.0,
+            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(18, 24, 38, 210)),
+            egui::StrokeKind::Outside,
+        );
+        // Beleuchtete Fensterreihen
+        let mut wy = hy - th + 3.0;
+        while wy < hy - 3.0 {
+            let win = egui::Rect::from_min_size(
+                egui::Pos2::new(hx - tw * 0.3, wy),
+                Vec2::new(2.5, 2.0),
+            );
+            let win_col = if (i + wy as usize).is_multiple_of(3) {
+                Color32::from_rgb(130, 230, 255)
+            } else {
+                Color32::from_rgb(250, 224, 130)
+            };
+            painter.rect_filled(win, 0.0, win_col);
+            wy += 4.5;
+        }
+    }
+
+    // Civ-3-Namensplakette oben links im Panorama
+    let badge_text = format!(
+        "{}  |  Pop {}/{}",
+        overview.planet_name, colony.population, colony.max_population
+    );
+    let badge_rect = egui::Rect::from_min_size(
+        egui::Pos2::new(rect.min.x + 8.0, rect.min.y + 7.0),
+        Vec2::new((badge_text.len() as f32 * 6.8 + 16.0).min(rect.width() * 0.65), 20.0),
+    );
+    painter.rect_filled(
+        badge_rect,
+        3.0,
+        Color32::from_rgba_unmultiplied(10, 15, 28, 195),
+    );
+    painter.rect_stroke(
+        badge_rect,
+        3.0,
+        egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(110, 165, 215, 130)),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        egui::Pos2::new(badge_rect.min.x + 8.0, badge_rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        badge_text,
+        egui::FontId::proportional(11.5),
+        Color32::from_rgb(215, 235, 255),
+    );
 
     // 2. Gebaute Gebäude auf ihre jeweiligen Zonen-Slots verteilen (Orbit / Horizont / Oberfläche)
     let mut orbit_blds = Vec::new();
