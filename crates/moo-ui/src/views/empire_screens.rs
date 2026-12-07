@@ -624,7 +624,70 @@ fn draw_history_tab(
         }
     });
     ui.add_space(8.0);
-    draw_history_chart(ui, engine, i18n, ui_state.history_metric, 280.0);
+    draw_history_chart(ui, engine, i18n, ui_state.history_metric, 220.0);
+
+    // M93: Interaktiver Galaxie-Zeitraffer & Kampagnen-Chronik
+    let state = engine.state();
+    if !state.territory_history.is_empty() {
+        ui.add_space(10.0);
+        ui.separator();
+        ui.label(RichText::new(i18n.t("empire.timelapse.heading")).strong());
+        let slider_id = egui::Id::new("orion_timelapse_idx");
+        let max_idx = state.territory_history.len().saturating_sub(1);
+        let mut idx: usize = ui
+            .ctx()
+            .data(|d| d.get_temp::<usize>(slider_id))
+            .unwrap_or(max_idx)
+            .min(max_idx);
+        ui.horizontal(|ui| {
+            let (snap_turn, _) = &state.territory_history[idx];
+            ui.label(i18n.tf("empire.timelapse.turn", &[("turn", &snap_turn.to_string())]));
+            ui.add(egui::Slider::new(&mut idx, 0..=max_idx).show_value(false));
+        });
+        ui.ctx().data_mut(|d| d.insert_temp(slider_id, idx));
+
+        let (rect, _) = ui.allocate_exact_size(
+            Vec2::new(ui.available_width().max(200.0), 140.0),
+            egui::Sense::hover(),
+        );
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 6.0, Color32::from_rgb(8, 12, 22));
+        let gw = state.galaxy.width.max(1.0);
+        let gh = state.galaxy.height.max(1.0);
+        let owned = &state.territory_history[idx].1;
+        for sys in &state.galaxy.systems {
+            let sx = rect.min.x + 10.0 + (sys.x / gw) * (rect.width() - 20.0);
+            let sy = rect.min.y + 10.0 + (sys.y / gh) * (rect.height() - 20.0);
+            let col = if let Some((_, owner)) = owned.iter().find(|(sid, _)| *sid == sys.id) {
+                if *owner == state.empire.id {
+                    empire_chart_color(0)
+                } else {
+                    let ai_idx = state
+                        .ai_empires
+                        .iter()
+                        .position(|a| a.id == *owner)
+                        .map_or(1, |i| i + 1);
+                    empire_chart_color(ai_idx)
+                }
+            } else {
+                Color32::from_rgb(65, 78, 102)
+            };
+            let r = if owned.iter().any(|(sid, _)| *sid == sys.id) {
+                4.2_f32
+            } else {
+                2.0_f32
+            };
+            painter.circle_filled(egui::Pos2::new(sx, sy), r, col);
+        }
+    }
+
+    if !state.chronicle.is_empty() {
+        ui.add_space(8.0);
+        ui.label(RichText::new(i18n.t("empire.chronicle.heading")).strong());
+        for entry in state.chronicle.iter().rev().take(12) {
+            ui.small(format!("[R{}] {}", entry.turn, entry.headline));
+        }
+    }
 }
 
 /// Zeichnet ein mehrfarbiges Liniendiagramm für die Imperiums-Chronik (M59).

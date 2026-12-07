@@ -1105,8 +1105,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M93: Kampagnen-Chronik, Galaxie-Zeitraffer & Sieges-Statistik
-**Status:** Offen
+## [x] M93: Kampagnen-Chronik, Galaxie-Zeitraffer & Sieges-Statistik
+**Status:** Erledigt
 **Ziel:** Interaktive Zeitraffer-Wiedergabe der galaktischen Gebietsausbreitung über alle Runden, Meilenstein-Chronik aller großen Schlachten, Koloniegründungen und Wunder sowie ausführliche Imperiums-Graphen im Archiv und am Spielende.
 
 ---

@@ -100,8 +100,8 @@ pub use race::{
 };
 pub use save::{SaveFile, CURRENT_SAVE_VERSION};
 pub use state::{
-    EmpireTurnMetrics, ExplorationState, GameResult, GameState, TurnSnapshot, VictoryKind,
-    AI_EMPIRE_ID, BASE_DETECTION_RADIUS, BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
+    ChronicleEntry, EmpireTurnMetrics, ExplorationState, GameResult, GameState, TurnSnapshot,
+    VictoryKind, AI_EMPIRE_ID, BASE_DETECTION_RADIUS, BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
 };
 pub use tactical::{
     TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,

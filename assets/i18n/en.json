@@ -1154,5 +1154,9 @@
   "hazard.neutron_star.tag": "✦ Neutron Star (+2 Weapon Range)",
   "hazard.ion_storm.tag": "⛈ Ion Storm (+1 Travel Turn)",
 
+  "empire.timelapse.heading": "Galaxy Timelapse (Territory Expansion)",
+  "empire.timelapse.turn": "Turn {turn}",
+  "empire.chronicle.heading": "Campaign Chronicle",
+
   "system.unknown_name": "Unknown System"
 }

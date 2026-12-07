@@ -1154,5 +1154,9 @@
   "hazard.neutron_star.tag": "✦ Neutronenstern (+2 Waffenreichweite)",
   "hazard.ion_storm.tag": "⛈ Ionen-Sturm (+1 Reise-Runde)",
 
+  "empire.timelapse.heading": "Galaxie-Zeitraffer (Gebietsausbreitung)",
+  "empire.timelapse.turn": "Runde {turn}",
+  "empire.chronicle.heading": "Kampagnen-Chronik",
+
   "system.unknown_name": "Unbekanntes System"
 }

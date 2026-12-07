@@ -85,6 +85,14 @@ pub struct EmpireTurnMetrics {
     pub fleet_power: u32,
 }
 
+/// Ein historischer Meilenstein in der Kampagnen-Chronik (M93).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChronicleEntry {
+    pub turn: u32,
+    pub headline: String,
+    pub system_id: Option<SystemId>,
+}
+
 /// Rundenweiser Statistik-Schnappschuss aller Reiche für Verlaufsgraphen (M59).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnSnapshot {
@@ -142,6 +150,12 @@ pub struct GameState {
     pub fleet_routes: BTreeMap<FleetId, Vec<SystemId>>,
     #[serde(default)]
     pub history: Vec<TurnSnapshot>,
+    /// Historische System-Zugehörigkeiten je Runde für den Galaxie-Zeitraffer (M93).
+    #[serde(default)]
+    pub territory_history: Vec<(u32, Vec<(SystemId, EmpireId)>)>,
+    /// Kampagnen-Chronik großer Schlachten, Gründungen & Wunder (M93).
+    #[serde(default)]
+    pub chronicle: Vec<ChronicleEntry>,
     /// Archäologische Ausgrabungsstätten in der Galaxie (M70).
     #[serde(default)]
     pub excavation_sites: Vec<crate::archaeology::ExcavationSite>,
@@ -453,6 +467,11 @@ impl GameState {
             .collect();
 
         let excavation_sites = crate::archaeology::generate_excavation_sites(seed, &galaxy);
+        let initial_chronicle = vec![ChronicleEntry {
+            turn: 1,
+            headline: format!("{} founded in the galaxy", empire.name),
+            system_id: galaxy.systems.first().map(|s| s.id),
+        }];
         let mut state = Self {
             turn: 1,
             seed,
@@ -485,6 +504,8 @@ impl GameState {
             auto_explore_fleets: BTreeSet::new(),
             fleet_routes: BTreeMap::new(),
             history: Vec::new(),
+            territory_history: Vec::new(),
+            chronicle: initial_chronicle,
             excavation_sites,
             relics: Vec::new(),
             debris_fields: Vec::new(),
@@ -1119,10 +1140,38 @@ impl GameState {
         if let Some(last) = self.history.last_mut() {
             if last.turn == self.turn {
                 *last = snap;
-                return;
+            } else {
+                self.history.push(snap);
+            }
+        } else {
+            self.history.push(snap);
+        }
+
+        // M93: Gebiets-Snapshot für den interaktiven Galaxie-Zeitraffer speichern.
+        let mut owned: Vec<(SystemId, EmpireId)> = Vec::new();
+        for col in &self.colonies {
+            if !owned.iter().any(|(sid, _)| *sid == col.system_id) {
+                owned.push((col.system_id, col.owner));
             }
         }
-        self.history.push(snap);
+        if let Some(last_t) = self.territory_history.last_mut() {
+            if last_t.0 == self.turn {
+                last_t.1 = owned;
+            } else {
+                self.territory_history.push((self.turn, owned));
+            }
+        } else {
+            self.territory_history.push((self.turn, owned));
+        }
+    }
+
+    /// Fügt einen Meilenstein-Eintrag zur Kampagnen-Chronik hinzu (M93).
+    pub fn record_chronicle(&mut self, headline: impl Into<String>, system_id: Option<SystemId>) {
+        self.chronicle.push(ChronicleEntry {
+            turn: self.turn,
+            headline: headline.into(),
+            system_id,
+        });
     }
 }
 
@@ -1530,5 +1579,29 @@ mod tests {
         // Zwischenstopp und Ziel wurden beide aufgedeckt.
         assert!(engine.state().is_explored(target_2hop.0));
         assert!(engine.state().is_explored(target_2hop.1));
+    }
+
+    #[test]
+    fn chronicle_and_territory_timelapse_record_across_turns() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        assert!(!engine.state().chronicle.is_empty());
+        assert!(!engine.state().territory_history.is_empty());
+
+        for _ in 0..3 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("resolve");
+            }
+            engine.execute(GameCommand::EndTurn).expect("turn");
+        }
+        assert!(engine.state().territory_history.len() >= 4);
+        assert_eq!(
+            engine.state().territory_history.last().expect("last").0,
+            engine.state().turn
+        );
     }
 }
