@@ -311,8 +311,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M21: Content-i18n, Endgame (Orion-System) & Audio/Visual Polish
-**Status:** Offen
+## [x] M21: Content-i18n, Endgame (Orion-System) & Audio/Visual Polish
+**Status:** Erledigt
 **Ziel:** Vollständige Mehrsprachigkeit inkl. Spielinhalte, ikonisches Endgame-Ziel und atmosphärischer Feinschliff.
 
 - **Data & i18n:**

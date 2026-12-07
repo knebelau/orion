@@ -87,7 +87,7 @@ pub fn draw_ship_designer_window(
                             let label = i18n.tf(
                                 "designer.hull_option",
                                 &[
-                                    ("name", &hull.name),
+                                    ("name", i18n.hull_name(hull)),
                                     ("hp", &hull.hit_points.to_string()),
                                     ("space", &hull.space.to_string()),
                                     ("power", &hull.power.to_string()),
@@ -125,7 +125,7 @@ pub fn draw_ship_designer_window(
 
                     ui.horizontal(|ui| {
                         ui.add_enabled_ui(is_unlocked, |ui| {
-                            ui.label(RichText::new(&weapon.name).strong());
+                            ui.label(RichText::new(i18n.weapon_name(weapon)).strong());
                             ui.weak(i18n.tf(
                                 "designer.weapon_stats",
                                 &[
@@ -169,7 +169,15 @@ pub fn draw_ship_designer_window(
                         .and_then(|id| db.ship_system(id))
                         .map_or_else(
                             || i18n.t("designer.slot.none").to_string(),
-                            |def| format!("{} (S:{} E:{} Cr:{})", def.name, def.space, def.power, def.cost),
+                            |def| {
+                                format!(
+                                    "{} (S:{} E:{} Cr:{})",
+                                    i18n.system_name(def),
+                                    def.space,
+                                    def.power,
+                                    def.cost
+                                )
+                            },
                         );
 
                     ui.horizontal(|ui| {
@@ -196,7 +204,11 @@ pub fn draw_ship_designer_window(
                                     ui.add_enabled_ui(is_unlocked, |ui| {
                                         let label = format!(
                                             "{} (S:{} E:{} Cr:{}) – {}",
-                                            sys.name, sys.space, sys.power, sys.cost, sys.description
+                                            i18n.system_name(sys),
+                                            sys.space,
+                                            sys.power,
+                                            sys.cost,
+                                            i18n.system_desc(sys)
                                         );
                                         let resp = ui.selectable_label(is_selected, label);
                                         if resp.clicked() {

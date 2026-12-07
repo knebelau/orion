@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     colony::{Colony, ColonyId, ColonyYields, Empire, EmpireId, EmpireIncome},
-    combat::{CombatReport, CombatReportId, PIRATE_EMPIRE_ID},
+    combat::{CombatReport, CombatReportId, GUARDIAN_EMPIRE_ID, PIRATE_EMPIRE_ID},
     config::{Difficulty, GameConfig},
     data::{GameDatabase, TechId},
     diplomacy::{DiplomaticRelation, DiplomaticStance, TRADE_AGREEMENT_CREDITS_BONUS},
@@ -83,6 +83,8 @@ pub struct GameState {
     pub espionage: EspionageState,
     #[serde(default)]
     pub active_council: Option<CouncilSession>,
+    #[serde(default)]
+    pub orion_defeated: bool,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -216,6 +218,7 @@ impl GameState {
                     .iter()
                     .filter(|s| {
                         s.id.0 >= 2
+                            && !s.is_orion
                             && !s.planets.is_empty()
                             && !occupied_home_systems.iter().any(|(id, _, _)| *id == s.id)
                     })
@@ -309,6 +312,18 @@ impl GameState {
         let max_guardians = config.difficulty.max_pirate_guardians();
         let mut guardian_count = 0_usize;
         for system in &galaxy.systems {
+            if system.is_orion {
+                fleets.push(Fleet {
+                    id: FleetId(next_fleet_id),
+                    owner: GUARDIAN_EMPIRE_ID,
+                    name: "Orion-Wächter".to_string(),
+                    ships: vec![Ship::new_orion_guardian(ShipId(next_ship_id))],
+                    status: FleetStatus::Orbiting(system.id),
+                });
+                next_fleet_id += 1;
+                next_ship_id += 1;
+                continue;
+            }
             if system.id.0 < 2
                 || occupied_home_systems.iter().any(|(id, _, _)| *id == system.id)
                 || guardian_count >= max_guardians
@@ -371,6 +386,7 @@ impl GameState {
             hired_leaders: Vec::new(),
             espionage: EspionageState::default(),
             active_council: None,
+            orion_defeated: false,
             relations,
             game_result: None,
             next_colony_id,

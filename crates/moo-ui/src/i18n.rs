@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use moo_core::{
-    Biome, BuildingDef, CombatOutcome, Difficulty, DiplomaticStance, GalaxySize, MineralRichness,
-    PlanetSize, RaceDef, StarType, TraitDef, VictoryKind,
+    Biome, BuildingDef, CombatOutcome, Difficulty, DiplomaticStance, EventDef, GalaxySize, HullDef,
+    LeaderDef, MineralRichness, PlanetSize, RaceDef, ShipSystemDef, StarType, TechDef, TraitDef,
+    VictoryKind, WeaponDef,
 };
 
 const DE_JSON: &str = include_str!("../../../assets/i18n/de.json");
@@ -244,6 +245,70 @@ impl I18n {
             .unwrap_or(def.description.as_str())
     }
 
+    #[must_use]
+    pub fn tech_name<'a>(&'a self, def: &'a TechDef) -> &'a str {
+        let key = format!("tech.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn tech_desc<'a>(&'a self, def: &'a TechDef) -> &'a str {
+        let key = format!("tech.{}.desc", def.id.as_str());
+        self.lookup_optional(&key)
+            .unwrap_or(def.description.as_str())
+    }
+
+    #[must_use]
+    pub fn hull_name<'a>(&'a self, def: &'a HullDef) -> &'a str {
+        let key = format!("hull.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn weapon_name<'a>(&'a self, def: &'a WeaponDef) -> &'a str {
+        let key = format!("weapon.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn system_name<'a>(&'a self, def: &'a ShipSystemDef) -> &'a str {
+        let key = format!("system.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn system_desc<'a>(&'a self, def: &'a ShipSystemDef) -> &'a str {
+        let key = format!("system.{}.desc", def.id.as_str());
+        self.lookup_optional(&key)
+            .unwrap_or(def.description.as_str())
+    }
+
+    #[must_use]
+    pub fn event_title<'a>(&'a self, def: &'a EventDef) -> &'a str {
+        let key = format!("event.{}.title", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.title.as_str())
+    }
+
+    #[must_use]
+    pub fn event_desc<'a>(&'a self, def: &'a EventDef) -> &'a str {
+        let key = format!("event.{}.desc", def.id.as_str());
+        self.lookup_optional(&key)
+            .unwrap_or(def.description.as_str())
+    }
+
+    #[must_use]
+    pub fn leader_name<'a>(&'a self, def: &'a LeaderDef) -> &'a str {
+        let key = format!("leader.{}.name", def.id.as_str());
+        self.lookup_optional(&key).unwrap_or(def.name.as_str())
+    }
+
+    #[must_use]
+    pub fn leader_desc<'a>(&'a self, def: &'a LeaderDef) -> &'a str {
+        let key = format!("leader.{}.desc", def.id.as_str());
+        self.lookup_optional(&key)
+            .unwrap_or(def.description.as_str())
+    }
+
     fn lookup_optional(&self, key: &str) -> Option<&str> {
         let primary = match self.language {
             Language::De => &self.de,
@@ -462,5 +527,47 @@ mod tests {
         .expect("Valides JSON mit Escapes");
         assert_eq!(parsed.get("a").map(String::as_str), Some("Line1\nLine2"));
         assert_eq!(parsed.get("b").map(String::as_str), Some("Quote \"ok\" \\ ä"));
+    }
+
+    #[test]
+    fn all_game_database_content_has_i18n_keys() {
+        let db = moo_core::GameDatabase::load_embedded().expect("Embedded DB");
+        let i18n = I18n::load_embedded(Language::En);
+        for b in &db.buildings {
+            let k = format!("building.{}.name", b.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for t in &db.techs {
+            let k = format!("tech.{}.name", t.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for h in &db.hulls {
+            let k = format!("hull.{}.name", h.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for w in &db.weapons {
+            let k = format!("weapon.{}.name", w.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for s in &db.systems {
+            let k = format!("system.{}.name", s.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for e in &db.events {
+            let k = format!("event.{}.title", e.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for r in &db.races {
+            let k = format!("race.{}.name", r.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for tr in &db.traits {
+            let k = format!("trait.{}.name", tr.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
+        for l in &db.leaders {
+            let k = format!("leader.{}.name", l.id.as_str());
+            assert!(i18n.en.contains_key(&k), "Missing EN key {k}");
+        }
     }
 }

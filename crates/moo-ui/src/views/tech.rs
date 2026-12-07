@@ -65,7 +65,7 @@ pub fn draw_tech_window(
                             ui.label(
                                 RichText::new(i18n.tf(
                                     "tech.active_label",
-                                    &[("name", &active_tech.name)],
+                                    &[("name", i18n.tech_name(active_tech))],
                                 ))
                                 .strong()
                                 .color(Color32::from_rgb(130, 215, 255)),
@@ -231,7 +231,7 @@ fn draw_tech_card(
                 TechStatus::Locked | TechStatus::Skipped => Color32::from_rgb(165, 165, 180),
                 _ => Color32::WHITE,
             };
-            ui.label(RichText::new(&tech.name).strong().color(title_color));
+            ui.label(RichText::new(i18n.tech_name(tech)).strong().color(title_color));
             ui.separator();
             ui.colored_label(badge_color, badge_text);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -246,8 +246,9 @@ fn draw_tech_card(
             });
         });
 
-        if !tech.description.is_empty() {
-            ui.weak(&tech.description);
+        let desc = i18n.tech_desc(tech);
+        if !desc.is_empty() {
+            ui.weak(desc);
         }
 
         if status == TechStatus::InProgress {
@@ -301,16 +302,16 @@ fn draw_tech_card(
 
         let mut unlocks = Vec::new();
         for b in db.buildings_unlocked_by(&tech.id) {
-            unlocks.push(i18n.tf("tech.unlock.building", &[("name", &b.name)]));
+            unlocks.push(i18n.tf("tech.unlock.building", &[("name", i18n.building_name(b))]));
         }
         for h in db.hulls_unlocked_by(&tech.id) {
-            unlocks.push(i18n.tf("tech.unlock.hull", &[("name", &h.name)]));
+            unlocks.push(i18n.tf("tech.unlock.hull", &[("name", i18n.hull_name(h))]));
         }
         for w in db.weapons_unlocked_by(&tech.id) {
-            unlocks.push(i18n.tf("tech.unlock.weapon", &[("name", &w.name)]));
+            unlocks.push(i18n.tf("tech.unlock.weapon", &[("name", i18n.weapon_name(w))]));
         }
         for s in db.systems_unlocked_by(&tech.id) {
-            unlocks.push(i18n.tf("tech.unlock.system", &[("name", &s.name)]));
+            unlocks.push(i18n.tf("tech.unlock.system", &[("name", i18n.system_name(s))]));
         }
         if !unlocks.is_empty() {
             ui.small(i18n.tf("tech.unlocks", &[("list", &unlocks.join(" · "))]));

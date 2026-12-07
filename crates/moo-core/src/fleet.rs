@@ -448,6 +448,29 @@ impl Ship {
         }
     }
 
+    /// Erzeugt das legendäre Orion-Wächter-Schiff für das Orion-System (M21).
+    #[must_use]
+    pub fn new_orion_guardian(id: ShipId) -> Self {
+        Self {
+            id,
+            name: "Orion-Wächter".to_string(),
+            hull_id: HullId("cruiser_hull".to_string()),
+            design_id: None,
+            max_hp: 120,
+            current_hp: 120,
+            attack: 22,
+            shields: 25,
+            armor: 6,
+            hit_chance_bonus: 20,
+            evasion: 10,
+            initiative: 15,
+            fuel_range_bonus: 0.0,
+            speed: 100.0,
+            can_colonize: false,
+            troop_capacity: 0,
+        }
+    }
+
     /// Erzeugt ein neues Schiff aus einem gespeicherten `ShipDesign`.
     #[must_use]
     pub fn from_design(id: ShipId, design: &ShipDesign) -> Self {

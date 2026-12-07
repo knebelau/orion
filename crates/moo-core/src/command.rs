@@ -375,6 +375,11 @@ pub enum GameEvent {
         winner_votes: u32,
         total_votes: u32,
     },
+    /// Der legendäre Orion-Wächter wurde besiegt und gewährt eine Spitzen-Tech + Credits!
+    OrionGuardianDefeated {
+        bonus_tech: Option<TechId>,
+        bonus_credits: i32,
+    },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

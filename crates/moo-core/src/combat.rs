@@ -10,6 +10,10 @@ use crate::{
 
 /// Imperiums-ID für neutrale Piraten-/Wächter-Flotten in reichen Systemen.
 pub const PIRATE_EMPIRE_ID: EmpireId = EmpireId(99);
+/// Imperiums-ID für den legendären Orion-Wächter im Orion-System.
+pub const GUARDIAN_EMPIRE_ID: EmpireId = EmpireId(98);
+/// Credits-Belohnung beim Sieg über den Orion-Wächter.
+pub const ORION_REWARD_CREDITS: i32 = 300;
 /// Maximale Runden pro Raumgefecht (verhindert Endlosschleifen bei unbewaffneten Flotten).
 pub const MAX_COMBAT_ROUNDS: u32 = 20;
 
@@ -77,6 +81,9 @@ pub fn resolve_system_combats(state: &mut GameState) -> Vec<GameEvent> {
 
     let mut events = Vec::new();
     for (system_id, system_name) in contested_systems {
+        let had_guardian = state.fleets.iter().any(|f| {
+            f.owner == GUARDIAN_EMPIRE_ID && f.orbiting_system() == Some(system_id)
+        });
         let report = resolve_single_combat(state, system_id, system_name);
         let report_id = report.id;
         let outcome = report.outcome;
@@ -86,9 +93,38 @@ pub fn resolve_system_combats(state: &mut GameState) -> Vec<GameEvent> {
             system_id,
             outcome,
         });
+        if had_guardian
+            && outcome == CombatOutcome::AttackerVictory
+            && !state.orion_defeated
+        {
+            events.push(grant_orion_guardian_reward(state));
+        }
     }
 
     events
+}
+
+/// Vergibt die Orion-Belohnung (Spitzen-Tech + Credits) beim Sieg über den Orion-Wächter.
+pub fn grant_orion_guardian_reward(state: &mut GameState) -> GameEvent {
+    state.orion_defeated = true;
+    state.empire.credits += ORION_REWARD_CREDITS;
+    let reward_candidates = [
+        "phase_shields",
+        "zortrium_alloys",
+        "quantum_computing",
+        "fusion_power",
+    ];
+    let bonus_tech = reward_candidates
+        .iter()
+        .map(|id| crate::TechId((*id).to_string()))
+        .find(|tid| !state.empire.research.is_unlocked(tid));
+    if let Some(tid) = &bonus_tech {
+        state.empire.research.unlock_external(tid.clone());
+    }
+    GameEvent::OrionGuardianDefeated {
+        bonus_tech,
+        bonus_credits: ORION_REWARD_CREDITS,
+    }
 }
 
 fn resolve_single_combat(
@@ -135,14 +171,23 @@ fn resolve_single_combat(
     let mut attacker_ships_lost = Vec::new();
     let mut defender_ships_lost = Vec::new();
 
-    // Schild-Zustand pro Schiff (flotten_idx, schiff_idx) -> aktuelle Schilde
+    // Schild-Zustand pro Schiff (flotten_idx, schiff_idx) -> aktuelle Schilde (0 in Nebeln!)
+    let in_nebula = state
+        .galaxy
+        .system(system_id)
+        .is_some_and(|s| s.in_nebula);
     let mut shields_map: std::collections::BTreeMap<(usize, usize), u32> =
         std::collections::BTreeMap::new();
     for &(fi, si) in collect_alive_ships(state, &attacker_fleet_indices)
         .iter()
         .chain(collect_alive_ships(state, &defender_fleet_indices).iter())
     {
-        shields_map.insert((fi, si), state.fleets[fi].ships[si].shields);
+        let initial_shields = if in_nebula {
+            0
+        } else {
+            state.fleets[fi].ships[si].shields
+        };
+        shields_map.insert((fi, si), initial_shields);
     }
 
     for round in 1..=MAX_COMBAT_ROUNDS {
@@ -153,8 +198,8 @@ fn resolve_single_combat(
             break;
         }
 
-        // Ab Runde 2 laden Schilde teilweise nach (25%, mindestens 1 falls Schilde vorhanden).
-        if round > 1 {
+        // Ab Runde 2 laden Schilde teilweise nach (25%, mindestens 1 falls Schilde vorhanden; in Nebeln deaktiviert).
+        if round > 1 && !in_nebula {
             for &(fi, si) in att_alive.iter().chain(def_alive.iter()) {
                 let max_s = state.fleets[fi].ships[si].shields;
                 if max_s > 0 {
@@ -638,5 +683,100 @@ mod tests {
             Some(CombatOutcome::AttackerVictory),
             "Mit Schilden & Panzerung ausgerüsteter Scout Mk II muss Piraten-Jäger besiegen"
         );
+    }
+
+    #[test]
+    fn orion_system_guardian_nebulae_and_wormholes_work_deterministically() {
+        use crate::{Biome, MineralRichness, PlanetSize, Ship, ShipId, GUARDIAN_EMPIRE_ID};
+
+        let mut engine = test_engine(42);
+        let galaxy = &engine.state().galaxy;
+        assert!(!galaxy.nebulae.is_empty(), "Galaxie muss Nebel enthalten");
+        assert!(!galaxy.wormholes.is_empty(), "Galaxie muss Wurmlöcher enthalten");
+
+        let orion = galaxy
+            .systems
+            .iter()
+            .find(|s| s.is_orion)
+            .expect("Orion-System muss existieren");
+        assert_eq!(orion.name, "Orion");
+        assert_eq!(orion.planets[0].size, PlanetSize::Huge);
+        assert_eq!(orion.planets[0].biome, Biome::Gaia);
+        assert_eq!(orion.planets[0].minerals, MineralRichness::UltraRich);
+        let orion_id = orion.id;
+
+        // Orion-Wächter-Flotte muss im Orbit von Orion stehen.
+        assert!(engine
+            .state()
+            .fleets
+            .iter()
+            .any(|f| f.owner == GUARDIAN_EMPIRE_ID && f.orbiting_system() == Some(orion_id)));
+
+        // Wurmloch-Sprung dauert immer genau 1 Runde.
+        let wh = engine.state().galaxy.wormholes[0];
+        let mut state = engine.state().clone();
+        let wh_fleet_id = FleetId(state.next_fleet_id);
+        state.next_fleet_id += 1;
+        state.fleets.push(crate::Fleet {
+            id: wh_fleet_id,
+            owner: state.empire.id,
+            name: "Wurmloch-Späher".to_string(),
+            ships: vec![Ship::new_scout(ShipId(state.next_ship_id))],
+            status: crate::FleetStatus::Orbiting(wh.from),
+        });
+        state.next_ship_id += 1;
+
+        // Starke Spieler-Flotte bei Orion platzieren, um den Wächter zu besiegen.
+        let armada_id = FleetId(state.next_fleet_id);
+        state.next_fleet_id += 1;
+        let mut dreadnoughts = Vec::new();
+        for _ in 0..4 {
+            let mut s = Ship::new_scout(ShipId(state.next_ship_id));
+            state.next_ship_id += 1;
+            s.max_hp = 100;
+            s.current_hp = 100;
+            s.attack = 35;
+            s.shields = 20;
+            s.armor = 5;
+            s.hit_chance_bonus = 25;
+            dreadnoughts.push(s);
+        }
+        state.fleets.push(crate::Fleet {
+            id: armada_id,
+            owner: state.empire.id,
+            name: "Orion-Armada".to_string(),
+            ships: dreadnoughts,
+            status: crate::FleetStatus::Orbiting(orion_id),
+        });
+
+        let ron = ron::to_string(&state).expect("Ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("Load");
+
+        let move_ev = engine
+            .execute(GameCommand::MoveFleet {
+                fleet_id: wh_fleet_id,
+                target_system: wh.to,
+            })
+            .expect("Wurmloch-Flug");
+        assert!(move_ev.iter().any(|e| matches!(
+            e,
+            GameEvent::FleetDeparted { turns: 1, .. }
+        )));
+
+        let credits_before = engine.state().empire.credits;
+        let turn_ev = engine.execute(GameCommand::EndTurn).expect("Orion-Kampf");
+        assert!(turn_ev.iter().any(|e| matches!(
+            e,
+            GameEvent::OrionGuardianDefeated {
+                bonus_tech: Some(_),
+                bonus_credits: 300,
+            }
+        )));
+        assert!(engine.state().orion_defeated);
+        assert!(engine.state().empire.credits >= credits_before + 250);
     }
 }

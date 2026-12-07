@@ -23,8 +23,8 @@ pub use colony::{
     STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
 };
 pub use combat::{
-    CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, MAX_COMBAT_ROUNDS,
-    PIRATE_EMPIRE_ID,
+    CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, GUARDIAN_EMPIRE_ID,
+    MAX_COMBAT_ROUNDS, ORION_REWARD_CREDITS, PIRATE_EMPIRE_ID,
 };
 pub use command::{GameCommand, GameError, GameEvent};
 pub use config::{
@@ -52,8 +52,9 @@ pub use fleet::{
     FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
 };
 pub use galaxy::{
-    Biome, Galaxy, MineralRichness, Planet, PlanetId, PlanetSize, StarSystem, StarType, SystemId,
-    DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
+    Biome, Galaxy, MineralRichness, Nebula, Planet, PlanetId, PlanetSize, StarSystem, StarType,
+    SystemId, Wormhole, DEFAULT_SYSTEM_COUNT, MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE,
+    MIN_SYSTEM_COUNT,
 };
 pub use leaders::{
     HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole, LEADER_XP_PER_TURN,
@@ -1127,9 +1128,14 @@ impl GameEngine {
             ));
         }
 
-        if !self
+        let via_wormhole = self
             .state
-            .is_system_in_fleet_fuel_range(fleet_id, target_system)
+            .galaxy
+            .are_wormhole_connected(origin_id, target_system);
+        if !via_wormhole
+            && !self
+                .state
+                .is_system_in_fleet_fuel_range(fleet_id, target_system)
         {
             return Err(GameError::InvalidCommand(format!(
                 "Zielsystem '{}' liegt außerhalb der Treibstoff-Reichweite ({:.0}).",
@@ -1146,7 +1152,11 @@ impl GameEngine {
         };
 
         let speed = self.state.fleets[fleet_idx].speed();
-        let turns = calculate_travel_turns(origin, &dest, speed);
+        let turns = if via_wormhole {
+            1
+        } else {
+            calculate_travel_turns(origin, &dest, speed)
+        };
 
         self.state.fleets[fleet_idx].status = FleetStatus::InTransit {
             origin: origin_id,

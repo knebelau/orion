@@ -164,8 +164,12 @@ pub fn draw_starmap(
 
     let painter = ui.painter_at(rect);
 
-    // Weltraum-Hintergrund.
+    // Weltraum-Hintergrund + Parallax-Sternenhintergrund (M21).
     painter.rect_filled(rect, 0.0, Color32::from_rgb(8, 11, 20));
+    draw_parallax_starfield(&painter, camera, rect);
+
+    // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21).
+    draw_nebulae_and_wormholes(&painter, galaxy, i18n, camera, rect);
 
     // Dezentes Koordinatengitter innerhalb der Galaxie-Grenzen.
     draw_galaxy_grid(&painter, galaxy, camera, rect);
@@ -403,7 +407,174 @@ pub fn draw_starmap(
             });
         });
 
+    // Interaktive Minimap links unten (auf Desktop/Tablet).
+    if rect.width() >= 640.0 {
+        draw_minimap(ui, engine, i18n, camera, rect);
+    }
+
     pending_cmd
+}
+
+fn draw_parallax_starfield(painter: &egui::Painter, camera: &StarmapCamera, rect: Rect) {
+    let w = rect.width().max(1.0);
+    let h = rect.height().max(1.0);
+    // 2 Parallax-Ebenen mit deterministischer Hash-Verteilung
+    for (layer, (count, speed, radius, alpha)) in [
+        (55_u32, 0.14_f32, 1.0_f32, 70_u8),
+        (35_u32, 0.32_f32, 1.5_f32, 130_u8),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for i in 0..count {
+            let hash = (i.wrapping_mul(2_654_435_761)) ^ ((layer as u32 + 1).wrapping_mul(97_531));
+            let base_x = (hash & 0xFFFF) as f32 / 65535.0 * w;
+            let base_y = ((hash >> 16) & 0xFFFF) as f32 / 65535.0 * h;
+            let px = (base_x - camera.center.x * speed).rem_euclid(w);
+            let py = (base_y - camera.center.y * speed).rem_euclid(h);
+            let tint = match hash % 3 {
+                0 => Color32::from_rgba_unmultiplied(190, 215, 255, alpha),
+                1 => Color32::from_rgba_unmultiplied(255, 240, 215, alpha),
+                _ => Color32::from_rgba_unmultiplied(220, 225, 245, alpha),
+            };
+            painter.circle_filled(Pos2::new(rect.min.x + px, rect.min.y + py), radius, tint);
+        }
+    }
+}
+
+fn draw_nebulae_and_wormholes(
+    painter: &egui::Painter,
+    galaxy: &Galaxy,
+    i18n: &I18n,
+    camera: &StarmapCamera,
+    rect: Rect,
+) {
+    // Nebel-Wolken
+    for neb in &galaxy.nebulae {
+        let center = camera.world_to_screen(Pos2::new(neb.x, neb.y), rect);
+        let r = neb.radius * camera.zoom;
+        let (c_outer, c_inner) = match neb.color_index % 3 {
+            0 => (
+                Color32::from_rgba_unmultiplied(125, 55, 175, 24),
+                Color32::from_rgba_unmultiplied(155, 80, 215, 34),
+            ),
+            1 => (
+                Color32::from_rgba_unmultiplied(40, 135, 160, 24),
+                Color32::from_rgba_unmultiplied(65, 175, 195, 34),
+            ),
+            _ => (
+                Color32::from_rgba_unmultiplied(170, 95, 55, 22),
+                Color32::from_rgba_unmultiplied(210, 125, 70, 32),
+            ),
+        };
+        painter.circle_filled(center, r, c_outer);
+        painter.circle_filled(center, r * 0.62, c_inner);
+    }
+
+    // Wurmloch-Verbindungen
+    let wh_stroke = Stroke::new(1.6_f32, Color32::from_rgba_unmultiplied(190, 120, 255, 165));
+    for wh in &galaxy.wormholes {
+        if let (Some(a), Some(b)) = (galaxy.system(wh.from), galaxy.system(wh.to)) {
+            let p0 = camera.world_to_screen(Pos2::new(a.x, a.y), rect);
+            let p1 = camera.world_to_screen(Pos2::new(b.x, b.y), rect);
+            painter.line_segment([p0, p1], wh_stroke);
+            painter.circle_stroke(p0, 13.0_f32, wh_stroke);
+            painter.circle_stroke(p1, 13.0_f32, wh_stroke);
+        }
+    }
+
+    // Orion-System hervorheben
+    for sys in &galaxy.systems {
+        if sys.is_orion {
+            let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
+            painter.circle_stroke(
+                p,
+                18.0_f32,
+                Stroke::new(2.0_f32, Color32::from_rgb(255, 215, 70)),
+            );
+            painter.text(
+                p + Vec2::new(0.0, -21.0),
+                Align2::CENTER_BOTTOM,
+                i18n.t("starmap.orion_tag"),
+                FontId::proportional(11.0),
+                Color32::from_rgb(255, 225, 95),
+            );
+        }
+    }
+}
+
+fn draw_minimap(
+    ui: &egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+    camera: &mut StarmapCamera,
+    map_rect: Rect,
+) {
+    let state = engine.state();
+    let galaxy = &state.galaxy;
+    let mm_size = Vec2::new(150.0, 110.0);
+    let mm_pos = Pos2::new(map_rect.min.x + 12.0, map_rect.max.y - mm_size.y - 12.0);
+
+    egui::Area::new(egui::Id::new("starmap_minimap"))
+        .fixed_pos(mm_pos)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style())
+                .fill(Color32::from_rgba_unmultiplied(10, 14, 26, 215))
+                .inner_margin(4.0)
+                .show(ui, |ui| {
+                    let (mm_rect, resp) =
+                        ui.allocate_exact_size(mm_size - Vec2::splat(8.0), Sense::click_and_drag());
+                    let p = ui.painter_at(mm_rect);
+                    p.rect_filled(mm_rect, 2.0, Color32::from_rgb(6, 9, 18));
+
+                    let sx = mm_rect.width() / galaxy.width.max(1.0);
+                    let sy = mm_rect.height() / galaxy.height.max(1.0);
+
+                    // Wurmlöcher auf Minimap
+                    for wh in &galaxy.wormholes {
+                        if let (Some(a), Some(b)) = (galaxy.system(wh.from), galaxy.system(wh.to)) {
+                            let p0 = Pos2::new(mm_rect.min.x + a.x * sx, mm_rect.min.y + a.y * sy);
+                            let p1 = Pos2::new(mm_rect.min.x + b.x * sx, mm_rect.min.y + b.y * sy);
+                            p.line_segment(
+                                [p0, p1],
+                                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(190, 120, 255, 140)),
+                            );
+                        }
+                    }
+
+                    // Systeme auf Minimap
+                    for sys in &galaxy.systems {
+                        let pos = Pos2::new(mm_rect.min.x + sys.x * sx, mm_rect.min.y + sys.y * sy);
+                        let color = if sys.is_orion {
+                            Color32::from_rgb(255, 215, 70)
+                        } else if state.system_has_colony(sys.id) {
+                            Color32::from_rgb(80, 230, 140)
+                        } else if state.is_explored(sys.id) {
+                            Color32::from_rgb(170, 195, 235)
+                        } else {
+                            Color32::from_rgb(85, 95, 115)
+                        };
+                        p.circle_filled(pos, if sys.is_orion { 3.0 } else { 2.0 }, color);
+                    }
+
+                    p.text(
+                        mm_rect.min + Vec2::new(4.0, 2.0),
+                        Align2::LEFT_TOP,
+                        i18n.t("starmap.minimap"),
+                        FontId::proportional(9.5),
+                        Color32::from_rgba_unmultiplied(170, 185, 215, 160),
+                    );
+
+                    // Klick auf Minimap zentriert die Kamera auf den geklickten Galaxie-Punkt
+                    if resp.clicked() || resp.dragged() {
+                        if let Some(ptr) = resp.interact_pointer_pos() {
+                            let world_x = ((ptr.x - mm_rect.min.x) / sx).clamp(0.0, galaxy.width);
+                            let world_y = ((ptr.y - mm_rect.min.y) / sy).clamp(0.0, galaxy.height);
+                            camera.center = Pos2::new(world_x, world_y);
+                        }
+                    }
+                });
+        });
 }
 
 fn pick_system(

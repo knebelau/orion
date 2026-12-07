@@ -1,4 +1,5 @@
 mod app;
+mod audio;
 mod i18n;
 mod responsive;
 mod sprites;

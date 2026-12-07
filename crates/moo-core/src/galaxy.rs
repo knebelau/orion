@@ -196,6 +196,22 @@ pub struct Planet {
     pub minerals: MineralRichness,
 }
 
+/// Ein interstellarer Nebel auf der Sternenkarte (deaktiviert Schilde im Kampf).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Nebula {
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    pub color_index: u8,
+}
+
+/// Eine Wurmloch-Verbindung zwischen zwei Sternensystemen (Reisezeit immer 1 Runde).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wormhole {
+    pub from: SystemId,
+    pub to: SystemId,
+}
+
 /// Ein Sternensystem mit 2D-Koordinaten und umkreisenden Planeten.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StarSystem {
@@ -205,6 +221,12 @@ pub struct StarSystem {
     pub y: f32,
     pub star_type: StarType,
     pub planets: Vec<Planet>,
+    /// Kennzeichnet das legendäre Orion-Endgame-System.
+    #[serde(default)]
+    pub is_orion: bool,
+    /// Liegt das System innerhalb eines Nebels (Schilde im Kampf deaktiviert)?
+    #[serde(default)]
+    pub in_nebula: bool,
 }
 
 /// Generierte 2D-Galaxie.
@@ -213,6 +235,10 @@ pub struct Galaxy {
     pub width: f32,
     pub height: f32,
     pub systems: Vec<StarSystem>,
+    #[serde(default)]
+    pub nebulae: Vec<Nebula>,
+    #[serde(default)]
+    pub wormholes: Vec<Wormhole>,
 }
 
 impl Galaxy {
@@ -269,14 +295,121 @@ impl Galaxy {
                 y,
                 star_type,
                 planets,
+                is_orion: false,
+                in_nebula: false,
             });
+        }
+
+        // M21: Besonderes Orion-System nahe der Galaxiemitte (falls >= 6 Systeme).
+        if systems.len() >= 6 {
+            let cx = width * 0.5;
+            let cy = height * 0.5;
+            if let Some(orion_idx) = systems
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i >= 2)
+                .min_by(|(_, a), (_, b)| {
+                    let da = (a.x - cx).hypot(a.y - cy);
+                    let db = (b.x - cx).hypot(b.y - cy);
+                    da.total_cmp(&db)
+                })
+                .map(|(i, _)| i)
+            {
+                let orion = &mut systems[orion_idx];
+                orion.is_orion = true;
+                orion.name = "Orion".to_string();
+                orion.star_type = StarType::White;
+                let orion_planet_id = orion
+                    .planets
+                    .first()
+                    .map_or(PlanetId(next_planet_id), |p| p.id);
+                if orion.planets.is_empty() {
+                    orion.planets.push(Planet {
+                        id: orion_planet_id,
+                        name: "Orion Prime".to_string(),
+                        orbit_index: 1,
+                        size: PlanetSize::Huge,
+                        biome: Biome::Gaia,
+                        minerals: MineralRichness::UltraRich,
+                    });
+                } else {
+                    let p = &mut orion.planets[0];
+                    p.name = "Orion Prime".to_string();
+                    p.size = PlanetSize::Huge;
+                    p.biome = Biome::Gaia;
+                    p.minerals = MineralRichness::UltraRich;
+                }
+            }
+        }
+
+        // M21: Nebel generieren (2–4 Wolken) und betroffene Systeme markieren.
+        let nebula_count = (count / 10).clamp(2, 4);
+        let mut nebulae = Vec::with_capacity(nebula_count);
+        for i in 0..nebula_count {
+            let nx = rng.gen_range(margin..(width - margin).max(margin + 1.0));
+            let ny = rng.gen_range(margin..(height - margin).max(margin + 1.0));
+            let radius = rng.gen_range(105.0_f32..165.0_f32);
+            nebulae.push(Nebula {
+                x: nx,
+                y: ny,
+                radius,
+                color_index: (i % 3) as u8,
+            });
+        }
+        for sys in &mut systems {
+            sys.in_nebula = nebulae
+                .iter()
+                .any(|n| (sys.x - n.x).hypot(sys.y - n.y) <= n.radius);
+        }
+
+        // M21: 1–2 Wurmlöcher zwischen weit entfernten Nicht-Heimat-Systemen anlegen.
+        let mut wormholes = Vec::new();
+        if systems.len() >= 8 {
+            let desired = if systems.len() >= 20 { 2 } else { 1 };
+            let mut used_ids = Vec::new();
+            for _ in 0..desired {
+                let candidates: Vec<usize> = (1..systems.len())
+                    .filter(|&i| !systems[i].is_orion && !used_ids.contains(&i))
+                    .collect();
+                if candidates.len() < 2 {
+                    break;
+                }
+                let a = candidates[rng.gen_range(0..candidates.len())];
+                let b = candidates
+                    .iter()
+                    .copied()
+                    .filter(|&i| i != a)
+                    .max_by(|&i1, &i2| {
+                        let d1 = (systems[i1].x - systems[a].x).hypot(systems[i1].y - systems[a].y);
+                        let d2 = (systems[i2].x - systems[a].x).hypot(systems[i2].y - systems[a].y);
+                        d1.total_cmp(&d2)
+                    });
+                if let Some(b_idx) = b {
+                    used_ids.push(a);
+                    used_ids.push(b_idx);
+                    wormholes.push(Wormhole {
+                        from: systems[a].id,
+                        to: systems[b_idx].id,
+                    });
+                }
+            }
         }
 
         Self {
             width,
             height,
             systems,
+            nebulae,
+            wormholes,
         }
+    }
+
+    /// Prüft, ob zwei Systeme direkt über ein Wurmloch verbunden sind.
+    #[must_use]
+    pub fn are_wormhole_connected(&self, a: SystemId, b: SystemId) -> bool {
+        self.wormholes
+            .iter()
+            .any(|w| (w.from == a && w.to == b) || (w.from == b && w.to == a))
     }
 
     /// Sucht ein Sternensystem anhand seiner `SystemId`.

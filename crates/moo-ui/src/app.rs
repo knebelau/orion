@@ -5,6 +5,7 @@ use moo_core::{
 };
 
 use crate::{
+    audio::{AudioManager, SoundEffect},
     i18n::{
         load_persisted_language, save_language_to_browser_storage, I18n, Language,
         LANGUAGE_STORAGE_KEY,
@@ -48,6 +49,7 @@ pub struct OrionApp {
     engine: GameEngine,
     sprites: SpriteAtlas,
     i18n: I18n,
+    audio: AudioManager,
     camera: StarmapCamera,
     selected_system: Option<SystemId>,
     selected_fleet: Option<FleetId>,
@@ -89,6 +91,7 @@ impl OrionApp {
             engine,
             sprites,
             i18n,
+            audio: AudioManager::default(),
             camera: StarmapCamera::default(),
             selected_system,
             selected_fleet: None,
@@ -119,8 +122,17 @@ impl OrionApp {
             GameCommand::NewGame { .. } | GameCommand::NewGameWithConfig { .. }
         );
         let is_load_game = matches!(cmd, GameCommand::LoadGame { .. });
+        let is_end_turn = matches!(cmd, GameCommand::EndTurn);
+        let is_tactical_fire = matches!(cmd, GameCommand::TacticalFire { .. });
         match self.engine.execute(cmd) {
             Ok(events) => {
+                if is_end_turn {
+                    self.audio.play(SoundEffect::EndTurn);
+                } else if is_tactical_fire {
+                    self.audio.play(SoundEffect::Laser);
+                } else {
+                    self.audio.play(SoundEffect::Click);
+                }
                 self.status_error = None;
                 self.status_notice = None;
                 if is_new_game || is_load_game {
@@ -181,7 +193,13 @@ impl OrionApp {
                             );
                         }
                         GameEvent::CombatResolved { report_id, .. } => {
+                            self.audio.play(SoundEffect::Laser);
                             self.active_combat_report = Some(report_id);
+                        }
+                        GameEvent::EventTriggered { .. }
+                        | GameEvent::CouncilConvened { .. }
+                        | GameEvent::OrionGuardianDefeated { .. } => {
+                            self.audio.play(SoundEffect::Alert);
                         }
                         _ => {}
                     }
@@ -433,6 +451,16 @@ impl eframe::App for OrionApp {
                     }
 
                     ui.separator();
+                    let audio_label = if self.audio.muted {
+                        self.i18n.t("app.audio.off")
+                    } else {
+                        self.i18n.t("app.audio.on")
+                    };
+                    if ui.selectable_label(!self.audio.muted, audio_label).clicked() {
+                        self.audio.muted = !self.audio.muted;
+                    }
+
+                    ui.separator();
                     let current_lang = self.i18n.language();
                     for lang in [Language::De, Language::En] {
                         if ui
@@ -513,6 +541,16 @@ impl eframe::App for OrionApp {
                         open_new_game_setup = true;
                         self.show_mobile_menu = false;
                     }
+                    let audio_label = if self.audio.muted {
+                        self.i18n.t("app.audio.off")
+                    } else {
+                        self.i18n.t("app.audio.on")
+                    };
+                    if ui.selectable_label(!self.audio.muted, audio_label).clicked() {
+                        self.audio.muted = !self.audio.muted;
+                    }
+
+                    ui.separator();
                     let current_lang = self.i18n.language();
                     for lang in [Language::De, Language::En] {
                         if ui
@@ -538,6 +576,35 @@ impl eframe::App for OrionApp {
         if let Some(enabled) = toggle_tactical {
             self.execute_command(GameCommand::SetTacticalCombatMode { enabled });
         }
+
+        // Tastenkürzel (M21): Space/Enter = Runde beenden, T/D/E/L/F = Fenster umschalten
+        if !ctx.wants_keyboard_input() {
+            let blocked = self.engine.has_blocking_events()
+                || self.engine.state().game_result.is_some()
+                || self.engine.state().active_tactical_combat.is_some()
+                || self.engine.state().active_council.is_some();
+            ctx.input(|i| {
+                if !blocked && (i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter)) {
+                    end_turn_clicked = true;
+                }
+                if i.key_pressed(egui::Key::T) {
+                    self.show_tech_window = !self.show_tech_window;
+                }
+                if i.key_pressed(egui::Key::D) {
+                    self.show_ship_designer = !self.show_ship_designer;
+                }
+                if i.key_pressed(egui::Key::E) {
+                    self.show_empire_screens = !self.show_empire_screens;
+                }
+                if i.key_pressed(egui::Key::L) {
+                    self.show_leaders = !self.show_leaders;
+                }
+                if i.key_pressed(egui::Key::F) {
+                    self.show_factions = !self.show_factions;
+                }
+            });
+        }
+
         if end_turn_clicked {
             self.execute_command(GameCommand::EndTurn);
         }

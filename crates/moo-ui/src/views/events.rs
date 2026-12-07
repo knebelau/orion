@@ -396,6 +396,13 @@ impl EventLog {
                         ("total", total_votes.to_string()),
                     ],
                 }),
+                GameEvent::OrionGuardianDefeated { bonus_credits, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.orion_defeated",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("credits", bonus_credits.to_string()),
+                    ],
+                }),
                 GameEvent::NoOpExecuted
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
@@ -477,7 +484,7 @@ pub fn draw_event_modal(
     let mut command = None;
     let modal_w = UiLayout::from_ctx(ctx).card_width(460.0);
 
-    egui::Window::new(&def.title)
+    egui::Window::new(i18n.event_title(def))
         .id(egui::Id::new(("orion_event_modal", active.id.0)))
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .collapsible(false)
@@ -514,7 +521,7 @@ pub fn draw_event_modal(
             });
 
             ui.add_space(6.0);
-            ui.label(&def.description);
+            ui.label(i18n.event_desc(def));
             ui.add_space(10.0);
             ui.separator();
             ui.add_space(6.0);

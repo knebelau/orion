@@ -173,7 +173,7 @@ pub fn draw_leaders_window(
                                 LeaderRole::ColonyGovernor => i18n.t("leaders.role.governor"),
                                 LeaderRole::FleetCommander => i18n.t("leaders.role.commander"),
                             };
-                            ui.label(RichText::new(&def.name).strong());
+                            ui.label(RichText::new(i18n.leader_name(def)).strong());
                             ui.weak(format!("– {} [{role_label}]", def.title));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -196,7 +196,7 @@ pub fn draw_leaders_window(
                                 },
                             );
                         });
-                        ui.weak(&def.description);
+                        ui.weak(i18n.leader_desc(def));
                     });
                     ui.add_space(4.0);
                 }
