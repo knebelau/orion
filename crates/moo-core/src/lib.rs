@@ -11,6 +11,7 @@ pub mod fleet;
 pub mod galaxy;
 pub mod leaders;
 pub mod market;
+pub mod megastructures;
 pub mod race;
 pub mod save;
 pub mod state;
@@ -63,6 +64,9 @@ pub use leaders::{
     MAX_LEADER_LEVEL,
 };
 pub use market::{GoodDef, GoodId, MarketState, WanderingTrader, MAX_GOOD_STORAGE};
+pub use megastructures::{
+    MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
+};
 pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
     CUSTOM_RACE_POINT_BUDGET,
@@ -547,6 +551,18 @@ impl GameEngine {
                 amount,
                 is_buy,
             } => market::trade_good(&mut self.state, &self.db, good_id, amount, is_buy),
+            GameCommand::StartMegastructure {
+                system_id,
+                structure_id,
+            } => megastructures::start_megastructure(
+                &mut self.state,
+                &self.db,
+                system_id,
+                structure_id,
+            ),
+            GameCommand::UpgradeMegastructure { system_id } => {
+                megastructures::upgrade_megastructure(&mut self.state, &self.db, system_id)
+            }
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -1744,11 +1760,14 @@ impl GameEngine {
         let (leader_upkeep, leader_events) = leaders::advance_leaders_turn(&mut self.state);
         let (spy_upkeep, spy_events) = espionage::advance_espionage_turn(&mut self.state, &self.db);
         let market_events = market::advance_market_turn(&mut self.state, &self.db);
-        credits_delta += gov_credits - leader_upkeep - spy_upkeep;
-        research_delta += gov_research;
+        let (mega_cr, mega_rp, mega_events) =
+            megastructures::advance_megastructures_turn(&mut self.state, &self.db);
+        credits_delta += gov_credits + mega_cr - leader_upkeep - spy_upkeep;
+        research_delta += gov_research + mega_rp;
         events.extend(leader_events);
         events.extend(spy_events);
         events.extend(market_events);
+        events.extend(mega_events);
 
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;

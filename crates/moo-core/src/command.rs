@@ -13,6 +13,7 @@ use crate::{
     galaxy::{PlanetId, SystemId},
     leaders::{LeaderAssignment, LeaderId},
     market::GoodId,
+    megastructures::MegastructureId,
     state::GameResult,
 };
 
@@ -174,6 +175,13 @@ pub enum GameCommand {
         amount: u32,
         is_buy: bool,
     },
+    /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
+    StartMegastructure {
+        system_id: SystemId,
+        structure_id: MegastructureId,
+    },
+    /// Startet die nächste Ausbaustufe einer bestehenden Megastruktur (M29).
+    UpgradeMegastructure { system_id: SystemId },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -398,6 +406,22 @@ pub enum GameEvent {
     WanderingTraderArrived {
         featured_good: GoodId,
         discount_pct: i32,
+    },
+    /// Der Bau einer Megastruktur wurde gestartet.
+    MegastructureStarted {
+        system_id: SystemId,
+        structure_id: MegastructureId,
+    },
+    /// Der Ausbau einer Megastruktur zur nächsten Stufe wurde gestartet.
+    MegastructureUpgradeStarted {
+        system_id: SystemId,
+        target_stage: u8,
+    },
+    /// Eine Baustufe einer Megastruktur wurde fertiggestellt.
+    MegastructureStageCompleted {
+        system_id: SystemId,
+        structure_id: MegastructureId,
+        stage: u8,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },

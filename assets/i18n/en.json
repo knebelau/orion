@@ -702,5 +702,13 @@
   "market.tag_raw": "[Raw]",
   "market.tag_processed": "[Processed]",
   "market.chain_info": "Chain: {inputs} → 1× {output} (Building: {building})",
-  "events.log.trader_arrived": "[T{turn}] Wandering Trader arrived: -{discount}% off {good}!"
+  "events.log.trader_arrived": "[T{turn}] Wandering Trader arrived: -{discount}% off {good}!",
+
+  "mega.heading": "Megastructure",
+  "mega.stage_status": "{name} – Stage {stage}/4 (+{cr} Cr, +{rp} RP/T)",
+  "mega.upgrading": "Construction in progress ({turns} T left)",
+  "mega.btn_start": "Start {name} ({cost} Cr)",
+  "mega.btn_upgrade": "Upgrade to Stage {stage} ({cost} Cr)",
+  "mega.complete": "Fully Completed!",
+  "events.log.mega_completed": "[T{turn}] Megastructure Stage {stage} completed in {system}!"
 }

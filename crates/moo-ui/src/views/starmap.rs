@@ -171,6 +171,27 @@ pub fn draw_starmap(
     // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21).
     draw_nebulae_and_wormholes(&painter, galaxy, i18n, camera, rect);
 
+    // Dyson-Sphären-Ringe um Sterne mit Megastrukturen zeichnen (M29).
+    for (&sys_id, inst) in &state.megastructures {
+        if let Some(sys) = galaxy.system(sys_id) {
+            let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
+            let ring_r = 14.0_f32 + f32::from(inst.completed_stage) * 2.5_f32;
+            let ring_color = if inst.completed_stage >= 4 {
+                Color32::from_rgb(255, 225, 85)
+            } else {
+                Color32::from_rgb(95, 220, 255)
+            };
+            painter.circle_stroke(p, ring_r, Stroke::new(2.2_f32, ring_color));
+            if inst.completed_stage >= 3 {
+                painter.circle_stroke(
+                    p,
+                    ring_r + 3.5_f32,
+                    Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 215, 95, 160)),
+                );
+            }
+        }
+    }
+
     // Dezentes Koordinatengitter innerhalb der Galaxie-Grenzen.
     draw_galaxy_grid(&painter, galaxy, camera, rect);
 

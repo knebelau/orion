@@ -419,8 +419,25 @@ impl EventLog {
                         ],
                     })
                 }
+                GameEvent::MegastructureStageCompleted {
+                    system_id, stage, ..
+                } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.mega_completed",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("stage", stage.to_string()),
+                            ("system", sys),
+                        ],
+                    })
+                }
                 GameEvent::NoOpExecuted
                 | GameEvent::GoodTraded { .. }
+                | GameEvent::MegastructureStarted { .. }
+                | GameEvent::MegastructureUpgradeStarted { .. }
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
                 | GameEvent::BuildItemCancelled { .. }

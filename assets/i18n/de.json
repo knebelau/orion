@@ -702,5 +702,13 @@
   "market.tag_raw": "[Rohstoff]",
   "market.tag_processed": "[Verarbeitet]",
   "market.chain_info": "Kette: {inputs} → 1× {output} (Gebäude: {building})",
-  "events.log.trader_arrived": "[R{turn}] Wanderhändler eingetroffen: -{discount}% auf {good}!"
+  "events.log.trader_arrived": "[R{turn}] Wanderhändler eingetroffen: -{discount}% auf {good}!",
+
+  "mega.heading": "Megastruktur",
+  "mega.stage_status": "{name} – Stufe {stage}/4 (+{cr} Cr, +{rp} FP/R)",
+  "mega.upgrading": "Ausbau läuft ({turns} R. verbleibend)",
+  "mega.btn_start": "{name} starten ({cost} Cr)",
+  "mega.btn_upgrade": "Ausbau auf Stufe {stage} ({cost} Cr)",
+  "mega.complete": "Vollständig ausgebaut!",
+  "events.log.mega_completed": "[R{turn}] Megastruktur-Stufe {stage} in {system} fertiggestellt!"
 }

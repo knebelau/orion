@@ -7,6 +7,7 @@ use crate::{
     events::{EventCondition, EventDef, EventEffect, EventId},
     leaders::{LeaderDef, LeaderId},
     market::{GoodDef, GoodId},
+    megastructures::{MegastructureDef, MegastructureId},
     race::{validate_trait_selection, RaceDef, RaceId, TraitDef, TraitId},
 };
 
@@ -20,6 +21,7 @@ const EMBEDDED_TRAITS_RON: &str = include_str!("../../../assets/data/traits.ron"
 const EMBEDDED_RACES_RON: &str = include_str!("../../../assets/data/races.ron");
 const EMBEDDED_LEADERS_RON: &str = include_str!("../../../assets/data/leaders.ron");
 const EMBEDDED_GOODS_JSON: &str = include_str!("../../../assets/data/goods.json");
+const EMBEDDED_MEGASTRUCTURES_JSON: &str = include_str!("../../../assets/data/megastructures.json");
 
 /// Typisierte Gebäude-ID aus `assets/data/buildings.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -261,6 +263,7 @@ pub struct GameDatabase {
     pub races: Vec<RaceDef>,
     pub leaders: Vec<LeaderDef>,
     pub goods: Vec<GoodDef>,
+    pub megastructures: Vec<MegastructureDef>,
 }
 
 impl GameDatabase {
@@ -284,6 +287,12 @@ impl GameDatabase {
         db.goods = serde_json::from_str(EMBEDDED_GOODS_JSON).map_err(|e| DataError::ParseError {
             file: "goods.json",
             message: e.to_string(),
+        })?;
+        db.megastructures = serde_json::from_str(EMBEDDED_MEGASTRUCTURES_JSON).map_err(|e| {
+            DataError::ParseError {
+                file: "megastructures.json",
+                message: e.to_string(),
+            }
         })?;
         Ok(db)
     }
@@ -410,6 +419,7 @@ impl GameDatabase {
             races,
             leaders: Vec::new(),
             goods: Vec::new(),
+            megastructures: Vec::new(),
         };
         db.validate()?;
         Ok(db)
@@ -437,6 +447,12 @@ impl GameDatabase {
     #[must_use]
     pub fn good(&self, id: &GoodId) -> Option<&GoodDef> {
         self.goods.iter().find(|g| &g.id == id)
+    }
+
+    /// Sucht eine Megastruktur-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn megastructure(&self, id: &MegastructureId) -> Option<&MegastructureDef> {
+        self.megastructures.iter().find(|m| &m.id == id)
     }
 
     fn validate_leaders(&self) -> Result<(), DataError> {

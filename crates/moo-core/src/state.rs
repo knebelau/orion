@@ -17,6 +17,7 @@ use crate::{
     galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
     leaders::{HiredLeader, LeaderAssignment},
     market::MarketState,
+    megastructures::MegastructureInstance,
     race::{RaceModifiers, RaceSelection},
     tactical::TacticalBattle,
 };
@@ -88,6 +89,8 @@ pub struct GameState {
     pub orion_defeated: bool,
     #[serde(default)]
     pub market: MarketState,
+    #[serde(default)]
+    pub megastructures: BTreeMap<SystemId, MegastructureInstance>,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -391,6 +394,7 @@ impl GameState {
             active_council: None,
             orion_defeated: false,
             market: MarketState::default(),
+            megastructures: BTreeMap::new(),
             relations,
             game_result: None,
             next_colony_id,
@@ -671,6 +675,13 @@ impl GameState {
             }
         }
         income.credits_per_turn -= (self.espionage.total_spies() as i32) * SPY_UPKEEP;
+        for inst in self.megastructures.values() {
+            if inst.owner == self.empire.id {
+                let (cr, rp) = inst.current_yields(db);
+                income.credits_per_turn += cr;
+                income.research_per_turn += rp;
+            }
+        }
         income
     }
 }

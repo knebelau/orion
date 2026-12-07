@@ -71,6 +71,13 @@ pub fn draw_system_panel(
     // Flotten-Sektion (im Orbit oder im Anflug auf dieses System).
     draw_fleets_section(ui, engine, sprites, i18n, system_id, selected_fleet);
 
+    // Megastruktur-Sektion (M29: Dyson-Sphäre) in eigenen Systemen.
+    if state.system_has_colony(system_id) {
+        if let Some(m_cmd) = draw_megastructure_section(ui, engine, i18n, system_id) {
+            pending_cmd = Some(m_cmd);
+        }
+    }
+
     ui.add_space(6.0);
     ui.separator();
     ui.label(RichText::new(i18n.t("system.orbits")).strong());
@@ -263,6 +270,102 @@ fn draw_fleets_section(
             );
         }
     }
+}
+
+fn draw_megastructure_section(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+    system_id: SystemId,
+) -> Option<GameCommand> {
+    let state = engine.state();
+    let db = engine.db();
+    let mut cmd = None;
+
+    ui.add_space(6.0);
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.label(
+            RichText::new(i18n.t("mega.heading"))
+                .strong()
+                .color(Color32::from_rgb(255, 215, 95)),
+        );
+        if let Some(inst) = state.megastructures.get(&system_id) {
+            if let Some(def) = db.megastructure(&inst.structure_id) {
+                let (cr, rp) = inst.current_yields(db);
+                ui.label(i18n.tf(
+                    "mega.stage_status",
+                    &[
+                        ("name", &def.name),
+                        ("stage", &inst.completed_stage.to_string()),
+                        ("cr", &cr.to_string()),
+                        ("rp", &rp.to_string()),
+                    ],
+                ));
+                if inst.upgrading {
+                    ui.colored_label(
+                        Color32::from_rgb(130, 215, 255),
+                        i18n.tf(
+                            "mega.upgrading",
+                            &[("turns", &inst.turns_remaining.to_string())],
+                        ),
+                    );
+                } else if let Some(next) = def
+                    .stages
+                    .iter()
+                    .find(|s| s.stage == inst.completed_stage + 1)
+                {
+                    let btn = i18n.tf(
+                        "mega.btn_upgrade",
+                        &[
+                            ("stage", &next.stage.to_string()),
+                            ("cost", &next.cost_credits.to_string()),
+                        ],
+                    );
+                    if ui
+                        .add_enabled(
+                            state.empire.credits >= next.cost_credits,
+                            egui::Button::new(btn),
+                        )
+                        .clicked()
+                    {
+                        cmd = Some(GameCommand::UpgradeMegastructure { system_id });
+                    }
+                } else {
+                    ui.colored_label(Color32::from_rgb(110, 235, 160), i18n.t("mega.complete"));
+                }
+            }
+        } else {
+            for def in &db.megastructures {
+                let tech_ok = def
+                    .required_tech
+                    .as_ref()
+                    .is_none_or(|t| state.empire.research.is_unlocked(t));
+                if let Some(stage1) = def.stages.first() {
+                    let btn = i18n.tf(
+                        "mega.btn_start",
+                        &[
+                            ("name", &def.name),
+                            ("cost", &stage1.cost_credits.to_string()),
+                        ],
+                    );
+                    if ui
+                        .add_enabled(
+                            tech_ok && state.empire.credits >= stage1.cost_credits,
+                            egui::Button::new(btn),
+                        )
+                        .clicked()
+                    {
+                        cmd = Some(GameCommand::StartMegastructure {
+                            system_id,
+                            structure_id: def.id.clone(),
+                        });
+                    }
+                }
+            }
+        }
+    });
+
+    cmd
 }
 
 fn draw_foreign_colony_section(

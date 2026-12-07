@@ -439,8 +439,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M29: Megastrukturen (Stellaris-inspiriert – Dyson-Sphäre)
-**Status:** Offen
+## [x] M29: Megastrukturen (Stellaris-inspiriert – Dyson-Sphäre)
+**Status:** Erledigt
 **Ziel:** Mehrstufige galaktische Großprojekte im Sternensystem, beginnend mit der Dyson-Sphäre.
 
 - **Data (`assets/data/megastructures.json`):**
