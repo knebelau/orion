@@ -42,6 +42,7 @@ pub fn draw_system_view(
 
     let mut command = None;
     let mut close_view = false;
+    let mut window_open = true;
     let layout = UiLayout::from_ctx(ctx);
     let explored = state.is_explored(system_id);
     let colonizer_fleet = state.colonizer_fleet_in_system(system_id);
@@ -56,6 +57,7 @@ pub fn draw_system_view(
 
     egui::Window::new(i18n.tf("sysview.title", &[("name", &system.name)]))
         .id(egui::Id::new("orion_system_orbit_view"))
+        .open(&mut window_open)
         .collapsible(false)
         .resizable(false)
         .fixed_size(win_size)
@@ -377,7 +379,7 @@ pub fn draw_system_view(
             }
         });
 
-    if close_view {
+    if close_view || !window_open {
         *open_system = None;
     }
 

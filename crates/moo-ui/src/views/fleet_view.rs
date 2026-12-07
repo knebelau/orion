@@ -62,10 +62,12 @@ pub fn draw_fleet_view(
 
     let mut command = None;
     let mut close_clicked = false;
+    let mut window_open = true;
     let mut activate_move = false;
 
     egui::Window::new(i18n.tf("fleet_view.title", &[("name", &fleet.name)]))
         .id(egui::Id::new("orion_fleet_inspector"))
+        .open(&mut window_open)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .collapsible(false)
         .resizable(false)
@@ -274,7 +276,7 @@ pub fn draw_fleet_view(
         *selected_fleet = Some(fleet_id);
         *open_fleet = None;
         *open_system_view = None;
-    } else if close_clicked {
+    } else if close_clicked || !window_open {
         *open_fleet = None;
     }
 

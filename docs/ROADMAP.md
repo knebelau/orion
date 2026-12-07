@@ -569,3 +569,13 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Alle 16 Gebäude aus `buildings.ron` mit dunkler 1px-Pixel-Outline, sonnenbeschienener Front, schattierter Seitenfassade, leuchtenden Fenstern, Glaskuppeln, Rauchfahnen, Reaktorkernen und detaillierten Orbit-Trägern.
 - **Dynamische Stadt-Skyline (`crates/moo-ui/src/views/planet_screen.rs`):**
   - Prozedurale Habitat-Türme mit leuchtenden Fenstern wachsen dynamisch mit der Kolonie-Bevölkerung (`colony.population`) im Hintergrund des Panoramas, ergänzt um eine *Civ-3*-Namensplakette.
+
+---
+
+## [x] M37: Einheitlicher Schließen-Button (`×`) für alle Fenster
+**Status:** Erledigt
+**Ziel:** Alle schließbaren Vollbild-Ansichten und Modals erhalten neben Buttons wie „Zurück zur Galaxie“ und `ESC` ein natives `×` in der Titelleiste rechts oben.
+
+- **UI (`moo-ui`):**
+  - `.open(&mut window_open)` in `system_view.rs` (System-Ansicht), `planet_screen.rs` (Planeten-Screen), `fleet_view.rs` (Flotten-Inspektor) und `combat_report.rs` (Kampfbericht) ergänzt.
+  - Pflicht-Modals (Game Over, Galaktischer Rat, Taktikkampf, Pflicht-Events) bleiben bewusst nicht wegklickbar, bis eine Entscheidung getroffen wurde.

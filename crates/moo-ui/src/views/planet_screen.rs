@@ -40,6 +40,7 @@ pub fn draw_planet_screen(
 
     let mut command = None;
     let mut close_clicked = false;
+    let mut window_open = true;
     let mut switch_to: Option<ColonyId> = None;
 
     egui::Window::new(i18n.tf(
@@ -47,6 +48,7 @@ pub fn draw_planet_screen(
         &[("planet", &overview.planet_name)],
     ))
     .id(egui::Id::new("orion_planet_screen"))
+    .open(&mut window_open)
     .anchor(Align2::CENTER_CENTER, [0.0, if layout.is_mobile { 0.0 } else { 12.0 }])
     .collapsible(false)
     .resizable(false)
@@ -252,7 +254,7 @@ pub fn draw_planet_screen(
         }
     });
 
-    if close_clicked {
+    if close_clicked || !window_open {
         *open_colony = None;
     } else if let Some(next_id) = switch_to {
         *open_colony = Some(next_id);

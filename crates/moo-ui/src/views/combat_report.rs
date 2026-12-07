@@ -19,10 +19,12 @@ pub fn draw_combat_report_modal(
     };
 
     let mut close_clicked = false;
+    let mut window_open = true;
     let modal_w = UiLayout::from_ctx(ctx).card_width(460.0);
 
     egui::Window::new(i18n.tf("combat.window_title", &[("system", &report.system_name)]))
         .id(egui::Id::new(("orion_combat_report", report.id.0)))
+        .open(&mut window_open)
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .collapsible(false)
         .resizable(false)
@@ -125,7 +127,7 @@ pub fn draw_combat_report_modal(
             }
         });
 
-    if close_clicked {
+    if close_clicked || !window_open {
         *active_report = None;
     }
 }
