@@ -32,6 +32,8 @@ pub struct NewGameSetupState {
     pub selected_race: RaceId,
     pub custom_race_name: String,
     pub custom_traits: Vec<TraitId>,
+    /// Gespeicherte benutzerdefinierte Völker-Presets (Name + Traits, M104).
+    pub saved_custom_presets: Vec<(String, Vec<TraitId>)>,
     pub hyperlane_mode: bool,
     pub galaxy_shape: moo_core::GalaxyShape,
     pub ethic: moo_core::EmpireEthic,
@@ -53,6 +55,7 @@ impl Default for NewGameSetupState {
             selected_race: RaceId("terrans".to_string()),
             custom_race_name: "Nova-Republik".to_string(),
             custom_traits: vec![TraitId("thrifty".to_string())],
+            saved_custom_presets: Vec::new(),
             hyperlane_mode: false,
             galaxy_shape: moo_core::GalaxyShape::Elliptical,
             ethic: moo_core::EmpireEthic::default(),
@@ -637,7 +640,41 @@ pub fn draw_new_game_setup(
                                 ui.horizontal(|ui| {
                                     ui.label(i18n.t("setup.race.custom_name"));
                                     ui.text_edit_singleline(&mut setup.custom_race_name);
+                                    if ui
+                                        .small_button(i18n.t("setup.race.save_preset"))
+                                        .clicked()
+                                        && !setup.custom_race_name.trim().is_empty()
+                                    {
+                                        let name = setup.custom_race_name.trim().to_string();
+                                        setup.saved_custom_presets.retain(|(n, _)| n != &name);
+                                        setup
+                                            .saved_custom_presets
+                                            .push((name, setup.custom_traits.clone()));
+                                    }
                                 });
+                                if !setup.saved_custom_presets.is_empty() {
+                                    let mut load_preset = None;
+                                    let mut del_idx = None;
+                                    ui.horizontal_wrapped(|ui| {
+                                        for (i, (pname, ptrait)) in
+                                            setup.saved_custom_presets.iter().enumerate()
+                                        {
+                                            if ui.small_button(pname).clicked() {
+                                                load_preset = Some((pname.clone(), ptrait.clone()));
+                                            }
+                                            if ui.small_button("×").clicked() {
+                                                del_idx = Some(i);
+                                            }
+                                        }
+                                    });
+                                    if let Some((pname, ptraits)) = load_preset {
+                                        setup.custom_race_name = pname;
+                                        setup.custom_traits = ptraits;
+                                    }
+                                    if let Some(i) = del_idx {
+                                        setup.saved_custom_presets.remove(i);
+                                    }
+                                }
                                 ui.add_space(4.0);
                                 let rem = setup.remaining_custom_points(db);
                                 let pts_color = if rem >= 0 {

@@ -1202,5 +1202,8 @@
   "setup.crisis.normal": "Normal",
   "setup.crisis.strong": "Stark",
 
+  "setup.race.save_preset": "Preset speichern",
+  "events.log.outpost_built": "[R{turn}] Versorgungs-Außenposten bei {system} errichtet (+Reichweite)!",
+
   "system.unknown_name": "Unbekanntes System"
 }

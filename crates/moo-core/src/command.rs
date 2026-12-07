@@ -311,6 +311,11 @@ pub enum GameCommand {
     SetEmpireEmblem { emblem: EmpireEmblem },
     /// Erlaubt das Weiterspielen im Endlos-Modus nach einem Sieg (M102).
     ContinueAfterVictory,
+    /// Errichtet einen Versorgungs-Außenposten an einem unbesiedelten System (100 Cr, erweitert Reichweite, M105).
+    BuildOutpost {
+        fleet_id: FleetId,
+        system_id: SystemId,
+    },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -716,6 +721,8 @@ pub enum GameEvent {
     EntityRenamed { new_name: String },
     /// Eine Kolonie wurde blockiert oder die Blockade aufgehoben (M99).
     ColonyBlockaded { colony_id: ColonyId, active: bool },
+    /// Ein Versorgungs-Außenposten wurde errichtet (M105).
+    OutpostBuilt { system_id: SystemId },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

@@ -196,6 +196,9 @@ pub struct GameState {
     /// Endlos-Modus nach Klick auf „Weiterspielen“ nach Sieg (M102).
     #[serde(default)]
     pub endless_mode: bool,
+    /// Versorgungs-Außenposten des Spielers an unbesiedelten Systemen (erweitert Treibstoff-Reichweite, M105).
+    #[serde(default)]
+    pub outposts: BTreeSet<SystemId>,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -550,6 +553,7 @@ impl GameState {
             crisis_strength: config.crisis_strength,
             turn_limit: config.turn_limit,
             endless_mode: false,
+            outposts: BTreeSet::new(),
             relations,
             game_result: None,
             next_colony_id,
@@ -1025,12 +1029,15 @@ impl GameState {
         let Some(target) = self.galaxy.system(target_system) else {
             return false;
         };
-        let own_colony_systems: Vec<SystemId> = self
+        let mut own_colony_systems: Vec<SystemId> = self
             .colonies
             .iter()
             .filter(|c| c.owner == empire_id)
             .map(|c| c.system_id)
             .collect();
+        if empire_id == self.empire.id {
+            own_colony_systems.extend(self.outposts.iter().copied());
+        }
         if own_colony_systems.is_empty() {
             return true;
         }

@@ -372,6 +372,31 @@ pub fn draw_starmap(
             }
         }
 
+        // M105: Dezenter Treibstoff-Reichweiten-Kreis um eigene Kolonien & Außenposten
+        if explored
+            && (state
+                .colonies
+                .iter()
+                .any(|c| c.system_id == system.id && c.owner == state.empire.id)
+                || state.outposts.contains(&system.id))
+        {
+            let range_px = engine.player_fuel_range() * camera.zoom;
+            if (20.0..=900.0).contains(&range_px) {
+                painter.circle_stroke(
+                    pos,
+                    range_px,
+                    Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(80, 200, 255, 36)),
+                );
+            }
+            if state.outposts.contains(&system.id) {
+                painter.circle_stroke(
+                    pos,
+                    core_radius + 6.0,
+                    Stroke::new(1.6_f32, Color32::from_rgb(95, 225, 210)),
+                );
+            }
+        }
+
         // M99: Rotes Blockade-Symbol für belagerte Kolonien im System
         if explored
             && state

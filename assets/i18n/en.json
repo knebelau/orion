@@ -1202,5 +1202,8 @@
   "setup.crisis.normal": "Normal",
   "setup.crisis.strong": "Strong",
 
+  "setup.race.save_preset": "Save Preset",
+  "events.log.outpost_built": "[T{turn}] Supply Outpost constructed at {system} (+Fuel Range)!",
+
   "system.unknown_name": "Unknown System"
 }

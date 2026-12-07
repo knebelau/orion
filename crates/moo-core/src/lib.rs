@@ -1027,6 +1027,37 @@ impl GameEngine {
                 self.state.endless_mode = true;
                 Ok(vec![GameEvent::NoOpExecuted])
             }
+            GameCommand::BuildOutpost {
+                fleet_id,
+                system_id,
+            } => {
+                let player_id = self.state.empire.id;
+                let has_fleet = self.state.fleets.iter().any(|f| {
+                    f.id == fleet_id
+                        && f.owner == player_id
+                        && f.orbiting_system() == Some(system_id)
+                });
+                if !has_fleet {
+                    return Err(GameError::InvalidCommand(
+                        "Eigene Flotte muss im Orbit des Zielsystems sein.".to_string(),
+                    ));
+                }
+                if self.state.outposts.contains(&system_id)
+                    || self.state.colonies.iter().any(|c| c.system_id == system_id)
+                {
+                    return Err(GameError::InvalidCommand(
+                        "System besitzt bereits eine Kolonie oder einen Außenposten.".to_string(),
+                    ));
+                }
+                if self.state.empire.credits < 100 {
+                    return Err(GameError::InvalidCommand(
+                        "Außenposten-Bau kostet 100 Credits.".to_string(),
+                    ));
+                }
+                self.state.empire.credits -= 100;
+                self.state.outposts.insert(system_id);
+                Ok(vec![GameEvent::OutpostBuilt { system_id }])
+            }
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,

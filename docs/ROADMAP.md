@@ -1171,14 +1171,14 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M104: Eigene Völker-Presets (Speichern/Laden/Löschen & Portrait-Wahl)
-**Status:** Offen
+## [x] M104: Eigene Völker-Presets (Speichern/Laden/Löschen & Portrait-Wahl)
+**Status:** Erledigt
 **Ziel:** Ausbau des „Eigenes Volk“-Tabs um Portrait-Auswahl (`assets/sprites/races/`) sowie dauerhaftes Speichern, Laden und Löschen eigener Spezies-Presets im `eframe::Storage` / `localStorage`.
 
 ---
 
-## [ ] M105: Außenposten-Bau (`BuildOutpost`) & Treibstoff-Reichweiten-Overlay
-**Status:** Offen
+## [x] M105: Außenposten-Bau (`BuildOutpost`) & Treibstoff-Reichweiten-Overlay
+**Status:** Erledigt
 **Ziel:** Neues Kommando `BuildOutpost { fleet_id, system_id }` zum Errichten von Versorgungs-Außenposten an unbesiedelten Systemen (erweitert die Treibstoff-Reichweite) sowie ein umschaltbares Reichweiten-Kreis-Overlay auf der Sternenkarte.
 
 ---

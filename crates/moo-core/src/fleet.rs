@@ -1078,4 +1078,40 @@ mod tests {
         assert!(crystal.shields >= 30);
         assert!(leviathan.max_hp >= 160 && leviathan.attack >= 28);
     }
+
+    #[test]
+    fn build_outpost_extends_player_fuel_range() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        let mut st = engine.state().clone();
+        // Finde ein fernes System außerhalb der Start-Treibstoffreichweite
+        let far_sys = st
+            .galaxy
+            .systems
+            .iter()
+            .find(|s| {
+                !st.is_system_in_fuel_range(st.empire.id, s.id)
+                    && !st.colonies.iter().any(|c| c.system_id == s.id)
+            })
+            .expect("far uncolonized system")
+            .id;
+        let fleet_id = st.fleets[0].id;
+        st.fleets[0].status = crate::FleetStatus::Orbiting(far_sys);
+        st.empire.credits = 200;
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        assert!(!engine.is_system_in_player_fuel_range(far_sys));
+        engine
+            .execute(GameCommand::BuildOutpost {
+                fleet_id,
+                system_id: far_sys,
+            })
+            .expect("build outpost");
+        assert!(engine.state().outposts.contains(&far_sys));
+        assert!(engine.is_system_in_player_fuel_range(far_sys));
+    }
 }
