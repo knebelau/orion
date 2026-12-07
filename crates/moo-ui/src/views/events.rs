@@ -559,6 +559,43 @@ impl EventLog {
                         args: vec![("turn", turn.to_string()), ("system", sys)],
                     })
                 }
+                GameEvent::MidGameCrisisStarted { kind, system_id } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    let key = match kind {
+                        moo_core::MidGameCrisisKind::CorsairKhanate => "events.log.midgame_corsair",
+                        moo_core::MidGameCrisisKind::SubspaceStorm => "events.log.midgame_storm",
+                        moo_core::MidGameCrisisKind::AiRebellion => "events.log.midgame_ai",
+                    };
+                    Some(LogEntry::Keyed {
+                        key,
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
+                }
+                GameEvent::MidGameCrisisResolved { reward_credits, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.midgame_resolved",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("credits", reward_credits.to_string()),
+                    ],
+                }),
+                GameEvent::PrecursorAwakened { system_id } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.precursor_awakened",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
+                }
+                GameEvent::PrecursorDefeated { bonus_research } => Some(LogEntry::Keyed {
+                    key: "events.log.precursor_defeated",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("rp", bonus_research.to_string()),
+                    ],
+                }),
                 GameEvent::LeaderRetired { successor_name, .. } => Some(LogEntry::Keyed {
                     key: "events.log.leader_retired",
                     args: vec![

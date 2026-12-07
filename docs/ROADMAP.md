@@ -976,8 +976,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M74: Mid-Game-Krisen & Erwachende Vorläufer-Reiche
-**Status:** Offen
+## [x] M74: Mid-Game-Krisen & Erwachende Vorläufer-Reiche
+**Status:** Erledigt
 **Ziel:** Stagnierende, uralte Vorläufer-Reiche mit Spitzen-Technologie sowie dynamische Mid-Game-Herausforderungen (*Korsaren-Khanat*, *Subraum-Sturm*, *KI-Rebellion*).
 
 ---

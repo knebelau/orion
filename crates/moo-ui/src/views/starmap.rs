@@ -690,6 +690,32 @@ fn draw_nebulae_and_wormholes(
             );
         }
     }
+
+    // M74: Aktive Mid-Game-Krise & erwachtes Vorläufer-Reich auf der Sternenkarte hervorheben
+    let mut alert_systems = Vec::new();
+    if !state.midgame_crisis.defeated {
+        if let Some(sid) = state.midgame_crisis.origin_system {
+            alert_systems.push((sid, Color32::from_rgb(255, 95, 95), "[!]"));
+        }
+    }
+    if state.precursor.awakened && !state.precursor.defeated {
+        if let Some(sid) = state.precursor.home_system {
+            alert_systems.push((sid, Color32::from_rgb(255, 165, 70), "[P]"));
+        }
+    }
+    for (sid, col, tag) in alert_systems {
+        if let Some(sys) = galaxy.system(sid) {
+            let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
+            painter.circle_stroke(p, 17.0_f32, Stroke::new(1.8_f32, col));
+            painter.text(
+                p + Vec2::new(0.0, -20.0),
+                Align2::CENTER_BOTTOM,
+                tag,
+                FontId::proportional(11.0),
+                col,
+            );
+        }
+    }
 }
 
 fn draw_minimap(

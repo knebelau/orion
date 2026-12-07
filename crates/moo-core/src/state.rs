@@ -159,6 +159,12 @@ pub struct GameState {
     pub federation_fleet_cooldown: u32,
     #[serde(default)]
     pub crisis: CrisisState,
+    /// Zustand der dynamischen Mid-Game-Krise (M74).
+    #[serde(default)]
+    pub midgame_crisis: crate::diplomacy::MidGameCrisisState,
+    /// Zustand des erwachenden Vorläufer-Reichs (M74).
+    #[serde(default)]
+    pub precursor: crate::diplomacy::PrecursorState,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -477,6 +483,8 @@ impl GameState {
             active_resolutions: BTreeSet::new(),
             federation_fleet_cooldown: 0,
             crisis: CrisisState::default(),
+            midgame_crisis: crate::diplomacy::MidGameCrisisState::default(),
+            precursor: crate::diplomacy::PrecursorState::default(),
             relations,
             game_result: None,
             next_colony_id,

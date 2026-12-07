@@ -19,6 +19,46 @@ pub const CRISIS_EMPIRE_ID: EmpireId = EmpireId(97);
 pub const CRISIS_START_TURN: u32 = 60;
 /// Credits-Belohnung beim vollständigen Sieg über die galaktische Krise.
 pub const CRISIS_REWARD_CREDITS: i32 = 500;
+/// Runde, ab der eine dynamische Mid-Game-Krise ausbricht (M74).
+pub const MIDGAME_CRISIS_START_TURN: u32 = 30;
+/// Runde, ab der das uralte Vorläufer-Reich erwacht (M74).
+pub const PRECURSOR_AWAKEN_TURN: u32 = 45;
+/// Imperiums-ID für feindliche Mid-Game-Krisen-Flotten (M74).
+pub const MIDGAME_CRISIS_EMPIRE_ID: EmpireId = EmpireId(96);
+/// Imperiums-ID für das erwachende Vorläufer-Reich (M74).
+pub const PRECURSOR_EMPIRE_ID: EmpireId = EmpireId(95);
+/// Credits-Prämie für das Überwinden einer Mid-Game-Krise (M74).
+pub const MIDGAME_CRISIS_REWARD_CREDITS: i32 = 250;
+/// Forschungs-Prämie für das Besiegen des erwachten Vorläufer-Reichs (M74).
+pub const PRECURSOR_REWARD_RESEARCH: i32 = 120;
+
+/// Typ der dynamischen Mid-Game-Herausforderung (M74).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MidGameCrisisKind {
+    /// Korsaren-Khanat (Plünderer-Armada).
+    CorsairKhanate,
+    /// Subraum-Sturm (galaxisweite Anomalie über 8 Runden).
+    SubspaceStorm,
+    /// KI-Rebellion (abtrünnige Maschinen-Flotte).
+    AiRebellion,
+}
+
+/// Zustand der dynamischen Mid-Game-Krise (M74).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct MidGameCrisisState {
+    pub kind: Option<MidGameCrisisKind>,
+    pub origin_system: Option<SystemId>,
+    pub turns_remaining: u32,
+    pub defeated: bool,
+}
+
+/// Zustand des uralten, erwachenden Vorläufer-Reichs (M74).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PrecursorState {
+    pub home_system: Option<SystemId>,
+    pub awakened: bool,
+    pub defeated: bool,
+}
 
 /// Zustand der galaktischen Endgame-Krise (*Leeren-Nomaden*, M42).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -530,6 +570,189 @@ pub fn advance_crisis_turn(state: &mut GameState) -> Vec<GameEvent> {
     events
 }
 
+/// Steuert dynamische Mid-Game-Krisen (ab Runde 30) & das Erwachen eines uralten Vorläufer-Reichs (ab Runde 45, M74).
+pub fn advance_midgame_and_precursor_turn(state: &mut GameState) -> Vec<GameEvent> {
+    let mut events = Vec::new();
+
+    // 1. Mid-Game-Krise auslösen oder fortschreiben
+    if state.midgame_crisis.kind.is_none() && state.turn >= MIDGAME_CRISIS_START_TURN {
+        let kind = match state.seed % 3 {
+            0 => MidGameCrisisKind::CorsairKhanate,
+            1 => MidGameCrisisKind::SubspaceStorm,
+            _ => MidGameCrisisKind::AiRebellion,
+        };
+        let origin_id = state
+            .galaxy
+            .systems
+            .iter()
+            .filter(|s| s.id != SystemId(0))
+            .max_by_key(|s| s.id.0)
+            .map_or(SystemId(0), |s| s.id);
+        state.midgame_crisis.kind = Some(kind);
+        state.midgame_crisis.origin_system = Some(origin_id);
+
+        match kind {
+            MidGameCrisisKind::SubspaceStorm => {
+                state.midgame_crisis.turns_remaining = 8;
+            }
+            MidGameCrisisKind::CorsairKhanate | MidGameCrisisKind::AiRebellion => {
+                let fleet_id = FleetId(state.next_fleet_id);
+                state.next_fleet_id += 1;
+                let mut ships = Vec::new();
+                for idx in 1..=3_u32 {
+                    let sid = ShipId(state.next_ship_id);
+                    state.next_ship_id += 1;
+                    let name = if kind == MidGameCrisisKind::CorsairKhanate {
+                        format!("Korsaren-Kreuzer {idx}")
+                    } else {
+                        format!("Autonomer Jäger {idx}")
+                    };
+                    ships.push(Ship {
+                        id: sid,
+                        name,
+                        hull_id: HullId("cruiser_hull".to_string()),
+                        design_id: None,
+                        max_hp: 42,
+                        current_hp: 42,
+                        attack: 16,
+                        shields: 8,
+                        armor: 6,
+                        hit_chance_bonus: 5,
+                        evasion: 5,
+                        initiative: 10,
+                        fuel_range_bonus: 0.0,
+                        speed: 2.4,
+                        can_colonize: false,
+                        troop_capacity: 0,
+                    });
+                }
+                let fleet_name = if kind == MidGameCrisisKind::CorsairKhanate {
+                    "Korsaren-Khanat-Armada".to_string()
+                } else {
+                    "Abtrünnige KI-Flotte".to_string()
+                };
+                state.fleets.push(Fleet {
+                    id: fleet_id,
+                    owner: MIDGAME_CRISIS_EMPIRE_ID,
+                    name: fleet_name,
+                    ships,
+                    status: FleetStatus::Orbiting(origin_id),
+                });
+            }
+        }
+        events.push(GameEvent::MidGameCrisisStarted {
+            kind,
+            system_id: origin_id,
+        });
+    } else if let Some(kind) = state.midgame_crisis.kind {
+        if !state.midgame_crisis.defeated {
+            match kind {
+                MidGameCrisisKind::SubspaceStorm => {
+                    if state.midgame_crisis.turns_remaining <= 1 {
+                        state.midgame_crisis.turns_remaining = 0;
+                        state.midgame_crisis.defeated = true;
+                        state.empire.research_points += 80;
+                        events.push(GameEvent::MidGameCrisisResolved {
+                            kind,
+                            reward_credits: 0,
+                        });
+                    } else {
+                        state.midgame_crisis.turns_remaining -= 1;
+                    }
+                }
+                MidGameCrisisKind::CorsairKhanate | MidGameCrisisKind::AiRebellion => {
+                    let alive = state
+                        .fleets
+                        .iter()
+                        .any(|f| f.owner == MIDGAME_CRISIS_EMPIRE_ID && !f.ships.is_empty());
+                    if !alive {
+                        state.midgame_crisis.defeated = true;
+                        state.empire.credits += MIDGAME_CRISIS_REWARD_CREDITS;
+                        state.empire.influence += 20;
+                        if kind == MidGameCrisisKind::AiRebellion {
+                            state.empire.research_points += 60;
+                        }
+                        events.push(GameEvent::MidGameCrisisResolved {
+                            kind,
+                            reward_credits: MIDGAME_CRISIS_REWARD_CREDITS,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Uraltes Vorläufer-Reich erwacht ab Runde PRECURSOR_AWAKEN_TURN
+    if !state.precursor.awakened && state.turn >= PRECURSOR_AWAKEN_TURN {
+        let home_sys = state
+            .galaxy
+            .systems
+            .iter()
+            .find(|s| s.id != SystemId(0) && !s.is_orion)
+            .map_or(SystemId(0), |s| s.id);
+        state.precursor.awakened = true;
+        state.precursor.home_system = Some(home_sys);
+
+        let fleet_id = FleetId(state.next_fleet_id);
+        state.next_fleet_id += 1;
+        let mut ships = Vec::new();
+        for idx in 0..2_u32 {
+            let sid = ShipId(state.next_ship_id);
+            state.next_ship_id += 1;
+            let heavy = idx == 0;
+            ships.push(Ship {
+                id: sid,
+                name: if heavy {
+                    "Vorläufer-Schlachtschiff".to_string()
+                } else {
+                    "Vorläufer-Wächter".to_string()
+                },
+                hull_id: HullId(
+                    if heavy { "battleship_hull" } else { "cruiser_hull" }.to_string(),
+                ),
+                design_id: None,
+                max_hp: if heavy { 90 } else { 55 },
+                current_hp: if heavy { 90 } else { 55 },
+                attack: if heavy { 30 } else { 20 },
+                shields: if heavy { 20 } else { 12 },
+                armor: if heavy { 14 } else { 8 },
+                hit_chance_bonus: 15,
+                evasion: 8,
+                initiative: 14,
+                fuel_range_bonus: 0.0,
+                speed: 2.6,
+                can_colonize: false,
+                troop_capacity: 0,
+            });
+        }
+        state.fleets.push(Fleet {
+            id: fleet_id,
+            owner: PRECURSOR_EMPIRE_ID,
+            name: "Ältesten-Konklave Armada".to_string(),
+            ships,
+            status: FleetStatus::Orbiting(home_sys),
+        });
+        events.push(GameEvent::PrecursorAwakened {
+            system_id: home_sys,
+        });
+    } else if state.precursor.awakened && !state.precursor.defeated {
+        let alive = state
+            .fleets
+            .iter()
+            .any(|f| f.owner == PRECURSOR_EMPIRE_ID && !f.ships.is_empty());
+        if !alive {
+            state.precursor.defeated = true;
+            state.empire.research_points += PRECURSOR_REWARD_RESEARCH;
+            state.empire.credits += 300;
+            events.push(GameEvent::PrecursorDefeated {
+                bonus_research: PRECURSOR_REWARD_RESEARCH,
+            });
+        }
+    }
+
+    events
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -707,5 +930,56 @@ mod tests {
             e,
             GameEvent::CrisisDefeated { bonus_credits } if *bonus_credits == CRISIS_REWARD_CREDITS
         )));
+    }
+
+    #[test]
+    fn midgame_crisis_and_precursor_awakening_trigger_and_reward_deterministically() {
+        use super::{
+            advance_midgame_and_precursor_turn, MidGameCrisisKind, MIDGAME_CRISIS_EMPIRE_ID,
+            MIDGAME_CRISIS_REWARD_CREDITS, MIDGAME_CRISIS_START_TURN, PRECURSOR_AWAKEN_TURN,
+            PRECURSOR_EMPIRE_ID, PRECURSOR_REWARD_RESEARCH,
+        };
+        use crate::GameState;
+
+        // Seed 42 % 3 == 0 -> CorsairKhanate
+        let mut state = GameState::new(42);
+        state.turn = MIDGAME_CRISIS_START_TURN;
+        let evs = advance_midgame_and_precursor_turn(&mut state);
+        assert_eq!(state.midgame_crisis.kind, Some(MidGameCrisisKind::CorsairKhanate));
+        assert!(evs.iter().any(|e| matches!(
+            e,
+            GameEvent::MidGameCrisisStarted {
+                kind: MidGameCrisisKind::CorsairKhanate,
+                ..
+            }
+        )));
+        assert!(state.fleets.iter().any(|f| f.owner == MIDGAME_CRISIS_EMPIRE_ID));
+
+        let cr_before = state.empire.credits;
+        state.fleets.retain(|f| f.owner != MIDGAME_CRISIS_EMPIRE_ID);
+        let evs_res = advance_midgame_and_precursor_turn(&mut state);
+        assert!(state.midgame_crisis.defeated);
+        assert_eq!(state.empire.credits, cr_before + MIDGAME_CRISIS_REWARD_CREDITS);
+        assert!(evs_res
+            .iter()
+            .any(|e| matches!(e, GameEvent::MidGameCrisisResolved { .. })));
+
+        // Vorläufer-Reich erwacht ab Runde 45
+        state.turn = PRECURSOR_AWAKEN_TURN;
+        let evs_pre = advance_midgame_and_precursor_turn(&mut state);
+        assert!(state.precursor.awakened);
+        assert!(evs_pre
+            .iter()
+            .any(|e| matches!(e, GameEvent::PrecursorAwakened { .. })));
+        assert!(state.fleets.iter().any(|f| f.owner == PRECURSOR_EMPIRE_ID));
+
+        let rp_before = state.empire.research_points;
+        state.fleets.retain(|f| f.owner != PRECURSOR_EMPIRE_ID);
+        let evs_pre_done = advance_midgame_and_precursor_turn(&mut state);
+        assert!(state.precursor.defeated);
+        assert_eq!(state.empire.research_points, rp_before + PRECURSOR_REWARD_RESEARCH);
+        assert!(evs_pre_done
+            .iter()
+            .any(|e| matches!(e, GameEvent::PrecursorDefeated { .. })));
     }
 }

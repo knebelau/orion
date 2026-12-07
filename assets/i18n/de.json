@@ -993,6 +993,12 @@
   "events.log.resolution_passed": "[R{turn}] Galaktischer Rat: Resolution verabschiedet ({yes} Ja / {no} Nein)!",
   "events.log.resolution_rejected": "[R{turn}] Galaktischer Rat: Antrag abgelehnt ({yes} Ja / {no} Nein).",
   "events.log.federation_fleet": "[R{turn}] Gemeinsame Föderations-Flotte ist bei {system} eingetroffen!",
+  "events.log.midgame_corsair": "[R{turn}] MID-GAME-KRISE! Das Korsaren-Khanat sammelt seine Armada bei {system}!",
+  "events.log.midgame_storm": "[R{turn}] MID-GAME-KRISE! Ein Subraum-Sturm fegt ab {system} durch die Galaxie!",
+  "events.log.midgame_ai": "[R{turn}] MID-GAME-KRISE! Eine abtrünnige KI-Rebellion ist bei {system} ausgebrochen!",
+  "events.log.midgame_resolved": "[R{turn}] Mid-Game-Krise überwunden! Prämie: +{credits} Credits & Boni erhalten.",
+  "events.log.precursor_awakened": "[R{turn}] URALTES VORLÄUFER-REICH ERWACHT! Das Ältesten-Konklave mobilisiert bei {system}!",
+  "events.log.precursor_defeated": "[R{turn}] Ältesten-Konklave besiegt! +{rp} Forschungspunkte & +300 Credits erbeutet!",
 
   "tech.planetary_terraforming.name": "Planetares Terraforming",
   "tech.planetary_terraforming.desc": "Ermöglicht den schrittweisen Klima-Umbau feindlicher Welten bis hin zu Gaia-Biomen.",

@@ -48,8 +48,11 @@ pub use data::{
     WeaponId,
 };
 pub use diplomacy::{
-    CrisisState, DiplomaticRelation, DiplomaticStance, CRISIS_EMPIRE_ID, CRISIS_REWARD_CREDITS,
-    CRISIS_START_TURN, PEACE_TREATY_COST, TRADE_AGREEMENT_CREDITS_BONUS,
+    CrisisState, DiplomaticRelation, DiplomaticStance, MidGameCrisisKind, MidGameCrisisState,
+    PrecursorState, CRISIS_EMPIRE_ID, CRISIS_REWARD_CREDITS, CRISIS_START_TURN,
+    MIDGAME_CRISIS_EMPIRE_ID, MIDGAME_CRISIS_REWARD_CREDITS, MIDGAME_CRISIS_START_TURN,
+    PEACE_TREATY_COST, PRECURSOR_AWAKEN_TURN, PRECURSOR_EMPIRE_ID, PRECURSOR_REWARD_RESEARCH,
+    TRADE_AGREEMENT_CREDITS_BONUS,
 };
 pub use espionage::{
     CouncilSession, EspionageState, SpyMission, COUNCIL_INTERVAL_TURNS, SPY_RECRUIT_COST,
@@ -2390,6 +2393,8 @@ impl GameEngine {
         let (trade_bonus, ai_trade_bonuses) = diplomacy::advance_diplomacy_turn(&mut self.state);
         let crisis_events = diplomacy::advance_crisis_turn(&mut self.state);
         events.extend(crisis_events);
+        let midgame_events = diplomacy::advance_midgame_and_precursor_turn(&mut self.state);
+        events.extend(midgame_events);
         credits_delta += trade_bonus;
         for (ai_id, bonus) in ai_trade_bonuses {
             if let Some((_, cr, _)) = ai_deltas.iter_mut().find(|(id, _, _)| *id == ai_id) {

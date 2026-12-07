@@ -993,6 +993,12 @@
   "events.log.resolution_passed": "[T{turn}] Galactic Council: Resolution passed ({yes} Yes / {no} No)!",
   "events.log.resolution_rejected": "[T{turn}] Galactic Council: Proposal rejected ({yes} Yes / {no} No).",
   "events.log.federation_fleet": "[T{turn}] Joint Federation Fleet has arrived at {system}!",
+  "events.log.midgame_corsair": "[T{turn}] MID-GAME CRISIS! The Corsair Khanate is amassing an armada at {system}!",
+  "events.log.midgame_storm": "[T{turn}] MID-GAME CRISIS! A Subspace Storm is sweeping outward from {system}!",
+  "events.log.midgame_ai": "[T{turn}] MID-GAME CRISIS! A rogue AI Rebellion has erupted at {system}!",
+  "events.log.midgame_resolved": "[T{turn}] Mid-Game Crisis overcome! Reward: +{credits} Credits & bonuses gained.",
+  "events.log.precursor_awakened": "[T{turn}] ANCIENT PRECURSOR EMPIRE AWAKENS! The Elder Conclave mobilizes at {system}!",
+  "events.log.precursor_defeated": "[T{turn}] Elder Conclave defeated! +{rp} Research points & +300 Credits captured!",
 
   "tech.planetary_terraforming.name": "Planetary Terraforming",
   "tech.planetary_terraforming.desc": "Enables stepwise climate transformation of hostile worlds all the way to Gaia biomes.",

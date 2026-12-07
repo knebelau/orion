@@ -7,7 +7,7 @@ use crate::{
     combat::{CombatOutcome, CombatReportId},
     config::GameConfig,
     data::{BuildingId, HullId, ShipSystemId, TechId, WeaponId},
-    diplomacy::DiplomaticStance,
+    diplomacy::{DiplomaticStance, MidGameCrisisKind},
     espionage::SpyMission,
     events::{ActiveEventId, EventId},
     fleet::{FleetId, ShipDesignId, ShipId},
@@ -611,6 +611,20 @@ pub enum GameEvent {
         system_id: SystemId,
         fleet_id: FleetId,
     },
+    /// Eine dynamische Mid-Game-Krise ist ausgebrochen (M74).
+    MidGameCrisisStarted {
+        kind: MidGameCrisisKind,
+        system_id: SystemId,
+    },
+    /// Eine Mid-Game-Krise wurde erfolgreich überwunden (M74).
+    MidGameCrisisResolved {
+        kind: MidGameCrisisKind,
+        reward_credits: i32,
+    },
+    /// Ein uraltes Vorläufer-Reich ist erwacht (M74).
+    PrecursorAwakened { system_id: SystemId },
+    /// Das erwachte Vorläufer-Reich wurde besiegt (M74).
+    PrecursorDefeated { bonus_research: i32 },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.
