@@ -3,6 +3,7 @@ pub mod empire_screens;
 pub mod events;
 pub mod factions;
 pub mod leaders;
+pub mod market;
 pub mod menu;
 pub mod planet_screen;
 pub mod save_load;

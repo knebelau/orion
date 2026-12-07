@@ -10,6 +10,7 @@ pub mod events;
 pub mod fleet;
 pub mod galaxy;
 pub mod leaders;
+pub mod market;
 pub mod race;
 pub mod save;
 pub mod state;
@@ -61,6 +62,7 @@ pub use leaders::{
     HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole, LEADER_XP_PER_TURN,
     MAX_LEADER_LEVEL,
 };
+pub use market::{GoodDef, GoodId, MarketState, WanderingTrader, MAX_GOOD_STORAGE};
 pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
     CUSTOM_RACE_POINT_BUDGET,
@@ -540,6 +542,11 @@ impl GameEngine {
             GameCommand::VoteCouncil { candidate } => {
                 espionage::vote_council(&mut self.state, candidate)
             }
+            GameCommand::TradeGood {
+                good_id,
+                amount,
+                is_buy,
+            } => market::trade_good(&mut self.state, &self.db, good_id, amount, is_buy),
             GameCommand::EndTurn => self.end_turn(),
         }
     }
@@ -1736,10 +1743,12 @@ impl GameEngine {
         }
         let (leader_upkeep, leader_events) = leaders::advance_leaders_turn(&mut self.state);
         let (spy_upkeep, spy_events) = espionage::advance_espionage_turn(&mut self.state, &self.db);
+        let market_events = market::advance_market_turn(&mut self.state, &self.db);
         credits_delta += gov_credits - leader_upkeep - spy_upkeep;
         research_delta += gov_research;
         events.extend(leader_events);
         events.extend(spy_events);
+        events.extend(market_events);
 
         self.state.empire.credits += credits_delta;
         self.state.empire.research_points += research_delta;

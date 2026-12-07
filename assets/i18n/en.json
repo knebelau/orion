@@ -694,5 +694,13 @@
   "system.cloaking_device.name": "Cloaking Device",
   "system.cloaking_device.desc": "Renders the vessel nearly invisible to sensors (+30% evasion).",
   "system.damper_field.name": "Damper Field",
-  "system.damper_field.desc": "Absorbs massive amounts of incoming weapon energy on capital ships."
+  "system.damper_field.desc": "Absorbs massive amounts of incoming weapon energy on capital ships.",
+
+  "app.nav.market": "Market",
+  "market.window_title": "Galactic Market & Production Chains",
+  "market.trader_banner": "Wandering Trader '{name}': -{discount}% off {good} ({turns} T left)!",
+  "market.tag_raw": "[Raw]",
+  "market.tag_processed": "[Processed]",
+  "market.chain_info": "Chain: {inputs} → 1× {output} (Building: {building})",
+  "events.log.trader_arrived": "[T{turn}] Wandering Trader arrived: -{discount}% off {good}!"
 }

@@ -16,6 +16,7 @@ use crate::{
     },
     galaxy::{Biome, Galaxy, MineralRichness, PlanetId, SystemId, DEFAULT_SYSTEM_COUNT},
     leaders::{HiredLeader, LeaderAssignment},
+    market::MarketState,
     race::{RaceModifiers, RaceSelection},
     tactical::TacticalBattle,
 };
@@ -85,6 +86,8 @@ pub struct GameState {
     pub active_council: Option<CouncilSession>,
     #[serde(default)]
     pub orion_defeated: bool,
+    #[serde(default)]
+    pub market: MarketState,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -387,6 +390,7 @@ impl GameState {
             espionage: EspionageState::default(),
             active_council: None,
             orion_defeated: false,
+            market: MarketState::default(),
             relations,
             game_result: None,
             next_colony_id,

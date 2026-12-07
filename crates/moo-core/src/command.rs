@@ -12,6 +12,7 @@ use crate::{
     fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{PlanetId, SystemId},
     leaders::{LeaderAssignment, LeaderId},
+    market::GoodId,
     state::GameResult,
 };
 
@@ -167,6 +168,12 @@ pub enum GameCommand {
     RecallSpy { target_empire: EmpireId },
     /// Gibt die Spieler-Stimme im Galaktischen Rat ab (`None` = Enthaltung).
     VoteCouncil { candidate: Option<EmpireId> },
+    /// Kauft oder verkauft ein Gut am Galaxie-Markt (M28).
+    TradeGood {
+        good_id: GoodId,
+        amount: u32,
+        is_buy: bool,
+    },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.
@@ -379,6 +386,18 @@ pub enum GameEvent {
     OrionGuardianDefeated {
         bonus_tech: Option<TechId>,
         bonus_credits: i32,
+    },
+    /// Ein Gut wurde am Galaxie-Markt gehandelt.
+    GoodTraded {
+        good_id: GoodId,
+        amount: u32,
+        is_buy: bool,
+        credits_delta: i32,
+    },
+    /// Ein zufälliger Wanderhändler ist eingetroffen und bietet Rabatt.
+    WanderingTraderArrived {
+        featured_good: GoodId,
+        discount_pct: i32,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },

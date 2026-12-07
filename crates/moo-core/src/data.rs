@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::{
     events::{EventCondition, EventDef, EventEffect, EventId},
     leaders::{LeaderDef, LeaderId},
+    market::{GoodDef, GoodId},
     race::{validate_trait_selection, RaceDef, RaceId, TraitDef, TraitId},
 };
 
@@ -18,6 +19,7 @@ const EMBEDDED_EVENTS_RON: &str = include_str!("../../../assets/data/events.ron"
 const EMBEDDED_TRAITS_RON: &str = include_str!("../../../assets/data/traits.ron");
 const EMBEDDED_RACES_RON: &str = include_str!("../../../assets/data/races.ron");
 const EMBEDDED_LEADERS_RON: &str = include_str!("../../../assets/data/leaders.ron");
+const EMBEDDED_GOODS_JSON: &str = include_str!("../../../assets/data/goods.json");
 
 /// Typisierte Gebäude-ID aus `assets/data/buildings.ron`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -258,6 +260,7 @@ pub struct GameDatabase {
     pub traits: Vec<TraitDef>,
     pub races: Vec<RaceDef>,
     pub leaders: Vec<LeaderDef>,
+    pub goods: Vec<GoodDef>,
 }
 
 impl GameDatabase {
@@ -278,6 +281,10 @@ impl GameDatabase {
             message: e.to_string(),
         })?;
         db.validate_leaders()?;
+        db.goods = serde_json::from_str(EMBEDDED_GOODS_JSON).map_err(|e| DataError::ParseError {
+            file: "goods.json",
+            message: e.to_string(),
+        })?;
         Ok(db)
     }
 
@@ -402,6 +409,7 @@ impl GameDatabase {
             traits,
             races,
             leaders: Vec::new(),
+            goods: Vec::new(),
         };
         db.validate()?;
         Ok(db)
@@ -423,6 +431,12 @@ impl GameDatabase {
     #[must_use]
     pub fn leader(&self, id: &LeaderId) -> Option<&LeaderDef> {
         self.leaders.iter().find(|l| &l.id == id)
+    }
+
+    /// Sucht eine Güter-Definition anhand ihrer ID.
+    #[must_use]
+    pub fn good(&self, id: &GoodId) -> Option<&GoodDef> {
+        self.goods.iter().find(|g| &g.id == id)
     }
 
     fn validate_leaders(&self) -> Result<(), DataError> {

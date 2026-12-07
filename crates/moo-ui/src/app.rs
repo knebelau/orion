@@ -19,6 +19,7 @@ use crate::{
         events::{draw_event_modal, EventLog},
         factions::{draw_factions_window, draw_game_over_modal},
         leaders::{draw_council_modal, draw_leaders_window},
+        market::draw_market_window,
         menu::{
             draw_main_menu, draw_new_game_setup, AppScreen, MenuAction, NewGameSetupState,
         },
@@ -90,6 +91,7 @@ pub struct OrionApp {
     show_empire_screens: bool,
     show_ship_designer: bool,
     show_leaders: bool,
+    show_market: bool,
     show_factions: bool,
     show_save_load: bool,
     show_mobile_menu: bool,
@@ -144,6 +146,7 @@ impl OrionApp {
             show_empire_screens: false,
             show_ship_designer: false,
             show_leaders: false,
+            show_market: false,
             show_factions: false,
             show_save_load: false,
             show_mobile_menu: false,
@@ -194,6 +197,7 @@ impl OrionApp {
                     self.show_empire_screens = false;
                     self.show_ship_designer = false;
                     self.show_leaders = false;
+                    self.show_market = false;
                     self.show_factions = false;
                     self.active_combat_report = None;
                     if is_new_game {
@@ -459,6 +463,12 @@ impl eframe::App for OrionApp {
                         .clicked()
                     {
                         self.show_leaders = !self.show_leaders;
+                    }
+                    if ui
+                        .selectable_label(self.show_market, self.i18n.t("app.nav.market"))
+                        .clicked()
+                    {
+                        self.show_market = !self.show_market;
                     }
                     let mut tac_enabled = self.engine.state().tactical_combat_enabled;
                     if ui
@@ -848,6 +858,12 @@ impl eframe::App for OrionApp {
             draw_leaders_window(ctx, &self.engine, &self.i18n, &mut self.show_leaders)
         {
             self.execute_command(leader_cmd);
+        }
+
+        if let Some(market_cmd) =
+            draw_market_window(ctx, &self.engine, &self.i18n, &mut self.show_market)
+        {
+            self.execute_command(market_cmd);
         }
 
         if let Some(diplo_cmd) =

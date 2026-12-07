@@ -694,5 +694,13 @@
   "system.cloaking_device.name": "Tarnvorrichtung",
   "system.cloaking_device.desc": "Macht das Schiff für Sensoren nahezu unsichtbar (+30% Ausweichen).",
   "system.damper_field.name": "Dämpfungsfeld",
-  "system.damper_field.desc": "Absorbiert gewaltige Energiemengen und schützt Großkampfschiffe."
+  "system.damper_field.desc": "Absorbiert gewaltige Energiemengen und schützt Großkampfschiffe.",
+
+  "app.nav.market": "Markt",
+  "market.window_title": "Galaxie-Markt & Produktionsketten",
+  "market.trader_banner": "Wanderhändler '{name}': -{discount}% Rabatt auf {good} ({turns} R. übrig)!",
+  "market.tag_raw": "[Rohstoff]",
+  "market.tag_processed": "[Verarbeitet]",
+  "market.chain_info": "Kette: {inputs} → 1× {output} (Gebäude: {building})",
+  "events.log.trader_arrived": "[R{turn}] Wanderhändler eingetroffen: -{discount}% auf {good}!"
 }

@@ -403,7 +403,24 @@ impl EventLog {
                         ("credits", bonus_credits.to_string()),
                     ],
                 }),
+                GameEvent::WanderingTraderArrived {
+                    featured_good,
+                    discount_pct,
+                } => {
+                    let g_name = db
+                        .good(featured_good)
+                        .map_or_else(|| featured_good.as_str().to_string(), |g| g.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.trader_arrived",
+                        args: vec![
+                            ("turn", turn.to_string()),
+                            ("good", g_name),
+                            ("discount", discount_pct.to_string()),
+                        ],
+                    })
+                }
                 GameEvent::NoOpExecuted
+                | GameEvent::GoodTraded { .. }
                 | GameEvent::ColonyFocusUpdated { .. }
                 | GameEvent::BuildingQueued { .. }
                 | GameEvent::BuildItemCancelled { .. }

@@ -1,0 +1,66 @@
+[
+  {
+    "id": "ore",
+    "name": "Erz",
+    "base_price": 8,
+    "is_raw": true,
+    "inputs": [],
+    "producer_building": null
+  },
+  {
+    "id": "crystals",
+    "name": "Kristalle",
+    "base_price": 12,
+    "is_raw": true,
+    "inputs": [],
+    "producer_building": null
+  },
+  {
+    "id": "helium3",
+    "name": "Helium-3",
+    "base_price": 14,
+    "is_raw": true,
+    "inputs": [],
+    "producer_building": null
+  },
+  {
+    "id": "biomass",
+    "name": "Bio-Masse",
+    "base_price": 9,
+    "is_raw": true,
+    "inputs": [],
+    "producer_building": null
+  },
+  {
+    "id": "alloys",
+    "name": "Legierungen",
+    "base_price": 24,
+    "is_raw": false,
+    "inputs": [["ore", 2]],
+    "producer_building": "automated_factory"
+  },
+  {
+    "id": "microchips",
+    "name": "Mikrochips",
+    "base_price": 32,
+    "is_raw": false,
+    "inputs": [["ore", 1], ["crystals", 1]],
+    "producer_building": "research_lab"
+  },
+  {
+    "id": "luxury_goods",
+    "name": "Luxusgüter",
+    "base_price": 30,
+    "is_raw": false,
+    "inputs": [["biomass", 1], ["crystals", 1]],
+    "producer_building": "trade_hub"
+  },
+  {
+    "id": "antimatter",
+    "name": "Antimaterie",
+    "base_price": 45,
+    "is_raw": false,
+    "inputs": [["helium3", 2]],
+    "producer_building": "fusion_plant"
+  }
+]

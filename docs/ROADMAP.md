@@ -421,8 +421,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M28: Handel, Produktionsketten & Zufallshändler (Anno-inspiriert)
-**Status:** Offen
+## [x] M28: Handel, Produktionsketten & Zufallshändler (Anno-inspiriert)
+**Status:** Erledigt
 **Ziel:** Tiefe Wirtschaft mit weiterverarbeiteten Gütern, Galaxie-Markt und wandernden Händlern.
 
 - **Data (`assets/data/goods.json` & Erweiterung `buildings`):**
