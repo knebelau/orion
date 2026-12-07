@@ -838,7 +838,7 @@ pub fn draw_ship_designer_window(
                 ui.label(RichText::new(i18n.t("designer.saved_designs")).strong());
                 for design in &engine.state().ship_designs {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(&design.name).strong());
+                        ui.label(RichText::new(i18n.display_ship_name(&design.name)).strong());
                         ui.weak(i18n.tf(
                             "designer.saved_stats",
                             &[
@@ -922,7 +922,11 @@ pub fn draw_ship_designer_window(
                             continue;
                         }
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(format!("{} ({}):", ship.name, fleet.name));
+                            ui.label(format!(
+                                "{} ({}):",
+                                i18n.display_ship_name(&ship.name),
+                                i18n.display_fleet_name(&fleet.name)
+                            ));
                             for target in compatible {
                                 if let Some(cost) =
                                     engine.refit_cost_for_ship(fleet.id, ship.id, target.id)

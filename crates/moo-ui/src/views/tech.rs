@@ -227,7 +227,10 @@ pub fn draw_tech_window(
                 }
                 for field in &fields {
                     let active = selected_field.as_deref() == Some(field.as_str());
-                    if ui.selectable_label(active, field).clicked() {
+                    if ui
+                        .selectable_label(active, i18n.tech_category(field))
+                        .clicked()
+                    {
                         selected_field = Some(field.clone());
                     }
                 }
@@ -490,7 +493,7 @@ fn draw_tech_tree_graph(
                 painter.text(
                     Pos2::new(band.min.x + 12.0, band.center().y),
                     Align2::LEFT_CENTER,
-                    field_name,
+                    i18n.tech_category(field_name),
                     FontId::proportional(12.5),
                     *accent,
                 );

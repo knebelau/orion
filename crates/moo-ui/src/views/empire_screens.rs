@@ -366,7 +366,7 @@ fn draw_fleets_tab(
                         }
                         ui.colored_label(
                             Color32::from_rgb(100, 225, 255),
-                            RichText::new(&fleet.name).strong(),
+                            RichText::new(i18n.display_fleet_name(&fleet.name)).strong(),
                         );
 
                         match fleet.status {
@@ -441,7 +441,10 @@ fn draw_fleets_tab(
                         ui.horizontal_wrapped(|ui| {
                             ui.small(format!(
                                 "• {} (HP {}/{}, ATK {})",
-                                ship.name, ship.current_hp, ship.max_hp, ship.attack
+                                i18n.display_ship_name(&ship.name),
+                                ship.current_hp,
+                                ship.max_hp,
+                                ship.attack
                             ));
                             if can_edit {
                                 ui.with_layout(

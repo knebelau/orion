@@ -382,7 +382,10 @@ fn draw_fleets_section(
                         ui.add(egui::Image::new((tex.id(), Vec2::splat(22.0))));
                     }
                 }
-                ui.colored_label(fleet_color, RichText::new(&fleet.name).strong());
+                ui.colored_label(
+                    fleet_color,
+                    RichText::new(i18n.display_fleet_name(&fleet.name)).strong(),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if is_player {
                         if is_selected {
@@ -443,7 +446,7 @@ fn draw_fleets_section(
                 RichText::new(i18n.tf(
                     "system.fleet.incoming",
                     &[
-                        ("name", &fleet.name),
+                        ("name", &i18n.display_fleet_name(&fleet.name)),
                         ("turns", &turns_remaining.to_string()),
                     ],
                 ))
@@ -883,7 +886,10 @@ fn draw_build_queue_section(
                 },
                 BuildTarget::Ship(id) => match engine.state().ship_design(*id) {
                     Some(design) => (
-                        i18n.tf("colony.queue.ship_prefix", &[("name", &design.name)]),
+                        i18n.tf(
+                            "colony.queue.ship_prefix",
+                            &[("name", &i18n.display_ship_name(&design.name))],
+                        ),
                         design.cost,
                     ),
                     None => continue,
@@ -999,7 +1005,7 @@ fn draw_build_queue_section(
                 ui.add(egui::Image::new((tex.id(), Vec2::splat(20.0))));
             }
             let speed_str = format!("{:.0}", design.speed);
-            ui.label(RichText::new(&design.name).small())
+            ui.label(RichText::new(i18n.display_ship_name(&design.name)).small())
                 .on_hover_text(i18n.tf(
                     "colony.ship_hover",
                     &[

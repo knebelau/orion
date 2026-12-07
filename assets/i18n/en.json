@@ -1106,5 +1106,23 @@
   "tech.path_search.label": "Target Tech:",
   "tech.path_search.none": "— Find Path —",
 
+  "tech.category.energy": "Energy",
+  "tech.category.computers": "Computers",
+  "tech.category.force_fields": "Force Fields",
+  "tech.category.weapons": "Weapons",
+  "tech.category.construction": "Construction",
+  "tech.category.propulsion": "Propulsion",
+  "tech.category.biology": "Biology",
+  "tech.category.sociology": "Sociology",
+  "fleet.default.colony_fleet": "Colony Fleet",
+  "fleet.default.scout_fleet": "Scout Fleet",
+  "fleet.default.orion_guardian": "Orion Guardian",
+  "fleet.default.pirate_guardian": "Pirate Guardian",
+  "fleet.default.federation_fleet": "Federation Fleet",
+  "fleet.default.retreat_fleet": "Retreat Fleet",
+  "fleet.default.invasion_fleet": "Invasion Fleet",
+  "fleet.default.void_nomads": "Void Nomads Vanguard",
+  "fleet.default.elder_armada": "Elder Conclave Armada",
+
   "system.unknown_name": "Unknown System"
 }

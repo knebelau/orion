@@ -1106,5 +1106,23 @@
   "tech.path_search.label": "Ziel-Tech:",
   "tech.path_search.none": "— Pfad suchen —",
 
+  "tech.category.energy": "Energie",
+  "tech.category.computers": "Computer",
+  "tech.category.force_fields": "Kraftfelder",
+  "tech.category.weapons": "Waffen",
+  "tech.category.construction": "Konstruktion",
+  "tech.category.propulsion": "Antrieb",
+  "tech.category.biology": "Biologie",
+  "tech.category.sociology": "Soziologie",
+  "fleet.default.colony_fleet": "Kolonieflotte",
+  "fleet.default.scout_fleet": "Aufklärer",
+  "fleet.default.orion_guardian": "Orion-Wächter",
+  "fleet.default.pirate_guardian": "Piraten-Wächter",
+  "fleet.default.federation_fleet": "Föderations-Flotte",
+  "fleet.default.retreat_fleet": "Rückzugsflotte",
+  "fleet.default.invasion_fleet": "Invasionsflotte",
+  "fleet.default.void_nomads": "Leeren-Nomaden Vorhut",
+  "fleet.default.elder_armada": "Ältesten-Konklave Armada",
+
   "system.unknown_name": "Unbekanntes System"
 }

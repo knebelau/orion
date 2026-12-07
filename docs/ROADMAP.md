@@ -1072,3 +1072,57 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 ## [x] M87: Forschungs-Synergien, Durchbrüche & Reverse-Engineering
 **Status:** Erledigt
 **Ziel:** Kombinierte **Forschungs-Durchbrüche** beim Meistern verknüpfter Zweige, gezieltes **Reverse-Engineering** geborgener Feind-Trümmer (schaltet fremde Techs direkt frei) und interaktive **Tech-Pfad-Suche** im Knoten-Baum („Zeige kürzesten Weg zu *Ziel-Tech*“).
+
+---
+
+## [x] M88: Vollständige i18n-Bereinigung (Schiffs-, Flotten-, Kategorien- & Eigennamen)
+**Status:** Erledigt
+**Ziel:** Alle bisher hartcodierten deutschen Eigennamen und Labels (Start-Schiffsdesigns & Schiffsnamen wie *Aufklärer* / *Kolonieschiff*, Flottennamen, Tech-Kategorien im Forschungsbaum-Filter, KI-/Krisen-Namen) konsequent über i18n-Keys / IDs lokalisieren – inkl. automatisiertem Test gegen deutsche Rest-Strings im englischen UI.
+
+---
+
+## [ ] M89: Größere & detailliertere Pixelart-Schiffsmodelle
+**Status:** Offen
+**Ziel:** Alle Schiffsrümpfe (Aufklärer, Fregatte, Zerstörer, Kreuzer, Schlachtschiff, Titan, Todesstern, Kolonieschiff, Truppentransporter, Wissenschaftsschiff) als deutlich größere, detailreiche Pixelart-Sprites mit markanten Silhouetten, Triebwerksglühen und größeren Render-Skalen im Schiffsdesigner, auf der Sternenkarte und in der 2D-Taktikschlacht neu gestalten.
+
+---
+
+## [ ] M90: Rundenbeginn-Infofenster (Rundenbericht)
+**Status:** Offen
+**Ziel:** Kompaktes Übersichts-Fenster zu Beginn einer neuen Runde, sobald relevante Ereignisse eingetreten sind (fertiggestellte Gebäude, neue Schiffe, abgeschlossene Technologien, Terraforming/Ökopolis, fertige Megastrukturen, neue Krisen/Entdeckungen) – jeweils mit Direkt-Sprung-Button zur betroffenen Kolonie, Flotte oder Ansicht sowie optionalem Filter („Nur wichtige Meldungen“).
+
+---
+
+## [ ] M91: Galaxie-Topologien (Spiral-Arme, Ring, Cluster & Kern)
+**Status:** Offen
+**Ziel:** Wählbare Galaxie-Formen beim Spielstart (*Elliptisch*, *2-Arm-Spirale*, *4-Arm-Spirale*, *Ring-Galaxie*, *Insel-Cluster*) für völlig unterschiedliche strategische Engpässe, Frontlinien und Sternenpfad-Netze.
+
+---
+
+## [ ] M92: Besondere Sternentypen & Gefahren-Systeme
+**Status:** Offen
+**Ziel:** Besondere Sternentypen mit spürbaren Gefechts- und Wirtschaftsregeln: *Pulsare* (Schilde deaktiviert), *Schwarze Löcher* (erschwerter Rückzug, +4 Forschung), *Neutronensterne* (erhöhte Waffenreichweite) und *Ionen-Stürme* (verlangsamte Flotten), klar auf der Sternenkarte erkennbar.
+
+---
+
+## [ ] M93: Kampagnen-Chronik, Galaxie-Zeitraffer & Sieges-Statistik
+**Status:** Offen
+**Ziel:** Interaktive Zeitraffer-Wiedergabe der galaktischen Gebietsausbreitung über alle Runden, Meilenstein-Chronik aller großen Schlachten, Koloniegründungen und Wunder sowie ausführliche Imperiums-Graphen im Archiv und am Spielende.
+
+---
+
+## [ ] M94: Freies Umbenennen & Imperiums-Wappen-Editor
+**Status:** Offen
+**Ziel:** Systeme, Planeten, Kolonien, Flotten und Schiffe direkt im UI frei umbenennen sowie beim Spielstart ein eigenes Imperiums-Wappen (Symbol + Primär-/Sekundärfarbe) festlegen.
+
+---
+
+## [ ] M95: KI-Persönlichkeiten & Lategame-Balance/Performance-Pass
+**Status:** Offen
+**Ziel:** Ausgeprägte KI-Archetypen (*Expansionist*, *Technokrat*, *Handelsgilde*, *Eroberer*, *Diplomat*) mit eigenem Forschungs-, Flottenbau- und Diplomatie-Verhalten sowie gezielter Balance- und Performance-Check für 1.000-Systeme-Galaxien.
+
+---
+
+## [ ] M96: Spielstand-Manager (Mehrere Slots, Autosave & Export/Import)
+**Status:** Offen
+**Ziel:** Mehrere benannte Speicherstände im Browser (`localStorage`), konfigurierbares automatisches Speichern alle *N* Runden sowie JSON-Download/-Upload zum Sichern, Teilen oder Übertragen von Kampagnen.

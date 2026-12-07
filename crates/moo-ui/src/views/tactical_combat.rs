@@ -69,7 +69,7 @@ pub fn draw_tactical_combat_modal(
                         RichText::new(i18n.tf(
                             "tactical.selected_unit",
                             &[
-                                ("name", &u.name),
+                                ("name", &i18n.display_ship_name(&u.name)),
                                 ("hp", &u.current_hp.to_string()),
                                 ("max_hp", &u.max_hp.to_string()),
                                 ("sh", &u.current_shields.to_string()),

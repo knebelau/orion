@@ -198,7 +198,9 @@ pub fn draw_codex_window(
                                     ui.label(RichText::new(name).strong().color(theme::ACCENT_CYAN));
                                     ui.weak(format!(
                                         "{} | Tier {} | {} FP",
-                                        tech.category, tech.tier, tech.cost
+                                        i18n.tech_category(&tech.category),
+                                        tech.tier,
+                                        tech.cost
                                     ));
                                 });
                                 ui.small(desc);

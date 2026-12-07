@@ -1296,7 +1296,10 @@ fn draw_queue_card(
                     },
                     BuildTarget::Ship(id) => match engine.state().ship_design(*id) {
                         Some(design) => (
-                            i18n.tf("colony.queue.ship_prefix", &[("name", &design.name)]),
+                            i18n.tf(
+                                "colony.queue.ship_prefix",
+                                &[("name", &i18n.display_ship_name(&design.name))],
+                            ),
                             design.cost,
                         ),
                         None => continue,
@@ -1542,7 +1545,7 @@ fn draw_shipbuilding_card(
                 }
                 let speed_str = format!("{:.0}", design.speed);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(&design.name).strong());
+                    ui.label(RichText::new(i18n.display_ship_name(&design.name)).strong());
                     ui.weak(i18n.tf(
                         "colony.ship_hover",
                         &[

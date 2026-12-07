@@ -65,7 +65,8 @@ pub fn draw_fleet_view(
     let mut window_open = true;
     let mut activate_move = false;
 
-    egui::Window::new(i18n.tf("fleet_view.title", &[("name", &fleet.name)]))
+    let fleet_display = i18n.display_fleet_name(&fleet.name);
+    egui::Window::new(i18n.tf("fleet_view.title", &[("name", &fleet_display)]))
         .id(egui::Id::new("orion_fleet_inspector"))
         .open(&mut window_open)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -80,7 +81,7 @@ pub fn draw_fleet_view(
                 } else {
                     theme::ACCENT_RED
                 };
-                ui.colored_label(header_col, RichText::new(&fleet.name).size(18.0).strong());
+                ui.colored_label(header_col, RichText::new(&fleet_display).size(18.0).strong());
                 ui.separator();
                 ui.label(status_text);
 
@@ -171,7 +172,7 @@ pub fn draw_fleet_view(
                                 ui.vertical(|ui| {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.label(
-                                            RichText::new(&ship.name)
+                                            RichText::new(i18n.display_ship_name(&ship.name))
                                                 .size(15.0)
                                                 .strong()
                                                 .color(theme::TEXT_PRIMARY),

@@ -312,6 +312,101 @@ impl I18n {
             .unwrap_or(def.description.as_str())
     }
 
+    /// Übersetzt die 8 Technologie-Kategorien aus `techs.ron` in die aktive Sprache (M88).
+    #[must_use]
+    pub fn tech_category<'a>(&'a self, raw_category: &'a str) -> &'a str {
+        let key = match raw_category {
+            "Energie" => "tech.category.energy",
+            "Computer" => "tech.category.computers",
+            "Kraftfelder" => "tech.category.force_fields",
+            "Waffen" => "tech.category.weapons",
+            "Konstruktion" => "tech.category.construction",
+            "Antrieb" => "tech.category.propulsion",
+            "Biologie" => "tech.category.biology",
+            "Soziologie" => "tech.category.sociology",
+            _ => return raw_category,
+        };
+        self.t(key)
+    }
+
+    /// Übersetzt voreingestellte deutsche Schiffs- und Design-Namen sauber in die aktive Sprache (M88).
+    /// Benutzerdefinierte Eigennamen bleiben unverändert.
+    #[must_use]
+    pub fn display_ship_name(&self, raw: &str) -> String {
+        if self.language == Language::De {
+            return raw.to_string();
+        }
+        const MAP: &[(&str, &str)] = &[
+            ("Aufklärer", "hull.scout_hull.name"),
+            ("Kolonieschiff", "hull.colony_hull.name"),
+            ("Wissenschaftsschiff", "hull.science_vessel_hull.name"),
+            ("Truppentransporter", "hull.troop_transport_hull.name"),
+            ("Fregatte", "hull.frigate_hull.name"),
+            ("Zerstörer", "hull.destroyer_hull.name"),
+            ("Kreuzer", "hull.cruiser_hull.name"),
+            ("Schlachtschiff", "hull.battleship_hull.name"),
+            ("Titan", "hull.titan_hull.name"),
+            ("Todesstern", "hull.doom_star_hull.name"),
+            ("Sternenbasis", "building.star_base.name"),
+            ("Orion-Wächter", "fleet.default.orion_guardian"),
+        ];
+        for (de_prefix, key) in MAP {
+            if raw == *de_prefix {
+                return self.t(key).to_string();
+            }
+            if let Some(rest) = raw.strip_prefix(de_prefix) {
+                if rest.starts_with(' ') {
+                    return format!("{}{rest}", self.t(key));
+                }
+            }
+        }
+        raw.replace("Piraten-Korvette", "Pirate Corvette")
+            .replace("Leeren-Nomaden-Kreuzer", "Void Nomad Cruiser")
+            .replace("Ältesten-Schlachtschiff", "Elder Battleship")
+            .replace("Föderations-Kreuzer", "Federation Cruiser")
+            .replace("Korsaren-Kreuzer", "Corsair Cruiser")
+    }
+
+    /// Übersetzt voreingestellte deutsche Flottennamen sauber in die aktive Sprache (M88).
+    /// Benutzerdefinierte Eigennamen bleiben unverändert.
+    #[must_use]
+    pub fn display_fleet_name(&self, raw: &str) -> String {
+        if self.language == Language::De {
+            return raw.to_string();
+        }
+        if raw == "Orion-Wächter" {
+            return self.t("fleet.default.orion_guardian").to_string();
+        }
+        if raw == "Rückzugsflotte" {
+            return self.t("fleet.default.retreat_fleet").to_string();
+        }
+        if raw == "Invasionsflotte" {
+            return self.t("fleet.default.invasion_fleet").to_string();
+        }
+        if raw == "Leeren-Nomaden Vanguard" {
+            return self.t("fleet.default.void_nomads").to_string();
+        }
+        if raw == "Ältesten-Konklave Armada" {
+            return self.t("fleet.default.elder_armada").to_string();
+        }
+        if let Some(rest) = raw.strip_prefix("Kolonieflotte") {
+            return format!("{}{rest}", self.t("fleet.default.colony_fleet"));
+        }
+        if let Some(rest) = raw.strip_prefix("Föderations-Flotte") {
+            return format!("{}{rest}", self.t("fleet.default.federation_fleet"));
+        }
+        if let Some(rest) = raw.strip_prefix("Piraten-Wächter") {
+            return format!("{}{rest}", self.t("fleet.default.pirate_guardian"));
+        }
+        if let Some(prefix) = raw.strip_suffix("-Späher I") {
+            return format!("{prefix} {} I", self.t("hull.scout_hull.name"));
+        }
+        if let Some(prefix) = raw.strip_suffix("-Kolonieschiff I") {
+            return format!("{prefix} {} I", self.t("hull.colony_hull.name"));
+        }
+        self.display_ship_name(raw)
+    }
+
     #[must_use]
     pub fn hull_name<'a>(&'a self, def: &'a HullDef) -> &'a str {
         let key = format!("hull.{}.name", def.id.as_str());
@@ -651,6 +746,45 @@ mod tests {
                     "Geschützter Begriff '{term}' gefunden in assets/i18n/{file_name}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn english_display_names_translate_all_default_ships_fleets_and_categories() {
+        let i18n = I18n::load_embedded(Language::En);
+        assert_eq!(i18n.display_ship_name("Aufklärer"), "Scout");
+        assert_eq!(i18n.display_ship_name("Aufklärer Mk I"), "Scout Mk I");
+        assert_eq!(i18n.display_ship_name("Kolonieschiff"), "Colony Ship");
+        assert_eq!(
+            i18n.display_ship_name("Wissenschaftsschiff Mk I"),
+            "Science Vessel Mk I"
+        );
+        assert_eq!(i18n.display_ship_name("Custom Valkyrie"), "Custom Valkyrie");
+
+        assert_eq!(i18n.display_fleet_name("Aufklärer I"), "Scout I");
+        assert_eq!(i18n.display_fleet_name("Kolonieflotte I"), "Colony Fleet I");
+        assert_eq!(i18n.display_fleet_name("Orion-Wächter"), "Orion Guardian");
+        assert_eq!(
+            i18n.display_fleet_name("Föderations-Flotte #7"),
+            "Federation Fleet #7"
+        );
+        assert_eq!(i18n.display_fleet_name("Virex-Späher I"), "Virex Scout I");
+        assert_eq!(
+            i18n.display_fleet_name("Virex-Kolonieschiff I"),
+            "Virex Colony Ship I"
+        );
+
+        for (de_cat, en_cat) in [
+            ("Energie", "Energy"),
+            ("Computer", "Computers"),
+            ("Kraftfelder", "Force Fields"),
+            ("Waffen", "Weapons"),
+            ("Konstruktion", "Construction"),
+            ("Antrieb", "Propulsion"),
+            ("Biologie", "Biology"),
+            ("Soziologie", "Sociology"),
+        ] {
+            assert_eq!(i18n.tech_category(de_cat), en_cat);
         }
     }
 }

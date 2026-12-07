@@ -106,7 +106,11 @@ pub fn draw_system_view(
                     ui.separator();
                     for fleet in own_fleets {
                         if ui
-                            .button(format!("{} ({})", fleet.name, fleet.ships.len()))
+                            .button(format!(
+                                "{} ({})",
+                                i18n.display_fleet_name(&fleet.name),
+                                fleet.ships.len()
+                            ))
                             .clicked()
                         {
                             *open_fleet_view = Some(fleet.id);
@@ -491,7 +495,7 @@ pub fn draw_colonize_confirm_modal(
                 Color32::from_rgb(255, 200, 110),
                 RichText::new(i18n.tf(
                     "colonize.confirm.ship_warning",
-                    &[("fleet", &fleet.name)],
+                    &[("fleet", &i18n.display_fleet_name(&fleet.name))],
                 ))
                 .small(),
             );
