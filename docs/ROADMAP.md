@@ -1219,12 +1219,12 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M112: Erfolge & Meilenstein-Archiv (Achievements)
-**Status:** Offen
+## [x] M112: Erfolge & Meilenstein-Archiv (Achievements)
+**Status:** Erledigt
 **Ziel:** 15+ dauerhaft im `localStorage` gespeicherte Erfolge (`assets/data/achievements.ron`, `evaluate_achievements`), dezentes Toast-Popup bei Freischaltung sowie eine Erfolgs-Übersicht im Hauptmenü.
 
 ---
 
-## [ ] M113: Headless-Balancing-Simulator & Automatisierte Telemetrie (`crates/moo-sim`)
-**Status:** Offen
+## [x] M113: Headless-Balancing-Simulator & Automatisierte Telemetrie (`crates/moo-sim`)
+**Status:** Erledigt
 **Ziel:** Natives CLI-Crate `crates/moo-sim` (rein an `moo-core` gebunden, aus WASM-Build ausgeklammert), das hunderte deterministische KI-vs-KI-Partien parallelisiert (Full-Game-Sim, Combat-Arena-Sim & interaktiver `--step-json`-Modus) in Sekunden simuliert, Telemetrie-Reports (`balance_report.json` / `docs/BALANCE_REPORT.md` inkl. Fraktions-Winrates, Siegpfaden, Wirtschafts-Engpässen, Kampf-Meta, Dead-Content-Check & `--compare`-Diff) erzeugt, Balance-Zielkorridore in `docs/BALANCING.md` dokumentiert und über Determinismus- & 100-Partien-Stabilitäts-Tests abgesichert ist.

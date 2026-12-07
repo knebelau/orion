@@ -1,3 +1,4 @@
+pub mod achievements;
 pub mod ai;
 pub mod archaeology;
 pub mod colony;
@@ -21,6 +22,7 @@ pub mod tactical;
 pub mod tech;
 
 pub use ai::generate_ai_commands;
+pub use achievements::{evaluate_achievements, AchievementId};
 pub use ai::{
     analyze_enemy_counter_doctrine, counter_ship_bonuses, AiPersonality, CounterDoctrine,
 };

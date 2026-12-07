@@ -1,0 +1,10 @@
+[package]
+name = "moo-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+moo-core = { path = "../moo-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
