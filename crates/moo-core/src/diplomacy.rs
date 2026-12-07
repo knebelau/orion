@@ -501,6 +501,7 @@ pub fn advance_crisis_turn(state: &mut GameState) -> Vec<GameEvent> {
                     speed: 2.5,
                     can_colonize: false,
                     troop_capacity: 0,
+                    combat_xp: 0,
                 });
             }
 
@@ -637,6 +638,7 @@ pub fn advance_midgame_and_precursor_turn(state: &mut GameState) -> Vec<GameEven
                         speed: 2.4,
                         can_colonize: false,
                         troop_capacity: 0,
+                        combat_xp: 0,
                     });
                 }
                 let fleet_name = if kind == MidGameCrisisKind::CorsairKhanate {
@@ -736,6 +738,7 @@ pub fn advance_midgame_and_precursor_turn(state: &mut GameState) -> Vec<GameEven
                 speed: 2.6,
                 can_colonize: false,
                 troop_capacity: 0,
+                combat_xp: 0,
             });
         }
         state.fleets.push(Fleet {

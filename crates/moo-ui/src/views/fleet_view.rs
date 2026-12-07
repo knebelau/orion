@@ -187,7 +187,11 @@ pub fn draw_fleet_view(
                                 ui.vertical(|ui| {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.label(
-                                            RichText::new(i18n.display_ship_name(&ship.name))
+                                            RichText::new(format!(
+                                                "{} [{}]",
+                                                i18n.display_ship_name(&ship.name),
+                                                i18n.t(&format!("ship.rank.{}", ship.rank().key()))
+                                            ))
                                                 .size(15.0)
                                                 .strong()
                                                 .color(theme::TEXT_PRIMARY),

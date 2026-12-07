@@ -717,6 +717,7 @@ pub fn call_federation_fleet(state: &mut GameState) -> Result<Vec<GameEvent>, Ga
             speed: 120.0,
             can_colonize: false,
             troop_capacity: 0,
+            combat_xp: 0,
         });
     }
     state.fleets.push(crate::Fleet {

@@ -1190,5 +1190,10 @@
   "events.log.colony_blockaded": "[R{turn}] Handelsblockade über feindliche Kolonie verhängt!",
   "events.log.colony_unblockaded": "[R{turn}] Kolonie-Blockade aufgehoben.",
 
+  "ship.rank.recruit": "Rekrut",
+  "ship.rank.veteran": "★ Veteran",
+  "ship.rank.elite": "★★ Elite",
+  "tactical.ability.focus_fire": "★ Fokusfeuer",
+
   "system.unknown_name": "Unbekanntes System"
 }

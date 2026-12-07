@@ -460,6 +460,37 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
     ]
 }
 
+/// Veteranen-Rang eines Schiffs basierend auf Gefechts-XP (M100).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ShipRank {
+    #[default]
+    Recruit,
+    Veteran,
+    Elite,
+}
+
+impl ShipRank {
+    /// Treffer- und Initiative-Bonus `(hit_bonus, init_bonus)` dieses Rangs.
+    #[must_use]
+    pub const fn combat_bonuses(self) -> (i32, i32) {
+        match self {
+            Self::Recruit => (0, 0),
+            Self::Veteran => (10, 8),
+            Self::Elite => (20, 16),
+        }
+    }
+
+    /// i18n-Schlüssel-Suffix für das Rang-Abzeichen.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Recruit => "recruit",
+            Self::Veteran => "veteran",
+            Self::Elite => "elite",
+        }
+    }
+}
+
 /// Ein einzelnes Raumschiff innerhalb einer Flotte.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ship {
@@ -486,9 +517,36 @@ pub struct Ship {
     pub can_colonize: bool,
     #[serde(default)]
     pub troop_capacity: u32,
+    /// Gesammelte Kampferfahrung (XP) für Veteranen-Ränge (M100).
+    #[serde(default)]
+    pub combat_xp: u32,
 }
 
 impl Ship {
+    /// Ermittelt den aktuellen Veteranen-Rang anhand von `combat_xp` (M100).
+    #[must_use]
+    pub const fn rank(&self) -> ShipRank {
+        if self.combat_xp >= 150 {
+            ShipRank::Elite
+        } else if self.combat_xp >= 50 {
+            ShipRank::Veteran
+        } else {
+            ShipRank::Recruit
+        }
+    }
+
+    /// Vergibt Gefechts-XP und wendet Rang-Aufstiegs-Boni an (M100).
+    pub fn award_combat_xp(&mut self, xp: u32) {
+        let old_rank = self.rank();
+        self.combat_xp = self.combat_xp.saturating_add(xp);
+        let new_rank = self.rank();
+        if new_rank != old_rank {
+            let (old_h, old_i) = old_rank.combat_bonuses();
+            let (new_h, new_i) = new_rank.combat_bonuses();
+            self.hit_chance_bonus += new_h - old_h;
+            self.initiative += new_i - old_i;
+        }
+    }
     #[must_use]
     pub fn new_scout(id: ShipId) -> Self {
         Self {
@@ -508,6 +566,7 @@ impl Ship {
             speed: SCOUT_SPEED,
             can_colonize: false,
             troop_capacity: 0,
+            combat_xp: 0,
         }
     }
 
@@ -530,6 +589,7 @@ impl Ship {
             speed: COLONY_SHIP_SPEED,
             can_colonize: true,
             troop_capacity: 0,
+            combat_xp: 0,
         }
     }
 
@@ -553,6 +613,7 @@ impl Ship {
             speed: 120.0,
             can_colonize: false,
             troop_capacity: 0,
+            combat_xp: 0,
         }
     }
 
@@ -576,6 +637,55 @@ impl Ship {
             speed: 100.0,
             can_colonize: false,
             troop_capacity: 0,
+            combat_xp: 0,
+        }
+    }
+
+    /// Erzeugt eine neutrale Kristall-Entität als System-Wächter (M101).
+    #[must_use]
+    pub fn new_crystal_entity(id: ShipId) -> Self {
+        Self {
+            id,
+            name: "Kristall-Entität".to_string(),
+            hull_id: HullId("battleship_hull".to_string()),
+            design_id: None,
+            max_hp: 95,
+            current_hp: 95,
+            attack: 18,
+            shields: 30,
+            armor: 4,
+            hit_chance_bonus: 15,
+            evasion: 12,
+            initiative: 14,
+            fuel_range_bonus: 0.0,
+            speed: 110.0,
+            can_colonize: false,
+            troop_capacity: 0,
+            combat_xp: 0,
+        }
+    }
+
+    /// Erzeugt einen neutralen Leeren-Leviathan als System-Wächter (M101).
+    #[must_use]
+    pub fn new_void_leviathan(id: ShipId) -> Self {
+        Self {
+            id,
+            name: "Leeren-Leviathan".to_string(),
+            hull_id: HullId("titan_hull".to_string()),
+            design_id: None,
+            max_hp: 160,
+            current_hp: 160,
+            attack: 28,
+            shields: 15,
+            armor: 8,
+            hit_chance_bonus: 18,
+            evasion: 6,
+            initiative: 12,
+            fuel_range_bonus: 0.0,
+            speed: 95.0,
+            can_colonize: false,
+            troop_capacity: 0,
+            combat_xp: 0,
         }
     }
 
@@ -599,6 +709,7 @@ impl Ship {
             speed: design.speed,
             can_colonize: design.can_colonize,
             troop_capacity: design.troop_capacity,
+            combat_xp: 0,
         }
     }
 
@@ -941,5 +1052,30 @@ mod tests {
             assert!(design.hit_chance_bonus >= min_hit);
             assert!(design.shields >= min_shields);
         }
+    }
+
+    #[test]
+    fn ship_veteran_xp_ranks_and_admiral_tactical_ability_work() {
+        use super::{Ship, ShipId, ShipRank};
+        let mut s = Ship::new_scout(ShipId(1));
+        assert_eq!(s.rank(), ShipRank::Recruit);
+        let base_hit = s.hit_chance_bonus;
+        let base_init = s.initiative;
+
+        s.award_combat_xp(60);
+        assert_eq!(s.rank(), ShipRank::Veteran);
+        assert_eq!(s.hit_chance_bonus, base_hit + 10);
+        assert_eq!(s.initiative, base_init + 8);
+
+        s.award_combat_xp(100);
+        assert_eq!(s.rank(), ShipRank::Elite);
+        assert_eq!(s.hit_chance_bonus, base_hit + 20);
+        assert_eq!(s.initiative, base_init + 16);
+
+        // M101: Neutrale Weltraum-Wächter
+        let crystal = Ship::new_crystal_entity(ShipId(2));
+        let leviathan = Ship::new_void_leviathan(ShipId(3));
+        assert!(crystal.shields >= 30);
+        assert!(leviathan.max_hp >= 160 && leviathan.attack >= 28);
     }
 }

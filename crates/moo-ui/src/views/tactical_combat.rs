@@ -131,6 +131,7 @@ pub fn draw_tactical_combat_modal(
                                 ("tactical.ability.emp", moo_core::TacticalAbility::EmpPulse, true),
                                 ("tactical.ability.overcharge", moo_core::TacticalAbility::ShieldOvercharge, false),
                                 ("tactical.ability.repair", moo_core::TacticalAbility::RepairDrones, false),
+                                ("tactical.ability.focus_fire", moo_core::TacticalAbility::AdmiralFocusFire, false),
                             ] {
                                 let label = if cd > 0 {
                                     format!("{} ({cd})", i18n.t(key))

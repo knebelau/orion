@@ -365,6 +365,8 @@ impl I18n {
             .replace("Ältesten-Schlachtschiff", "Elder Battleship")
             .replace("Föderations-Kreuzer", "Federation Cruiser")
             .replace("Korsaren-Kreuzer", "Corsair Cruiser")
+            .replace("Kristall-Entität", "Crystal Entity")
+            .replace("Leeren-Leviathan", "Void Leviathan")
     }
 
     /// Übersetzt voreingestellte deutsche Flottennamen sauber in die aktive Sprache (M88).

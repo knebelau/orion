@@ -1189,6 +1189,7 @@ mod tests {
                 initiative: 10,
                 fuel_range_bonus: 150.0,
                 troop_capacity: 0,
+                combat_xp: 0,
             }],
         });
         st.debris_fields.push(DebrisField {

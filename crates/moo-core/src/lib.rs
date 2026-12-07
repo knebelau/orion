@@ -69,7 +69,7 @@ pub use events::{
 pub use fleet::{
     apply_weapon_mod_to_preview, calculate_refit_cost, calculate_travel_turns,
     miniaturization_discount_pct, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId,
-    ShipDesignPreview, ShipId, WeaponMod, BASE_FUEL_RANGE, COLONY_SHIP_SPEED,
+    ShipDesignPreview, ShipId, ShipRank, WeaponMod, BASE_FUEL_RANGE, COLONY_SHIP_SPEED,
     FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
 };
 pub use galaxy::{

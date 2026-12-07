@@ -445,11 +445,27 @@ impl GameState {
             });
             if has_rich_planet {
                 guardian_count += 1;
+                let (g_name, g_ship) = if guardian_count == 2 && galaxy.systems.len() >= 24 {
+                    (
+                        "Kristall-Entität".to_string(),
+                        Ship::new_crystal_entity(ShipId(next_ship_id)),
+                    )
+                } else if guardian_count == 3 && galaxy.systems.len() >= 30 {
+                    (
+                        "Leeren-Leviathan".to_string(),
+                        Ship::new_void_leviathan(ShipId(next_ship_id)),
+                    )
+                } else {
+                    (
+                        format!("Piraten-Wächter {}", guardian_count),
+                        Ship::new_pirate_raider(ShipId(next_ship_id)),
+                    )
+                };
                 fleets.push(Fleet {
                     id: FleetId(next_fleet_id),
                     owner: PIRATE_EMPIRE_ID,
-                    name: format!("Piraten-Wächter {}", guardian_count),
-                    ships: vec![Ship::new_pirate_raider(ShipId(next_ship_id))],
+                    name: g_name,
+                    ships: vec![g_ship],
                     status: FleetStatus::Orbiting(system.id),
                 });
                 next_fleet_id += 1;

@@ -159,6 +159,10 @@ pub enum TacticalAbility {
     RepairDrones,
     /// Subraum-Sprung: teleportiert das Schiff auf ein freies Feld (Cooldown 3 R.).
     SubspaceJump,
+    /// Admiral-Kommandofähigkeit: Fokusfeuer (+25 % Angriff für alle eigenen Schiffe, Cooldown 4 R., M100).
+    AdmiralFocusFire,
+    /// Admiral-Kommandofähigkeit: Flotten-Schildboost (+8 Front-Schild für alle eigenen Schiffe, Cooldown 4 R., M100).
+    AdmiralShieldBoost,
 }
 
 /// Eine Einheit (Schiff oder Sternenbasis) auf dem 2D-Taktik-Gitter.
@@ -740,6 +744,24 @@ pub fn tactical_use_ability(
             battle.units[idx].x = tx;
             battle.units[idx].y = ty;
             battle.units[idx].ability_cooldown = 3;
+        }
+        TacticalAbility::AdmiralFocusFire => {
+            for u in &mut battle.units {
+                if u.is_attacker && u.is_active() {
+                    u.attack = (u.attack * 125) / 100;
+                    u.hit_chance_bonus += 10;
+                }
+            }
+            battle.units[idx].ability_cooldown = 4;
+        }
+        TacticalAbility::AdmiralShieldBoost => {
+            for u in &mut battle.units {
+                if u.is_attacker && u.is_active() {
+                    u.shield_quadrants.front = u.shield_quadrants.front.saturating_add(8);
+                    u.current_shields = u.shield_quadrants.total();
+                }
+            }
+            battle.units[idx].ability_cooldown = 4;
         }
     }
     Ok(vec![GameEvent::TacticalActionPerformed { system_id }])

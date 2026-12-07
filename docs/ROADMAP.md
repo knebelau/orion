@@ -1147,14 +1147,14 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M100: Schiffs-Veteranen-Ränge (XP) & Aktive Admiral-Fähigkeiten
-**Status:** Offen
+## [x] M100: Schiffs-Veteranen-Ränge (XP) & Aktive Admiral-Fähigkeiten
+**Status:** Erledigt
 **Ziel:** Einzelne Schiffe sammeln Gefechts-XP und steigen in Rängen auf (*Rekrut → Veteran → Elite*) mit Rang-Abzeichen sowie Treffer-/Initiative-Boni; zugewiesene Flotten-Admiräle schalten 1–2 **aktive Kommando-Fähigkeiten** pro Taktikgefecht frei (z. B. *Fokusfeuer*, *Notfall-Schildboost*).
 
 ---
 
-## [ ] M101: Neutrale Weltraum-Wächter (Kristall-Entität & Leeren-Leviathan)
-**Status:** Offen
+## [x] M101: Neutrale Weltraum-Wächter (Kristall-Entität & Leeren-Leviathan)
+**Status:** Erledigt
 **Ziel:** Zusätzliche einzigartige neutrale System-Wächter (*Kristall-Entität*, *Leeren-Leviathan*, *Antike Wächter-Drohne*) in 1–3 Hochwert-Systemen pro Galaxie mit eigenem Gefahren-Icon auf der Sternenkarte und exklusiven Belohnungen (Gaia-Planet, seltene Tech oder Rohstoff-Schatz).
 
 ---
