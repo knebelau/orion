@@ -214,6 +214,49 @@ impl TraditionTree {
     }
 }
 
+/// Exklusiver 3-Stufen-Aufstiegspfad eines Imperiums (M111).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AscensionPath {
+    /// Genetischer Aufstieg (+20/+40/+60 % Wachstum, +1/+2/+3 max. Pop).
+    Genetic,
+    /// Synthetischer Aufstieg (Maschinen-Umwandlung, +1/+2/+3 Prod. & Forschung).
+    Synthetic,
+    /// Psionischer Aufstieg (+15/+30/+45 Spionage, +10/+20/+30 % Flotten-Angriff).
+    Psionic,
+}
+
+impl AscensionPath {
+    pub const ALL: [Self; 3] = [Self::Genetic, Self::Synthetic, Self::Psionic];
+    pub const MAX_TIER: u8 = 3;
+
+    #[must_use]
+    pub const fn cost_for_next_tier(current_tier: u8) -> i32 {
+        25 * (current_tier as i32 + 1)
+    }
+
+    #[must_use]
+    pub fn modifiers_for_tier(self, tier: u8) -> RaceModifiers {
+        let t = i32::from(tier.min(Self::MAX_TIER));
+        match self {
+            Self::Genetic => RaceModifiers {
+                growth_bonus_pct: t * 20,
+                max_pop_bonus: t,
+                ..RaceModifiers::default()
+            },
+            Self::Synthetic => RaceModifiers {
+                production_per_worker_bonus: t,
+                research_per_scientist_bonus: t,
+                ..RaceModifiers::default()
+            },
+            Self::Psionic => RaceModifiers {
+                espionage_bonus: t * 15,
+                combat_attack_bonus_pct: t * 10,
+                ..RaceModifiers::default()
+            },
+        }
+    }
+}
+
 /// Mächtige Aufstiegspfade, die je abgeschlossenem Traditionsbaum freigeschaltet werden (M68).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum AscensionPerk {
@@ -987,5 +1030,46 @@ mod tests {
         );
         // Erneuter Aufruf im Cooldown schlägt fehl
         assert!(engine.execute(GameCommand::CallFederationFleet).is_err());
+    }
+
+    #[test]
+    fn exclusive_three_tier_ascension_paths_work() {
+        use super::AscensionPath;
+        let mut engine = GameEngine::new(42).expect("engine");
+        let mut st = engine.state().clone();
+        st.empire.influence = 200;
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        engine
+            .execute(GameCommand::AdvanceAscensionPath {
+                path: AscensionPath::Psionic,
+            })
+            .expect("psionic tier 1");
+        assert_eq!(
+            engine.state().empire.ascension_path,
+            Some((AscensionPath::Psionic, 1))
+        );
+        // Exklusivität: anderer Pfad wird abgelehnt
+        assert!(engine
+            .execute(GameCommand::AdvanceAscensionPath {
+                path: AscensionPath::Synthetic,
+            })
+            .is_err());
+
+        engine
+            .execute(GameCommand::AdvanceAscensionPath {
+                path: AscensionPath::Psionic,
+            })
+            .expect("psionic tier 2");
+        assert_eq!(
+            engine.state().empire.ascension_path,
+            Some((AscensionPath::Psionic, 2))
+        );
+        assert!(engine.state().empire.effective_modifiers().espionage_bonus >= 30);
     }
 }

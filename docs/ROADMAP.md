@@ -1207,14 +1207,14 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M110: Pixelart-Megastrukturen in allen Baustufen (System-Ansicht & Karten-Badge)
-**Status:** Offen
+## [x] M110: Pixelart-Megastrukturen in allen Baustufen (System-Ansicht & Karten-Badge)
+**Status:** Erledigt
 **Ziel:** Detaillierte `128×128`-Pixelart-Sprites für alle Megastrukturen in allen Baustufen (`<structure_id>_stage_<1..4>.png`), direkt und interaktiv geschichtet in der System-Ansicht gerendert, plus `16×16`-Badge auf der Galaxiekarte und 100-%-Abdeckungstest.
 
 ---
 
-## [ ] M111: 3-Stufige Exklusive Aufstiegspfade (Genetisch, Synthetisch, Psionisch)
-**Status:** Offen
+## [x] M111: 3-Stufige Exklusive Aufstiegspfade (Genetisch, Synthetisch, Psionisch)
+**Status:** Erledigt
 **Ziel:** Drei gegenseitig exklusive 3-Stufen-Aufstiegspfade (`ChooseAscensionPath`, `UnlockAscensionTier`): *Genetisch* (Bio-Wachstum & Pop), *Synthetisch* (Maschinen-Umwandlung ohne Nahrungsbedarf, +Produktion), *Psionisch* (+Spionage, +Initiative & Schleier-Boni) mit eigenem UI-Tab.
 
 ---

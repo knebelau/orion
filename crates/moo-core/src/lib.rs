@@ -95,8 +95,8 @@ pub use megastructures::{
 };
 pub use politics::{
     can_call_federation_fleet, evaluate_domestic_factions, influence_per_turn_for_colonies,
-    total_faction_influence_delta, AscensionPerk, EmpireEdict, EmpireEthic, FactionStatus,
-    GalacticResolution, PoliticalFaction, TraditionTree, FEDERATION_FLEET_COOLDOWN,
+    total_faction_influence_delta, AscensionPath, AscensionPerk, EmpireEdict, EmpireEthic,
+    FactionStatus, GalacticResolution, PoliticalFaction, TraditionTree, FEDERATION_FLEET_COOLDOWN,
     FEDERATION_FLEET_COST, MAX_TRADITION_LEVEL, RESOLUTION_PROPOSAL_COST,
 };
 pub use race::{
@@ -1122,6 +1122,32 @@ impl GameEngine {
                     system_id,
                     planet_id,
                 }])
+            }
+            GameCommand::AdvanceAscensionPath { path } => {
+                let current_tier = match self.state.empire.ascension_path {
+                    None => 0,
+                    Some((existing, tier)) if existing == path => tier,
+                    Some((existing, _)) => {
+                        return Err(GameError::InvalidCommand(format!(
+                            "Aufstiegspfad ist bereits exklusiv auf {:?} festgelegt.",
+                            existing
+                        )));
+                    }
+                };
+                if current_tier >= AscensionPath::MAX_TIER {
+                    return Err(GameError::InvalidCommand(
+                        "Aufstiegspfad ist bereits auf maximaler Stufe 3.".to_string(),
+                    ));
+                }
+                let cost = AscensionPath::cost_for_next_tier(current_tier);
+                if self.state.empire.influence < cost {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Nicht genug Einfluss ({cost} benötigt)."
+                    )));
+                }
+                self.state.empire.influence -= cost;
+                self.state.empire.ascension_path = Some((path, current_tier + 1));
+                Ok(vec![GameEvent::NoOpExecuted])
             }
             GameCommand::StartMegastructure {
                 system_id,

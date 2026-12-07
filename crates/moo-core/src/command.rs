@@ -15,7 +15,7 @@ use crate::{
     leaders::{LeaderAssignment, LeaderId, LeaderSpecialization},
     market::{DeliveryContractId, GoodId, TradeRouteId},
     megastructures::MegastructureId,
-    politics::{AscensionPerk, EmpireEdict, GalacticResolution, TraditionTree},
+    politics::{AscensionPath, AscensionPerk, EmpireEdict, GalacticResolution, TraditionTree},
     state::GameResult,
     tactical::{TacticalAbility, TacticalFacing},
     tech::RepeatableTech,
@@ -321,6 +321,8 @@ pub enum GameCommand {
         system_id: SystemId,
         planet_id: PlanetId,
     },
+    /// Wählt oder steigert den exklusiven 3-Stufen-Aufstiegspfad (M111).
+    AdvanceAscensionPath { path: AscensionPath },
     /// Lädt einen serialisierten Spielzustand (RON-String).
     LoadGame { serialized_state: String },
     /// Beendet die aktuelle Runde und berechnet Wachstum, Baufortschritt, Forschung, Flotten & Ressourcen.

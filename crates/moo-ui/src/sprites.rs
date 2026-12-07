@@ -109,9 +109,28 @@ const BUILDING_SPRITES_EMBEDDED: &[(&str, &[u8])] = &[
     ),
 ];
 
-// Megastruktur-Sprite (32x32 Pixelart PNG, M30)
+// Megastruktur-Sprites (32x32 Badge + 128x128 Baustufen-Pixelart für alle 6 Megastrukturen, M110)
 const MEGA_DYSON_SPHERE: &[u8] =
     include_bytes!("../../../assets/sprites/megastructures/dyson_sphere.png");
+const MEGASTRUCTURE_STAGED_SPRITES: &[(&str, u8, &[u8])] = &[
+    ("dyson_sphere", 1, include_bytes!("../../../assets/sprites/megastructures/dyson_sphere_stage_1.png")),
+    ("dyson_sphere", 2, include_bytes!("../../../assets/sprites/megastructures/dyson_sphere_stage_2.png")),
+    ("dyson_sphere", 3, include_bytes!("../../../assets/sprites/megastructures/dyson_sphere_stage_3.png")),
+    ("dyson_sphere", 4, include_bytes!("../../../assets/sprites/megastructures/dyson_sphere_stage_4.png")),
+    ("ringworld_sector", 1, include_bytes!("../../../assets/sprites/megastructures/ringworld_sector_stage_1.png")),
+    ("ringworld_sector", 2, include_bytes!("../../../assets/sprites/megastructures/ringworld_sector_stage_2.png")),
+    ("ringworld_sector", 3, include_bytes!("../../../assets/sprites/megastructures/ringworld_sector_stage_3.png")),
+    ("science_nexus", 1, include_bytes!("../../../assets/sprites/megastructures/science_nexus_stage_1.png")),
+    ("science_nexus", 2, include_bytes!("../../../assets/sprites/megastructures/science_nexus_stage_2.png")),
+    ("science_nexus", 3, include_bytes!("../../../assets/sprites/megastructures/science_nexus_stage_3.png")),
+    ("jump_gate_network", 1, include_bytes!("../../../assets/sprites/megastructures/jump_gate_network_stage_1.png")),
+    ("jump_gate_network", 2, include_bytes!("../../../assets/sprites/megastructures/jump_gate_network_stage_2.png")),
+    ("orbital_habitat", 1, include_bytes!("../../../assets/sprites/megastructures/orbital_habitat_stage_1.png")),
+    ("orbital_habitat", 2, include_bytes!("../../../assets/sprites/megastructures/orbital_habitat_stage_2.png")),
+    ("matter_decompressor", 1, include_bytes!("../../../assets/sprites/megastructures/matter_decompressor_stage_1.png")),
+    ("matter_decompressor", 2, include_bytes!("../../../assets/sprites/megastructures/matter_decompressor_stage_2.png")),
+    ("matter_decompressor", 3, include_bytes!("../../../assets/sprites/megastructures/matter_decompressor_stage_3.png")),
+];
 
 // Event-Banner-Sprites (48x32 Pixelart PNGs)
 const EVENT_ANOMALY: &[u8] = include_bytes!("../../../assets/sprites/events/anomaly.png");
@@ -171,6 +190,7 @@ pub struct SpriteAtlas {
     race_portraits: BTreeMap<String, TextureHandle>,
     nebulae: Vec<TextureHandle>,
     mega_dyson_sphere: Option<TextureHandle>,
+    megastructures_staged: BTreeMap<(String, u8), TextureHandle>,
     event_anomaly: Option<TextureHandle>,
     event_ruins: Option<TextureHandle>,
     event_discovery: Option<TextureHandle>,
@@ -193,6 +213,13 @@ impl SpriteAtlas {
         for &(id, bytes) in RACE_PORTRAITS_EMBEDDED {
             if let Some(tex) = load_png_texture(ctx, &format!("race_{id}"), bytes) {
                 race_portraits.insert(id.to_string(), tex);
+            }
+        }
+
+        let mut megastructures_staged = BTreeMap::new();
+        for &(id, stage, bytes) in MEGASTRUCTURE_STAGED_SPRITES {
+            if let Some(tex) = load_png_texture(ctx, &format!("mega_{id}_s{stage}"), bytes) {
+                megastructures_staged.insert((id.to_string(), stage), tex);
             }
         }
 
@@ -234,6 +261,7 @@ impl SpriteAtlas {
             race_portraits,
             nebulae,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
+            megastructures_staged,
             event_anomaly: load_png_texture(ctx, "event_anomaly", EVENT_ANOMALY),
             event_ruins: load_png_texture(ctx, "event_ruins", EVENT_RUINS),
             event_discovery: load_png_texture(ctx, "event_discovery", EVENT_DISCOVERY),
@@ -325,6 +353,15 @@ impl SpriteAtlas {
     #[must_use]
     pub fn dyson_sphere(&self) -> Option<&TextureHandle> {
         self.mega_dyson_sphere.as_ref()
+    }
+
+    /// Liefert das 128x128 Baustufen-Pixelart-Sprite einer Megastruktur (M110).
+    #[must_use]
+    pub fn megastructure(&self, structure_id: &str, stage: u8) -> Option<&TextureHandle> {
+        let clamped = stage.max(1);
+        self.megastructures_staged
+            .get(&(structure_id.to_string(), clamped))
+            .or_else(|| self.megastructures_staged.get(&(structure_id.to_string(), 1)))
     }
 
     /// Liefert das Pixelart-Banner für ein Event.
@@ -446,6 +483,25 @@ mod tests {
         let dyson = image::load_from_memory_with_format(MEGA_DYSON_SPHERE, image::ImageFormat::Png)
             .expect("Dyson-PNG muss dekodierbar sein");
         assert_eq!((dyson.width(), dyson.height()), (32, 32));
+
+        // 100%-Abdeckung: Jede Megastruktur und jede Baustufe hat ein eigenes 128x128 Pixelart-PNG (M110)!
+        for m in &db.megastructures {
+            for st in &m.stages {
+                let found = MEGASTRUCTURE_STAGED_SPRITES
+                    .iter()
+                    .find(|&&(id, stage, _)| id == m.id.as_str() && stage == st.stage)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "Fehlendes 128x128 Megastruktur-Sprite für '{}' Stufe {}",
+                            m.id.as_str(),
+                            st.stage
+                        )
+                    });
+                let img = image::load_from_memory_with_format(found.2, image::ImageFormat::Png)
+                    .expect("Megastruktur-PNG muss dekodierbar sein");
+                assert_eq!((img.width(), img.height()), (128, 128));
+            }
+        }
 
         // 100%-Abdeckung: Jede Fraktion aus races.ron hat ein eigenes 96x96 Porträt-PNG (M48)!
         for r in &db.races {

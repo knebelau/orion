@@ -142,6 +142,9 @@ pub struct Empire {
     /// Freigeschaltete Aufstiegspfade (M68).
     #[serde(default)]
     pub ascension_perks: BTreeSet<AscensionPerk>,
+    /// Gewählter exklusiver 3-Stufen-Aufstiegspfad (M111).
+    #[serde(default)]
+    pub ascension_path: Option<(crate::politics::AscensionPath, u8)>,
     /// Entdeckte antike Relikte für passive Reichs-Modifikatoren (M70).
     #[serde(default)]
     pub unlocked_relics: BTreeSet<RelicId>,
@@ -172,6 +175,7 @@ impl Empire {
             influence: 0,
             traditions: BTreeMap::new(),
             ascension_perks: BTreeSet::new(),
+            ascension_path: None,
             unlocked_relics: BTreeSet::new(),
             active_resolutions: BTreeSet::new(),
             emblem: EmpireEmblem::default(),
@@ -196,6 +200,7 @@ impl Empire {
             influence: 0,
             traditions: BTreeMap::new(),
             ascension_perks: BTreeSet::new(),
+            ascension_path: None,
             unlocked_relics: BTreeSet::new(),
             active_resolutions: BTreeSet::new(),
             emblem: EmpireEmblem::default(),
@@ -249,6 +254,9 @@ impl Empire {
         }
         for perk in &self.ascension_perks {
             mods = combine_modifiers(mods, perk.modifiers());
+        }
+        if let Some((path, tier)) = self.ascension_path {
+            mods = combine_modifiers(mods, path.modifiers_for_tier(tier));
         }
         for relic in &self.unlocked_relics {
             mods = combine_modifiers(mods, relic.passive_modifiers());

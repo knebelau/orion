@@ -237,8 +237,23 @@ pub fn draw_system_view(
                 );
                 painter.circle_filled(star_center, 34.0_f32, s_col);
 
-                // Dyson-Sphäre um den Stern, falls vorhanden
+                // M110: 128x128 Baustufen-Pixelart-Megastruktur direkt in der System-Ansicht
                 if let Some(inst) = state.megastructures.get(&system_id) {
+                    if let Some(tex) =
+                        sprites.megastructure(inst.structure_id.as_str(), inst.completed_stage.max(1))
+                    {
+                        let m_center = if matches!(
+                            inst.structure_id.as_str(),
+                            "dyson_sphere" | "matter_decompressor" | "ringworld_sector"
+                        ) {
+                            star_center
+                        } else {
+                            Pos2::new(rect.max.x - 86.0, rect.min.y + 82.0)
+                        };
+                        let m_rect = Rect::from_center_size(m_center, Vec2::splat(112.0));
+                        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                        painter.image(tex.id(), m_rect, uv, Color32::WHITE);
+                    }
                     let ring_r = 42.0_f32 + f32::from(inst.completed_stage) * 3.0_f32;
                     painter.circle_stroke(
                         star_center,
