@@ -498,3 +498,29 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Untere Bildschirmhälfte: Kompakte Steuerung für Bevölkerung/Arbeiter-Zuweisung (Nahrung / Produktion / Forschung), aktuelle Bauwarteschlange und „Neues Gebäude bauen“-Auswahl.
 - **Kapselung:** Zeichenfunktion pro Slot so kapseln (`draw_building_slot`), dass Pixelart-Sprites aus `SpriteAtlas` direkt gerendert werden.
 - **Akzeptanzkriterium:** Baut man eine Fabrik oder Farm, erscheint sie nach Fertigstellung sofort sichtbar in der Planeten-Landschaft.
+
+---
+
+## [ ] M33: Pixelart für Planetenoberflächen & alle Gebäude
+**Status:** Offen
+**Ziel:** Jedes Planeten-Biom erhält ein eigenes Pixelart-Panorama und jedes Gebäude aus `buildings.ron` ein eigenes transparentes Pixelart-Sprite – gestochen scharf gerendert in `egui`.
+
+- **Pixelart-Spezifikation & Assets (`assets/sprites/`):**
+  - Einheitliche Retro-Sci-Fi-Farbpalette und konsistente Pixel-Größe (keine gemischten Auflösungen).
+  - **Planeten-Panoramen (`assets/sprites/biomes/<biome>.png`):**
+    - Feste Basis-Auflösung: `320x120` px (Seitenverhältnis ca. 8:3, enthält Himmel/Sterne, Horizont und Gelände).
+    - Je ein eigenes Panorama pro Biom (`terran.png`, `desert.png`, `arid.png`, `tundra.png`, `swamp.png`, `barren.png`, `toxic.png`, `radiated.png`, `ocean.png`, `gaia.png`).
+  - **Gebäude-Sprites (`assets/sprites/buildings/<building_id>.png`):**
+    - Feste Basis-Auflösung: `32x32` px, PNG mit transparentem Hintergrund.
+    - Dateiname entspricht exakt der `id` aus `assets/data/buildings.ron` (1:1-Zuordnung für jedes einzelne Gebäude).
+  - Deterministisches Generator-Skript (`tools/gen_sprites.py`), damit alle Sprites reproduzierbar im Repo liegen und später einzeln durch handgezeichnete PNGs ersetzt werden können.
+- **UI-Pipeline (`crates/moo-ui/src/sprites.rs`):**
+  - `SpriteAtlas` lädt alle PNGs beim Start via `include_bytes!` (WASM-sicher, kein `std::fs`) mit der `image`-Crate und cached sie als `egui::TextureHandle` mit `egui::TextureOptions::NEAREST`.
+  - Ganzzahlige Skalierung (Integer Scaling, z. B. 1x / 2x) für Gebäude-Sprites, damit keine verzerrten Pixel entstehen.
+- **Integration in die Planeten-Ansicht (M32):**
+  - Prozeduralen Landschafts-Hintergrund durch das passende `320x120` Biom-Panorama ersetzen.
+  - `draw_building_slot` rendert für jedes gebaute Gebäude das zugehörige 1:1-Pixelart-Sprite an seinem Slot (Orbit, Horizont, Ebene) inkl. Bodenschatten und Hover-Highlight.
+  - Auch in der Bauliste und Bauwarteschlange wird links neben dem Namen das `32x32`-Sprite als Icon angezeigt.
+- **Tests & Akzeptanzkriterium:**
+  - Automatisierter Test prüft: Für **jede** `building_id` in `assets/data/buildings.ron` und **jedes** Biom existiert eine valide, ladbare PNG-Datei im `SpriteAtlas` (100 % Abdeckung).
+  - `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` und `cargo clippy --workspace --all-targets -- -D warnings` laufen fehlerfrei durch.
