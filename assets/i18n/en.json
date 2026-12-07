@@ -658,5 +658,10 @@
   "save.btn.export_file": "Export Savegame (.json)",
   "save.btn.import_file": "Import Savegame (.json)",
   "save.msg.file_exported": "Savegame downloaded as '{file}'.",
-  "save.msg.file_imported": "JSON file read and savegame loaded."
+  "save.msg.file_imported": "JSON file read and savegame loaded.",
+  "save.err.no_window": "No browser window available.",
+  "save.err.storage_unavailable": "Browser storage (localStorage) unavailable.",
+  "save.err.storage_missing": "Browser storage (localStorage) missing.",
+  "save.err.write_failed": "Failed to write to localStorage.",
+  "save.err.read_failed": "Failed to read from localStorage."
 }

@@ -371,8 +371,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M25: Automatisierter Browser-Playtest & Bug-Hunt (Desktop & Mobile)
-**Status:** Offen
+## [x] M25: Automatisierter Browser-Playtest & Bug-Hunt (Desktop & Mobile)
+**Status:** Erledigt
 **Ziel:** Die KI startet das Spiel selbst im Browser, spielt eine Testpartie durch und behebt gefundene Bugs.
 
 - **Setup & Durchführung:**

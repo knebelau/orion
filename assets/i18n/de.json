@@ -658,5 +658,10 @@
   "save.btn.export_file": "Spielstand exportieren (.json)",
   "save.btn.import_file": "Spielstand importieren (.json)",
   "save.msg.file_exported": "Spielstand als '{file}' heruntergeladen.",
-  "save.msg.file_imported": "JSON-Datei eingelesen und Spielstand geladen."
+  "save.msg.file_imported": "JSON-Datei eingelesen und Spielstand geladen.",
+  "save.err.no_window": "Kein Browser-Fenster verfügbar.",
+  "save.err.storage_unavailable": "Browser-Speicher (localStorage) nicht verfügbar.",
+  "save.err.storage_missing": "Browser-Speicher (localStorage) fehlt.",
+  "save.err.write_failed": "Schreiben in localStorage fehlgeschlagen.",
+  "save.err.read_failed": "Lesen aus localStorage fehlgeschlagen."
 }
