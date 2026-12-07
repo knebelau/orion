@@ -388,8 +388,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M26: MoO2-Forschungsbaum & Vollständige Content-Datenbank (Data-Driven)
-**Status:** Offen
+## [x] M26: MoO2-Forschungsbaum & Vollständige Content-Datenbank (Data-Driven)
+**Status:** Erledigt
 **Ziel:** Alle klassischen MoO2-Inhalte als strukturierte Daten-Dateien ausbauen und den vollständigen MoO2-Forschungsbaum spielbar machen.
 
 - **Data (`assets/data/`):**

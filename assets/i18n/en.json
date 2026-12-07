@@ -663,5 +663,32 @@
   "save.err.storage_unavailable": "Browser storage (localStorage) unavailable.",
   "save.err.storage_missing": "Browser storage (localStorage) missing.",
   "save.err.write_failed": "Failed to write to localStorage.",
-  "save.err.read_failed": "Failed to read from localStorage."
+  "save.err.read_failed": "Failed to read from localStorage.",
+
+  "building.robo_miner_plant.name": "Robo-Miner Plant",
+  "building.robo_miner_plant.desc": "Autonomous deep-core excavators generate massive industrial output.",
+  "building.cloning_center.name": "Cloning Center",
+  "building.cloning_center.desc": "Boosts colony food supply and population growth potential.",
+  "building.galactic_currency_exchange.name": "Galactic Currency Exchange",
+  "building.galactic_currency_exchange.desc": "Central financial hub generating huge credit revenues.",
+  "building.planetary_shield_gen.name": "Planetary Shield Generator",
+  "building.planetary_shield_gen.desc": "Envelopes the entire colony in a protective force barrier.",
+  "building.star_fortress.name": "Star Fortress",
+  "building.star_fortress.desc": "Colossal orbital citadel with supreme industrial and defensive power.",
+  "building.artemis_system_net.name": "Artemis System Net",
+  "building.artemis_system_net.desc": "Autonomous orbital mine and sensor network for system-wide security.",
+
+  "weapon.mass_driver.name": "Mass Driver",
+  "weapon.plasma_cannon.name": "Plasma Cannon",
+  "weapon.ion_pulse_cannon.name": "Ion Pulse Cannon",
+  "weapon.merculite_missile.name": "Merculite Missile",
+  "weapon.antimatter_torpedo.name": "Antimatter Torpedo",
+  "weapon.stellar_converter.name": "Stellar Converter",
+
+  "system.battle_pods.name": "Battle Pods",
+  "system.battle_pods.desc": "Modular combat pods providing extra structural resilience and initiative.",
+  "system.cloaking_device.name": "Cloaking Device",
+  "system.cloaking_device.desc": "Renders the vessel nearly invisible to sensors (+30% evasion).",
+  "system.damper_field.name": "Damper Field",
+  "system.damper_field.desc": "Absorbs massive amounts of incoming weapon energy on capital ships."
 }

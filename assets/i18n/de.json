@@ -663,5 +663,32 @@
   "save.err.storage_unavailable": "Browser-Speicher (localStorage) nicht verfügbar.",
   "save.err.storage_missing": "Browser-Speicher (localStorage) fehlt.",
   "save.err.write_failed": "Schreiben in localStorage fehlgeschlagen.",
-  "save.err.read_failed": "Lesen aus localStorage fehlgeschlagen."
+  "save.err.read_failed": "Lesen aus localStorage fehlgeschlagen.",
+
+  "building.robo_miner_plant.name": "Robo-Bergwerk",
+  "building.robo_miner_plant.desc": "Autonome Tiefenbohrer fördern enorme Industriemengen.",
+  "building.cloning_center.name": "Klonzentrum",
+  "building.cloning_center.desc": "Steigert Nahrungsversorgung und Wachstumspotenzial der Kolonie.",
+  "building.galactic_currency_exchange.name": "Galaktische Börse",
+  "building.galactic_currency_exchange.desc": "Zentraler Finanzknotenpunkt mit massiven Steuereinnahmen.",
+  "building.planetary_shield_gen.name": "Planetarer Schildgenerator",
+  "building.planetary_shield_gen.desc": "Umhüllt die gesamte Kolonie mit einem schützenden Kraftfeld.",
+  "building.star_fortress.name": "Sternenfestung",
+  "building.star_fortress.desc": "Gigantische Orbitalzitadelle mit maximaler Produktions- und Verteidigungskraft.",
+  "building.artemis_system_net.name": "Artemis-Systemnetz",
+  "building.artemis_system_net.desc": "Autonomes Minen- und Sensornetzwerk für systemweite Sicherheit.",
+
+  "weapon.mass_driver.name": "Massebeschleuniger",
+  "weapon.plasma_cannon.name": "Plasmakanone",
+  "weapon.ion_pulse_cannon.name": "Ionen-Impulskanone",
+  "weapon.merculite_missile.name": "Merculit-Rakete",
+  "weapon.antimatter_torpedo.name": "Antimaterie-Torpedo",
+  "weapon.stellar_converter.name": "Sternenkonverter",
+
+  "system.battle_pods.name": "Kampfmodule",
+  "system.battle_pods.desc": "Modulare Gefechtskapseln für verstärkte Struktur und Initiative.",
+  "system.cloaking_device.name": "Tarnvorrichtung",
+  "system.cloaking_device.desc": "Macht das Schiff für Sensoren nahezu unsichtbar (+30% Ausweichen).",
+  "system.damper_field.name": "Dämpfungsfeld",
+  "system.damper_field.desc": "Absorbiert gewaltige Energiemengen und schützt Großkampfschiffe."
 }
