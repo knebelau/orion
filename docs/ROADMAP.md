@@ -922,8 +922,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M65: Konvoi-Eskorten, Piraten-Überfälle & Lieferverträge
-**Status:** Offen
+## [x] M65: Konvoi-Eskorten, Piraten-Überfälle & Lieferverträge
+**Status:** Erledigt
 **Ziel:** Ungeschützte Handelsrouten können von Piraten oder Kriegsgegnern überfallen werden; eigene Kriegsschiffe lassen sich als Eskorte zuteilen; KI-Reiche bieten zeitlich begrenzte Lieferverträge gegen Credits & diplomatisches Vertrauen.
 
 ---

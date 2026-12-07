@@ -479,7 +479,53 @@ impl EventLog {
                 | GameEvent::TerraformQueued { .. }
                 | GameEvent::AutoExploreToggled { .. }
                 | GameEvent::TradeRouteCreated { .. }
-                | GameEvent::TradeRouteCancelled { .. } => None,
+                | GameEvent::TradeRouteCancelled { .. }
+                | GameEvent::TradeEscortAssigned { .. } => None,
+                GameEvent::TradeRouteRaided {
+                    good_id,
+                    by_war_enemy,
+                    ..
+                } => Some(LogEntry::Keyed {
+                    key: if *by_war_enemy {
+                        "events.log.trade_route_raided_war"
+                    } else {
+                        "events.log.trade_route_raided_pirates"
+                    },
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("good", good_id.as_str().to_string()),
+                    ],
+                }),
+                GameEvent::DeliveryContractOffered {
+                    good_id,
+                    quantity,
+                    reward_credits,
+                    ..
+                } => Some(LogEntry::Keyed {
+                    key: "events.log.delivery_contract_offered",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("qty", quantity.to_string()),
+                        ("good", good_id.as_str().to_string()),
+                        ("credits", reward_credits.to_string()),
+                    ],
+                }),
+                GameEvent::DeliveryContractFulfilled {
+                    good_id,
+                    quantity,
+                    reward_credits,
+                    reward_trust,
+                    ..
+                } => Some(LogEntry::Keyed {
+                    key: "events.log.delivery_contract_fulfilled",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("qty", quantity.to_string()),
+                        ("good", good_id.as_str().to_string()),
+                        ("credits", reward_credits.to_string()),
+                        ("trust", reward_trust.to_string()),
+                    ],
+                }),
                 GameEvent::PlanetTerraformed {
                     planet_id,
                     new_biome,

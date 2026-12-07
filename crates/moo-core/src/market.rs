@@ -4,9 +4,11 @@ use rand::{rngs::StdRng, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    colony::ColonyId,
+    colony::{ColonyId, EmpireId},
     command::{GameError, GameEvent},
     data::{BuildingId, GameDatabase},
+    diplomacy::DiplomaticStance,
+    fleet::FleetId,
     galaxy::{Biome, MineralRichness, SystemId},
     state::GameState,
 };
@@ -20,11 +22,26 @@ const fn default_next_route_id() -> u32 {
     1
 }
 
+const fn default_next_contract_id() -> u32 {
+    1
+}
+
+/// Basis-Überfallchance (%) pro Runde für ungeschützte Handelsrouten (M65).
+pub const BASE_PIRATE_RAID_CHANCE_PCT: u32 = 15;
+/// Erhöhte Überfallchance (%) pro Runde während eines Krieges (M65).
+pub const WAR_RAID_CHANCE_PCT: u32 = 30;
+/// Maximale Anzahl gleichzeitig aktiver KI-Lieferverträge (M65).
+pub const MAX_ACTIVE_DELIVERY_CONTRACTS: usize = 2;
+
 /// Eindeutige ID einer interstellaren Handelsroute (M63).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct TradeRouteId(pub u32);
 
-/// Feste interstellare Warenroute zwischen zwei eigenen Kolonien (M63).
+/// Eindeutige ID eines KI-Liefervertrags (M65).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct DeliveryContractId(pub u32);
+
+/// Feste interstellare Warenroute zwischen zwei eigenen Kolonien (M63/M65).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TradeRoute {
     pub id: TradeRouteId,
@@ -32,6 +49,22 @@ pub struct TradeRoute {
     pub to_colony: ColonyId,
     pub good_id: GoodId,
     pub freighters_assigned: u32,
+    /// Optionale eigene Kriegsflotte als Konvoi-Eskorte (schützt vor Überfällen, M65).
+    #[serde(default)]
+    pub escort_fleet: Option<FleetId>,
+}
+
+/// Zeitlich begrenzter Liefervertrag eines KI-Reichs gegen Credits & Vertrauen (M65).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeliveryContract {
+    pub id: DeliveryContractId,
+    pub issuer_empire: EmpireId,
+    pub issuer_name: String,
+    pub good_id: GoodId,
+    pub quantity: u32,
+    pub reward_credits: i32,
+    pub reward_trust: i32,
+    pub turns_remaining: u32,
 }
 
 /// Typisierte Güter-ID aus `assets/data/goods.json`.
@@ -81,6 +114,11 @@ pub struct MarketState {
     pub trade_routes: Vec<TradeRoute>,
     #[serde(default = "default_next_route_id")]
     pub next_route_id: u32,
+    /// Zeitlich begrenzte Lieferverträge von KI-Reichen (M65).
+    #[serde(default)]
+    pub contracts: Vec<DeliveryContract>,
+    #[serde(default = "default_next_contract_id")]
+    pub next_contract_id: u32,
 }
 
 impl Default for MarketState {
@@ -91,6 +129,8 @@ impl Default for MarketState {
             wandering_trader: None,
             trade_routes: Vec::new(),
             next_route_id: 1,
+            contracts: Vec::new(),
+            next_contract_id: 1,
         }
     }
 }
@@ -263,6 +303,7 @@ pub fn create_trade_route(
         to_colony,
         good_id: good_id.clone(),
         freighters_assigned: freighters,
+        escort_fleet: None,
     });
 
     Ok(vec![GameEvent::TradeRouteCreated {
@@ -291,6 +332,124 @@ pub fn cancel_trade_route(
     };
     state.market.trade_routes.remove(pos);
     Ok(vec![GameEvent::TradeRouteCancelled { route_id }])
+}
+
+/// Prüft, ob eine Spieler-Flotte mindestens ein bewaffnetes Kriegsschiff enthält (M65).
+#[must_use]
+pub fn fleet_has_combat_ship(state: &GameState, fleet_id: FleetId) -> bool {
+    state
+        .fleets
+        .iter()
+        .find(|f| f.id == fleet_id && f.owner == state.empire.id)
+        .is_some_and(|fleet| fleet.ships.iter().any(|ship| ship.attack > 0))
+}
+
+/// Weist einer Handelsroute eine eigene Kriegsflotte als Eskorte zu oder entfernt sie (M65).
+pub fn assign_trade_escort(
+    state: &mut GameState,
+    route_id: TradeRouteId,
+    fleet_id: Option<FleetId>,
+) -> Result<Vec<GameEvent>, GameError> {
+    if !state.market.trade_routes.iter().any(|r| r.id == route_id) {
+        return Err(GameError::InvalidCommand(format!(
+            "Handelsroute {:?} nicht gefunden.",
+            route_id
+        )));
+    }
+    if let Some(fid) = fleet_id {
+        if !fleet_has_combat_ship(state, fid) {
+            return Err(GameError::InvalidCommand(
+                "Eskorte erfordert eine eigene Flotte mit mindestens einem bewaffneten Kriegsschiff."
+                    .to_string(),
+            ));
+        }
+        // Falls die Flotte bereits eine andere Route eskortiert, dort abziehen.
+        for route in &mut state.market.trade_routes {
+            if route.escort_fleet == Some(fid) {
+                route.escort_fleet = None;
+            }
+        }
+    }
+    if let Some(route) = state
+        .market
+        .trade_routes
+        .iter_mut()
+        .find(|r| r.id == route_id)
+    {
+        route.escort_fleet = fleet_id;
+    }
+    Ok(vec![GameEvent::TradeEscortAssigned { route_id, fleet_id }])
+}
+
+/// Erfüllt einen offenen KI-Liefervertrag gegen Credits und diplomatisches Vertrauen (M65).
+pub fn fulfill_delivery_contract(
+    state: &mut GameState,
+    contract_id: DeliveryContractId,
+) -> Result<Vec<GameEvent>, GameError> {
+    let Some(pos) = state
+        .market
+        .contracts
+        .iter()
+        .position(|c| c.id == contract_id)
+    else {
+        return Err(GameError::InvalidCommand(format!(
+            "Liefervertrag {:?} nicht gefunden.",
+            contract_id
+        )));
+    };
+    let contract = state.market.contracts[pos].clone();
+
+    let at_war = state
+        .relations
+        .iter()
+        .any(|r| r.empire_id == contract.issuer_empire && r.stance == DiplomaticStance::War);
+    if at_war {
+        return Err(GameError::InvalidCommand(
+            "Lieferverträge können im Kriegszustand nicht erfüllt werden.".to_string(),
+        ));
+    }
+
+    let stock = state.market.stock(&contract.good_id);
+    if stock < contract.quantity {
+        return Err(GameError::InvalidCommand(format!(
+            "Nicht genügend Waren im Lager ({stock} vorhanden, {} benötigt).",
+            contract.quantity
+        )));
+    }
+
+    if let Some(entry) = state.market.stockpile.get_mut(&contract.good_id) {
+        *entry = entry.saturating_sub(contract.quantity);
+    }
+    state.empire.credits += contract.reward_credits;
+    if let Some(rel) = state
+        .relations
+        .iter_mut()
+        .find(|r| r.empire_id == contract.issuer_empire)
+    {
+        rel.trust = (rel.trust + contract.reward_trust).clamp(-100, 100);
+    }
+    state.market.contracts.remove(pos);
+
+    Ok(vec![GameEvent::DeliveryContractFulfilled {
+        contract_id: contract.id,
+        issuer_empire: contract.issuer_empire,
+        good_id: contract.good_id,
+        quantity: contract.quantity,
+        reward_credits: contract.reward_credits,
+        reward_trust: contract.reward_trust,
+    }])
+}
+
+fn deterministic_roll_pct(seed: u64, turn: u32, salt: u64) -> u32 {
+    let mut x = seed
+        ^ (u64::from(turn).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        ^ (salt.wrapping_mul(0xBF58_476D_1CE4_E5B9));
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 27;
+    x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    (x % 100) as u32
 }
 
 /// Führt am Rundenende Rohstoff-Förderung, Produktionsketten, Handelsrouten & Wanderhändler aus.
@@ -372,7 +531,7 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> (i32, Ve
         }
     }
 
-    // 2a. Interstellare Handelsrouten (M63): Waren liefern & Zolleinnahmen berechnen.
+    // 2a. Interstellare Handelsrouten (M63/M65): Eskorten prüfen, Überfälle auswerten, Waren & Credits liefern.
     let owned_colonies: std::collections::BTreeSet<ColonyId> = state
         .colonies
         .iter()
@@ -383,16 +542,57 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> (i32, Ve
         .market
         .trade_routes
         .retain(|r| owned_colonies.contains(&r.from_colony) && owned_colonies.contains(&r.to_colony));
-    let route_deliveries: Vec<(GoodId, u32)> = state
-        .market
-        .trade_routes
+
+    // Ungültige/zerstörte Eskorten bereinigen
+    let valid_escorts: std::collections::BTreeSet<FleetId> = state
+        .fleets
         .iter()
-        .map(|r| (r.good_id.clone(), r.freighters_assigned))
+        .filter(|f| f.owner == player_id && fleet_has_combat_ship(state, f.id))
+        .map(|f| f.id)
         .collect();
+    for route in &mut state.market.trade_routes {
+        if let Some(fid) = route.escort_fleet {
+            if !valid_escorts.contains(&fid) {
+                route.escort_fleet = None;
+            }
+        }
+    }
+
+    let at_war_with_any = state
+        .relations
+        .iter()
+        .any(|r| r.stance == DiplomaticStance::War);
+    let raid_chance = if at_war_with_any {
+        WAR_RAID_CHANCE_PCT
+    } else {
+        BASE_PIRATE_RAID_CHANCE_PCT
+    };
+
+    let mut route_deliveries: Vec<(GoodId, u32)> = Vec::new();
+    let mut trade_route_credits = 0_i32;
+    for route in &state.market.trade_routes {
+        let raided = route.escort_fleet.is_none()
+            && state.turn >= 2
+            && deterministic_roll_pct(
+                state.seed,
+                state.turn,
+                u64::from(route.id.0).wrapping_add(0x5A17_0001),
+            ) < raid_chance;
+        if raided {
+            events.push(GameEvent::TradeRouteRaided {
+                route_id: route.id,
+                good_id: route.good_id.clone(),
+                by_war_enemy: at_war_with_any,
+            });
+        } else {
+            route_deliveries.push((route.good_id.clone(), route.freighters_assigned));
+            trade_route_credits +=
+                (route.freighters_assigned as i32) * TRADE_ROUTE_CREDITS_PER_FREIGHTER;
+        }
+    }
     for (gid, qty) in route_deliveries {
         add_capped(&mut state.market.stockpile, &gid, qty);
     }
-    let trade_route_credits = state.market.trade_route_credits_per_turn();
 
     // 2b. Bevölkerungsstufen & Konsumgüter-Bedürfnisse der Spieler-Kolonien versorgen (M62).
     // Spezialisten (Pop >= 6) verbrauchen Bio-Masse + Luxusgüter; Elite (Pop >= 10) Luxusgüter + Mikrochips.
@@ -474,6 +674,67 @@ pub fn advance_market_turn(state: &mut GameState, db: &GameDatabase) -> (i32, Ve
                 discount_pct: 30,
             });
         }
+    }
+
+    // 5. KI-Lieferverträge aktualisieren & deterministisch neu anbieten (M65)
+    let peaceful_ai: Vec<(EmpireId, String)> = state
+        .ai_empires
+        .iter()
+        .filter(|ai| {
+            let alive = state.colonies.iter().any(|c| c.owner == ai.id);
+            let war = state
+                .relations
+                .iter()
+                .any(|r| r.empire_id == ai.id && r.stance == DiplomaticStance::War);
+            alive && !war
+        })
+        .map(|ai| (ai.id, ai.name.clone()))
+        .collect();
+
+    state.market.contracts.retain_mut(|c| {
+        let issuer_ok = peaceful_ai.iter().any(|(id, _)| *id == c.issuer_empire);
+        if !issuer_ok || c.turns_remaining <= 1 {
+            false
+        } else {
+            c.turns_remaining -= 1;
+            true
+        }
+    });
+
+    if state.turn >= 2
+        && !peaceful_ai.is_empty()
+        && !db.goods.is_empty()
+        && state.market.contracts.len() < MAX_ACTIVE_DELIVERY_CONTRACTS
+        && deterministic_roll_pct(state.seed, state.turn, 0xC047_8AC7) < 35
+    {
+        let ai_idx =
+            (deterministic_roll_pct(state.seed, state.turn, 0xC047_8AC8) as usize) % peaceful_ai.len();
+        let (issuer_empire, issuer_name) = peaceful_ai[ai_idx].clone();
+        let g_idx =
+            (deterministic_roll_pct(state.seed, state.turn, 0xC047_8AC9) as usize) % db.goods.len();
+        let good_def = &db.goods[g_idx];
+        let quantity = 4 + (deterministic_roll_pct(state.seed, state.turn, 0xC047_8ACA) % 5);
+        let unit_price = state.market.buy_price(good_def);
+        let reward_credits = ((unit_price * (quantity as i32) * 140) / 100).max(20);
+        let contract_id = DeliveryContractId(state.market.next_contract_id.max(1));
+        state.market.next_contract_id = contract_id.0.saturating_add(1);
+        state.market.contracts.push(DeliveryContract {
+            id: contract_id,
+            issuer_empire,
+            issuer_name,
+            good_id: good_def.id.clone(),
+            quantity,
+            reward_credits,
+            reward_trust: 10,
+            turns_remaining: 6,
+        });
+        events.push(GameEvent::DeliveryContractOffered {
+            contract_id,
+            issuer_empire,
+            good_id: good_def.id.clone(),
+            quantity,
+            reward_credits,
+        });
     }
 
     (trade_route_credits, events)
@@ -729,5 +990,117 @@ mod tests {
             state.market.stock(&GoodId("holo_matrices".to_string())) >= 1,
             "Quantum Institute must produce Tier-3 holo_matrices from microchips + luxury_goods"
         );
+    }
+
+    #[test]
+    fn trade_route_escorts_prevent_raids_and_delivery_contracts_reward_credits_and_trust() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("db");
+        let mut state = GameState::new(42);
+        let player_id = state.empire.id;
+
+        // Zweite Spieler-Kolonie anlegen
+        let mut second = state.colonies[0].clone();
+        second.id = ColonyId(99);
+        second.owner = player_id;
+        state.colonies.push(second);
+        state.empire.freighters = 4;
+
+        let home_col_id = state.colonies[0].id;
+        let evs = create_trade_route(
+            &mut state,
+            &db,
+            home_col_id,
+            ColonyId(99),
+            GoodId("alloys".to_string()),
+            2,
+        )
+        .expect("create route");
+        let route_id = evs
+            .iter()
+            .find_map(|e| match e {
+                GameEvent::TradeRouteCreated { route_id, .. } => Some(*route_id),
+                _ => None,
+            })
+            .expect("route id");
+
+        // Unbewaffnete Flotte (Kolonieschiff) darf keine Eskorte sein
+        let unarmed_fleet = state
+            .fleets
+            .iter()
+            .find(|f| f.owner == player_id && !fleet_has_combat_ship(&state, f.id))
+            .map(|f| f.id);
+        if let Some(uf) = unarmed_fleet {
+            assert!(assign_trade_escort(&mut state, route_id, Some(uf)).is_err());
+        }
+
+        // Bewaffnete Startflotte (Späher mit Laser) als Eskorte zuweisen -> schützt über 20 Runden
+        let combat_fleet = state
+            .fleets
+            .iter()
+            .find(|f| f.owner == player_id && fleet_has_combat_ship(&state, f.id))
+            .map(|f| f.id)
+            .expect("armed starter fleet");
+        assign_trade_escort(&mut state, route_id, Some(combat_fleet)).expect("assign escort");
+        for t in 2..=20 {
+            state.turn = t;
+            let (cr, turn_evs) = advance_market_turn(&mut state, &db);
+            assert_eq!(cr, 2 * TRADE_ROUTE_CREDITS_PER_FREIGHTER);
+            assert!(
+                !turn_evs
+                    .iter()
+                    .any(|e| matches!(e, GameEvent::TradeRouteRaided { .. })),
+                "Escorted route must never be raided"
+            );
+        }
+
+        // Eskorte entfernen -> ungeschützte Route wird innerhalb von 30 Runden deterministisch überfallen
+        assign_trade_escort(&mut state, route_id, None).expect("remove escort");
+        let mut saw_raid = false;
+        let mut saw_contract = !state.market.contracts.is_empty();
+        for t in 21..=60 {
+            state.turn = t;
+            let (_, turn_evs) = advance_market_turn(&mut state, &db);
+            if turn_evs
+                .iter()
+                .any(|e| matches!(e, GameEvent::TradeRouteRaided { .. }))
+            {
+                saw_raid = true;
+            }
+            if !state.market.contracts.is_empty() {
+                saw_contract = true;
+            }
+            if saw_raid && !state.market.contracts.is_empty() {
+                break;
+            }
+        }
+        assert!(saw_raid, "Unescorted route should face deterministic pirate raids");
+        assert!(saw_contract, "Peaceful AI empire should offer delivery contracts");
+
+        // Einen offenen Liefervertrag erfüllen -> Waren abgezogen, Credits + Vertrauen erhöht
+        let contract = state.market.contracts[0].clone();
+        state
+            .market
+            .stockpile
+            .insert(contract.good_id.clone(), contract.quantity + 2);
+        let credits_before = state.empire.credits;
+        let trust_before = state
+            .relations
+            .iter()
+            .find(|r| r.empire_id == contract.issuer_empire)
+            .map_or(0, |r| r.trust);
+
+        fulfill_delivery_contract(&mut state, contract.id).expect("fulfill contract");
+        assert_eq!(
+            state.empire.credits,
+            credits_before + contract.reward_credits
+        );
+        let trust_after = state
+            .relations
+            .iter()
+            .find(|r| r.empire_id == contract.issuer_empire)
+            .map_or(0, |r| r.trust);
+        assert_eq!(trust_after, (trust_before + contract.reward_trust).clamp(-100, 100));
+        assert_eq!(state.market.stock(&contract.good_id), 2);
     }
 }

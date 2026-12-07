@@ -67,8 +67,10 @@ pub use leaders::{
     MAX_LEADER_LEVEL,
 };
 pub use market::{
-    GoodDef, GoodId, MarketState, TradeRoute, TradeRouteId, WanderingTrader, MAX_GOOD_STORAGE,
-    TRADE_ROUTE_CREDITS_PER_FREIGHTER,
+    fleet_has_combat_ship, DeliveryContract, DeliveryContractId, GoodDef, GoodId, MarketState,
+    TradeRoute, TradeRouteId, WanderingTrader, BASE_PIRATE_RAID_CHANCE_PCT,
+    MAX_ACTIVE_DELIVERY_CONTRACTS, MAX_GOOD_STORAGE, TRADE_ROUTE_CREDITS_PER_FREIGHTER,
+    WAR_RAID_CHANCE_PCT,
 };
 pub use megastructures::{
     MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
@@ -601,6 +603,12 @@ impl GameEngine {
             ),
             GameCommand::CancelTradeRoute { route_id } => {
                 market::cancel_trade_route(&mut self.state, route_id)
+            }
+            GameCommand::AssignTradeEscort { route_id, fleet_id } => {
+                market::assign_trade_escort(&mut self.state, route_id, fleet_id)
+            }
+            GameCommand::FulfillDeliveryContract { contract_id } => {
+                market::fulfill_delivery_contract(&mut self.state, contract_id)
             }
             GameCommand::StartMegastructure {
                 system_id,

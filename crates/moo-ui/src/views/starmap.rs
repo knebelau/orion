@@ -567,8 +567,9 @@ fn draw_nebulae_and_wormholes(
         }
     }
 
-    // M63: Aktive interstellare Handelsrouten & Frachter-Konvois in warmem Gold zeichnen.
-    let trade_stroke = Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 205, 85, 115));
+    // M63/M65: Aktive interstellare Handelsrouten & Frachter-Konvois zeichnen (eskortiert in Cyan-Gold).
+    let unescorted_stroke = Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 205, 85, 115));
+    let escorted_stroke = Stroke::new(1.8_f32, Color32::from_rgba_unmultiplied(110, 235, 210, 145));
     for route in &state.market.trade_routes {
         let from_sys = state
             .colonies
@@ -584,7 +585,15 @@ fn draw_nebulae_and_wormholes(
             if a.id != b.id {
                 let p0 = camera.world_to_screen(Pos2::new(a.x, a.y), rect);
                 let p1 = camera.world_to_screen(Pos2::new(b.x, b.y), rect);
-                painter.line_segment([p0, p1], trade_stroke);
+                let is_escorted = route.escort_fleet.is_some();
+                painter.line_segment(
+                    [p0, p1],
+                    if is_escorted {
+                        escorted_stroke
+                    } else {
+                        unescorted_stroke
+                    },
+                );
                 let phase = ((state.turn as f32) * 0.27 + (route.id.0 as f32) * 0.31)
                     .fract()
                     .clamp(0.15, 0.85);
@@ -596,10 +605,15 @@ fn draw_nebulae_and_wormholes(
                     convoy_pos + Vec2::new(0.0, r),
                     convoy_pos + Vec2::new(-r, 0.0),
                 ];
+                let convoy_fill = if is_escorted {
+                    Color32::from_rgb(125, 240, 215)
+                } else {
+                    Color32::from_rgb(255, 215, 85)
+                };
                 painter.add(egui::Shape::convex_polygon(
                     diamond,
-                    Color32::from_rgb(255, 215, 85),
-                    Stroke::new(1.0_f32, Color32::from_rgb(65, 45, 12)),
+                    convoy_fill,
+                    Stroke::new(1.0_f32, Color32::from_rgb(35, 45, 50)),
                 ));
             }
         }

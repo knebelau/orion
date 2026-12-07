@@ -12,7 +12,7 @@ use crate::{
     fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{Biome, PlanetId, SystemId},
     leaders::{LeaderAssignment, LeaderId},
-    market::{GoodId, TradeRouteId},
+    market::{DeliveryContractId, GoodId, TradeRouteId},
     megastructures::MegastructureId,
     state::GameResult,
 };
@@ -189,6 +189,13 @@ pub enum GameCommand {
     },
     /// Beendet eine bestehende interstellare Handelsroute und gibt Frachter frei (M63).
     CancelTradeRoute { route_id: TradeRouteId },
+    /// Weist einer Handelsroute eine eigene Kriegsflotte als Eskorte zu oder entfernt sie (M65).
+    AssignTradeEscort {
+        route_id: TradeRouteId,
+        fleet_id: Option<FleetId>,
+    },
+    /// Erfüllt einen offenen KI-Liefervertrag gegen Credits und Vertrauen (M65).
+    FulfillDeliveryContract { contract_id: DeliveryContractId },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -490,6 +497,34 @@ pub enum GameEvent {
     },
     /// Eine interstellare Handelsroute wurde beendet (M63).
     TradeRouteCancelled { route_id: TradeRouteId },
+    /// Einer Handelsroute wurde eine Eskorte zugewiesen oder entzogen (M65).
+    TradeEscortAssigned {
+        route_id: TradeRouteId,
+        fleet_id: Option<FleetId>,
+    },
+    /// Eine ungeschützte Handelsroute wurde von Piraten oder Kriegsgegnern überfallen (M65).
+    TradeRouteRaided {
+        route_id: TradeRouteId,
+        good_id: GoodId,
+        by_war_enemy: bool,
+    },
+    /// Ein KI-Reich hat einen zeitlich begrenzten Liefervertrag angeboten (M65).
+    DeliveryContractOffered {
+        contract_id: DeliveryContractId,
+        issuer_empire: EmpireId,
+        good_id: GoodId,
+        quantity: u32,
+        reward_credits: i32,
+    },
+    /// Ein KI-Liefervertrag wurde erfolgreich erfüllt (M65).
+    DeliveryContractFulfilled {
+        contract_id: DeliveryContractId,
+        issuer_empire: EmpireId,
+        good_id: GoodId,
+        quantity: u32,
+        reward_credits: i32,
+        reward_trust: i32,
+    },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

@@ -199,6 +199,15 @@ pub fn draw_market_window(
                     })
                     .collect();
 
+                let combat_fleets: Vec<(moo_core::FleetId, String)> = state
+                    .fleets
+                    .iter()
+                    .filter(|f| {
+                        f.owner == state.empire.id && moo_core::fleet_has_combat_ship(state, f.id)
+                    })
+                    .map(|f| (f.id, format!("#{} ({}x)", f.id.0, f.ships.len())))
+                    .collect();
+
                 if state.market.trade_routes.is_empty() {
                     ui.weak(i18n.t("market.routes.empty"));
                 } else {
@@ -216,6 +225,15 @@ pub fn draw_market_window(
                             .map_or_else(|| route.good_id.as_str().to_string(), |g| g.name.clone());
                         let cr_gain = (route.freighters_assigned as i32)
                             * moo_core::TRADE_ROUTE_CREDITS_PER_FREIGHTER;
+                        let escort_label = route.escort_fleet.map_or_else(
+                            || i18n.t("market.routes.no_escort").to_string(),
+                            |fid| {
+                                combat_fleets
+                                    .iter()
+                                    .find(|(id, _)| *id == fid)
+                                    .map_or_else(|| format!("#{}", fid.0), |(_, n)| n.clone())
+                            },
+                        );
                         egui::Frame::group(ui.style()).show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.colored_label(
@@ -226,6 +244,17 @@ pub fn draw_market_window(
                                     "· {} (+{}/R., +{} Cr/R.)",
                                     good_name, route.freighters_assigned, cr_gain
                                 ));
+                                if route.escort_fleet.is_some() {
+                                    ui.colored_label(
+                                        Color32::from_rgb(110, 235, 175),
+                                        i18n.t("market.routes.escorted"),
+                                    );
+                                } else {
+                                    ui.colored_label(
+                                        Color32::from_rgb(245, 175, 85),
+                                        i18n.t("market.routes.unescorted"),
+                                    );
+                                }
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
@@ -235,6 +264,30 @@ pub fn draw_market_window(
                                         {
                                             command = Some(GameCommand::CancelTradeRoute {
                                                 route_id: route.id,
+                                            });
+                                        }
+                                        let mut chosen_escort = route.escort_fleet;
+                                        egui::ComboBox::from_id_salt(("route_escort", route.id.0))
+                                            .selected_text(escort_label)
+                                            .width(105.0)
+                                            .show_ui(ui, |ui| {
+                                                ui.selectable_value(
+                                                    &mut chosen_escort,
+                                                    None,
+                                                    i18n.t("market.routes.no_escort"),
+                                                );
+                                                for (fid, label) in &combat_fleets {
+                                                    ui.selectable_value(
+                                                        &mut chosen_escort,
+                                                        Some(*fid),
+                                                        label,
+                                                    );
+                                                }
+                                            });
+                                        if chosen_escort != route.escort_fleet {
+                                            command = Some(GameCommand::AssignTradeEscort {
+                                                route_id: route.id,
+                                                fleet_id: chosen_escort,
                                             });
                                         }
                                     },
@@ -303,6 +356,62 @@ pub fn draw_market_window(
                         }
                     });
                     ui.ctx().data_mut(|d| d.insert_temp(draft_key, draft));
+                }
+
+                // M65: KI-Lieferverträge
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(i18n.t("market.contracts.heading"))
+                        .strong()
+                        .color(Color32::from_rgb(255, 215, 95)),
+                );
+                ui.add_space(4.0);
+                if state.market.contracts.is_empty() {
+                    ui.weak(i18n.t("market.contracts.empty"));
+                } else {
+                    for contract in &state.market.contracts {
+                        let good_name = db
+                            .good(&contract.good_id)
+                            .map_or_else(|| contract.good_id.as_str().to_string(), |g| g.name.clone());
+                        let stock = state.market.stock(&contract.good_id);
+                        let can_deliver = stock >= contract.quantity;
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(i18n.tf(
+                                    "market.contracts.row",
+                                    &[
+                                        ("issuer", &contract.issuer_name),
+                                        ("qty", &contract.quantity.to_string()),
+                                        ("good", &good_name),
+                                        ("credits", &contract.reward_credits.to_string()),
+                                        ("trust", &contract.reward_trust.to_string()),
+                                        ("turns", &contract.turns_remaining.to_string()),
+                                    ],
+                                ));
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .add_enabled(
+                                                can_deliver,
+                                                theme::primary_button(
+                                                    i18n.t("market.contracts.deliver"),
+                                                    12.0,
+                                                ),
+                                            )
+                                            .clicked()
+                                        {
+                                            command = Some(GameCommand::FulfillDeliveryContract {
+                                                contract_id: contract.id,
+                                            });
+                                        }
+                                    },
+                                );
+                            });
+                        });
+                    }
                 }
             });
         });
