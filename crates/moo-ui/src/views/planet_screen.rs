@@ -37,7 +37,7 @@ pub fn draw_planet_screen(
     let current_idx = player_colonies.iter().position(|id| *id == colony_id);
 
     let layout = UiLayout::from_ctx(ctx);
-    let modal_size = layout.modal_size(960.0, 680.0);
+    let modal_size = layout.modal_size(1020.0, 740.0);
 
     let mut command = None;
     let mut close_clicked = false;
@@ -587,8 +587,129 @@ fn biome_panorama_palette(biome: moo_core::Biome) -> (Color32, Color32, Color32)
     }
 }
 
-/// Gekapselte Slot-Zeichenfunktion für ein Gebäude in der Planeten-Landschaft (M32/M33).
-/// Nutzt ganzzahlige Skalierung (`scale` × 32 px), Bodenschatten und Hover-/Auswahl-Highlight.
+/// Berechneter Platzierungs-Slot für ein Gebäude auf der Planetenoberfläche (M53).
+#[derive(Debug, Clone)]
+struct PlacedBuildingSlot {
+    building_id: moo_core::BuildingId,
+    zone: BuildingSlotZone,
+    center: egui::Pos2,
+    size_px: f32,
+}
+
+/// Berechnet überlappungsfreie, gestaffelte Bau-Terrassen-Slots für alle gebauten Gebäude (M53).
+/// Garantiert, dass alle Gebäude innerhalb von `canvas_rect` liegen und sich in keiner Reihe überlappen.
+fn compute_building_slots(
+    buildings: &[moo_core::BuildingId],
+    canvas_rect: egui::Rect,
+    split_y: f32,
+    is_mobile: bool,
+) -> Vec<PlacedBuildingSlot> {
+    let mut orbit_blds = Vec::new();
+    let mut horizon_blds = Vec::new();
+    let mut surface_blds = Vec::new();
+    for bid in buildings {
+        match building_slot_zone(bid) {
+            BuildingSlotZone::Orbit => orbit_blds.push(bid.clone()),
+            BuildingSlotZone::Horizon => horizon_blds.push(bid.clone()),
+            BuildingSlotZone::Surface => surface_blds.push(bid.clone()),
+        }
+    }
+
+    let pano_h = (split_y - canvas_rect.min.y).max(40.0);
+    let terrace_h = (canvas_rect.max.y - split_y).max(40.0);
+    let base_px = if is_mobile { 32.0_f32 } else { 52.0_f32 };
+    let min_gap = if is_mobile { 4.0_f32 } else { 8.0_f32 };
+    let side_pad = if is_mobile { 10.0_f32 } else { 18.0_f32 };
+
+    // Oberflächengebäude ab > 5 Stück sauber auf zwei versetzte Terrassen-Reihen aufteilen.
+    let (surface_back, surface_front): (Vec<_>, Vec<_>) = if surface_blds.len() > 5 {
+        let mid = surface_blds.len().div_ceil(2);
+        let front = surface_blds.split_off(mid);
+        (surface_blds, front)
+    } else {
+        (Vec::new(), surface_blds)
+    };
+
+    // Obere Terrassen-Reihe: Horizontgebäude + ggf. hintere Oberflächen-Reihe zusammenführen,
+    // aber mit klarer Trennung und sauberer Y-Position im oberen Terrassenbereich.
+    let mut upper_terrace = Vec::new();
+    for bid in horizon_blds {
+        upper_terrace.push((BuildingSlotZone::Horizon, bid));
+    }
+    for bid in surface_back {
+        upper_terrace.push((BuildingSlotZone::Surface, bid));
+    }
+
+    let orbit_row: Vec<(BuildingSlotZone, moo_core::BuildingId)> = orbit_blds
+        .into_iter()
+        .map(|b| (BuildingSlotZone::Orbit, b))
+        .collect();
+    let front_row: Vec<(BuildingSlotZone, moo_core::BuildingId)> = surface_front
+        .into_iter()
+        .map(|b| (BuildingSlotZone::Surface, b))
+        .collect();
+
+    let rows = [
+        // 1. Orbit-Reihe im oberen Himmelsbereich des Panoramas
+        (canvas_rect.min.y + pano_h * 0.28, 0.0_f32, orbit_row),
+        // 2. Obere Bau-Terrasse (Horizont- & hintere Oberflächengebäude)
+        (split_y + terrace_h * 0.28, 0.5_f32, upper_terrace),
+        // 3. Vordere Bau-Terrasse (Oberflächengebäude, versetzt)
+        (split_y + terrace_h * 0.72, 0.0_f32, front_row),
+    ];
+
+    let mut placed = Vec::with_capacity(buildings.len());
+    let usable_w = (canvas_rect.width() - side_pad * 2.0).max(32.0);
+
+    for (row_y, phase_shift, items) in rows {
+        let count = items.len();
+        if count == 0 {
+            continue;
+        }
+        // Adaptive Größe, damit bei vielen Gebäuden niemals Überlappung entsteht.
+        let max_slot_w = ((usable_w - min_gap * (count.saturating_sub(1) as f32)) / count as f32)
+            .clamp(22.0, base_px);
+        let max_slot_h = (terrace_h * 0.44).clamp(24.0, base_px);
+        let size_px = max_slot_w.min(max_slot_h).floor().max(22.0);
+        let half = size_px * 0.5;
+
+        let step = if count == 1 {
+            0.0
+        } else {
+            ((usable_w - size_px) / (count as f32 - 1.0)).min(size_px * 1.95)
+        };
+        let total_span = step * (count.saturating_sub(1) as f32) + size_px;
+        let start_x = canvas_rect.center().x - total_span * 0.5 + half;
+
+        // Leichter horizontaler Versatz bei wenigen Gebäuden für organische Terrassen-Optik
+        let shift_px = if count < 5 && step > 0.0 {
+            (phase_shift - 0.25) * (size_px * 0.22)
+        } else {
+            0.0
+        };
+
+        let clamped_y = row_y.clamp(canvas_rect.min.y + half + 4.0, canvas_rect.max.y - half - 4.0);
+
+        for (idx, (zone, bid)) in items.into_iter().enumerate() {
+            let raw_x = start_x + idx as f32 * step + shift_px;
+            let cx = raw_x
+                .clamp(canvas_rect.min.x + side_pad + half, canvas_rect.max.x - side_pad - half)
+                .round();
+            let cy = clamped_y.round();
+            placed.push(PlacedBuildingSlot {
+                building_id: bid,
+                zone,
+                center: egui::Pos2::new(cx, cy),
+                size_px,
+            });
+        }
+    }
+
+    placed
+}
+
+/// Gekapselte Slot-Zeichenfunktion für ein Gebäude in der Planeten-Landschaft (M32/M33/M53).
+/// Zeichnet Bau-Plattform, Bodenschatten, Pixelart-Sprite sowie Hover-/Auswahl-Highlight.
 #[allow(clippy::too_many_arguments)]
 fn draw_building_slot(
     painter: &egui::Painter,
@@ -596,24 +717,30 @@ fn draw_building_slot(
     building_id: &moo_core::BuildingId,
     zone: BuildingSlotZone,
     center: egui::Pos2,
-    scale: u32,
+    size_px: f32,
     hovered: bool,
     selected: bool,
 ) -> egui::Rect {
-    let px = (32 * scale.max(1)) as f32;
+    let px = size_px.max(22.0);
     let snapped = egui::Pos2::new(center.x.round(), center.y.round());
     let slot_rect = egui::Rect::from_center_size(snapped, Vec2::splat(px));
 
-    // Bodenschatten für Horizont- und Oberflächengebäude
+    // Bau-Fundament & Bodenschatten für Horizont- und Oberflächengebäude (M53)
     if matches!(zone, BuildingSlotZone::Horizon | BuildingSlotZone::Surface) {
-        let shadow_rect = egui::Rect::from_center_size(
+        let pad_rect = egui::Rect::from_center_size(
             egui::Pos2::new(snapped.x, slot_rect.max.y - 2.0),
-            Vec2::new(px * 0.78, (3 * scale.max(1)) as f32),
+            Vec2::new(px * 0.94, (px * 0.22).max(6.0)),
         );
         painter.rect_filled(
-            shadow_rect,
-            px * 0.15,
-            Color32::from_rgba_unmultiplied(0, 0, 0, 105),
+            pad_rect,
+            px * 0.16,
+            Color32::from_rgba_unmultiplied(12, 18, 30, 125),
+        );
+        painter.rect_stroke(
+            pad_rect,
+            px * 0.16,
+            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(130, 170, 210, 65)),
+            egui::StrokeKind::Inside,
         );
     }
 
@@ -648,7 +775,7 @@ fn draw_building_slot(
     slot_rect
 }
 
-/// Zeichnet das visuelle Planeten-Panorama mit Pixelart-Biom-Hintergrund und 1:1-Gebäude-Sprites (M32/M33).
+/// Zeichnet das visuelle Planeten-Panorama mit Pixelart-Biom-Hintergrund und großzügiger Bau-Terrasse (M32/M33/M53).
 fn draw_planet_panorama(
     ui: &mut egui::Ui,
     engine: &GameEngine,
@@ -672,29 +799,29 @@ fn draw_planet_panorama(
         }
     }
 
-    let pano_h = if is_mobile { 136.0 } else { 240.0 };
+    // M53: Großzügige Gesamtfläche = oberes Biom-Panorama + untere Kolonie-Bauterrasse
+    let canvas_h = if is_mobile { 204.0 } else { 332.0 };
+    let pano_h = if is_mobile { 116.0 } else { 196.0 };
     let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), pano_h), egui::Sense::click());
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), canvas_h), egui::Sense::click());
     let painter = ui.painter_at(rect);
-    let horizon_y = rect.min.y + rect.height() * 0.56;
+    let split_y = (rect.min.y + pano_h).round();
+    let pano_rect = egui::Rect::from_min_max(rect.min, egui::Pos2::new(rect.max.x, split_y));
+    let terrace_rect = egui::Rect::from_min_max(egui::Pos2::new(rect.min.x, split_y), rect.max);
+    let (sky_col, hill_col, ground_col) = biome_panorama_palette(overview.biome);
 
-    // 1. Pixelart-Biom-Panorama (320x120 NEAREST) mit prozeduralem Fallback
+    // 1. Pixelart-Biom-Panorama im oberen Bereich (640x240 NEAREST) mit prozeduralem Fallback
     if let Some(pano_tex) = sprites.biome_panorama(overview.biome) {
         let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0));
-        painter.image(pano_tex.id(), rect, uv, Color32::WHITE);
-        painter.rect_stroke(
-            rect,
-            4.0,
-            egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(120, 145, 180, 95)),
-            egui::StrokeKind::Inside,
-        );
+        painter.image(pano_tex.id(), pano_rect, uv, Color32::WHITE);
     } else {
-        let (sky_col, hill_col, ground_col) = biome_panorama_palette(overview.biome);
-        painter.rect_filled(rect, 6.0, sky_col);
+        let horizon_y = pano_rect.min.y + pano_rect.height() * 0.56;
+        painter.rect_filled(pano_rect, 4.0, sky_col);
         for i in 0..24_u32 {
             let h = i.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let sx = rect.min.x + ((h & 0xFFFF) as f32 / 65535.0) * rect.width();
-            let sy = rect.min.y + (((h >> 16) & 0xFFFF) as f32 / 65535.0) * (rect.height() * 0.45);
+            let sx = pano_rect.min.x + ((h & 0xFFFF) as f32 / 65535.0) * pano_rect.width();
+            let sy =
+                pano_rect.min.y + (((h >> 16) & 0xFFFF) as f32 / 65535.0) * (pano_rect.height() * 0.45);
             painter.circle_filled(
                 egui::Pos2::new(sx, sy),
                 1.1_f32,
@@ -702,39 +829,100 @@ fn draw_planet_panorama(
             );
         }
         for hill_i in 0..5 {
-            let hx = rect.min.x + rect.width() * (0.1 + hill_i as f32 * 0.21);
-            let hr = rect.height() * (0.34 + (hill_i % 2) as f32 * 0.08);
+            let hx = pano_rect.min.x + pano_rect.width() * (0.1 + hill_i as f32 * 0.21);
+            let hr = pano_rect.height() * (0.34 + (hill_i % 2) as f32 * 0.08);
             painter.circle_filled(egui::Pos2::new(hx, horizon_y + hr * 0.35), hr, hill_col);
         }
         let ground_rect =
-            egui::Rect::from_min_max(egui::Pos2::new(rect.min.x, horizon_y), rect.max);
+            egui::Rect::from_min_max(egui::Pos2::new(pano_rect.min.x, horizon_y), pano_rect.max);
         painter.rect_filled(ground_rect, 0.0, ground_col);
     }
 
-    // 1b. Dezente Kolonie-Siedlungslichter am Horizont (bewahrt die 640x240-Biom-Pixelart, M47)
+    // 1a. Großzügige, nahtlos an das Biom angepasste Kolonie-Bauterrasse im Vordergrund (M53)
+    let dark_ground = Color32::from_rgb(
+        (f32::from(ground_col.r()) * 0.52) as u8,
+        (f32::from(ground_col.g()) * 0.52) as u8,
+        (f32::from(ground_col.b()) * 0.56) as u8,
+    );
+    let mid_ground = Color32::from_rgb(
+        (f32::from(ground_col.r()) * 0.40) as u8,
+        (f32::from(ground_col.g()) * 0.40) as u8,
+        (f32::from(ground_col.b()) * 0.45) as u8,
+    );
+    let deep_ground = Color32::from_rgb(
+        (f32::from(ground_col.r()) * 0.28) as u8,
+        (f32::from(ground_col.g()) * 0.28) as u8,
+        (f32::from(ground_col.b()) * 0.34) as u8,
+    );
+    let th = terrace_rect.height();
+    painter.rect_filled(
+        egui::Rect::from_min_max(
+            terrace_rect.min,
+            egui::Pos2::new(terrace_rect.max.x, terrace_rect.min.y + th * 0.42),
+        ),
+        0.0,
+        dark_ground,
+    );
+    painter.rect_filled(
+        egui::Rect::from_min_max(
+            egui::Pos2::new(terrace_rect.min.x, terrace_rect.min.y + th * 0.42),
+            egui::Pos2::new(terrace_rect.max.x, terrace_rect.min.y + th * 0.76),
+        ),
+        0.0,
+        mid_ground,
+    );
+    painter.rect_filled(
+        egui::Rect::from_min_max(
+            egui::Pos2::new(terrace_rect.min.x, terrace_rect.min.y + th * 0.76),
+            terrace_rect.max,
+        ),
+        0.0,
+        deep_ground,
+    );
+
+    // Weicher Übergang zwischen Panorama-Unterkante und Bauterrasse
+    painter.rect_filled(
+        egui::Rect::from_min_max(
+            egui::Pos2::new(rect.min.x, split_y - 12.0),
+            egui::Pos2::new(rect.max.x, split_y + 4.0),
+        ),
+        0.0,
+        Color32::from_rgba_unmultiplied(dark_ground.r(), dark_ground.g(), dark_ground.b(), 155),
+    );
+    // Dezente Terrassen-Stufenlinie zwischen oberer und unterer Baureihe
+    let mid_terrace_y = (terrace_rect.min.y + th * 0.50).round();
+    painter.line_segment(
+        [
+            egui::Pos2::new(terrace_rect.min.x + 12.0, mid_terrace_y),
+            egui::Pos2::new(terrace_rect.max.x - 12.0, mid_terrace_y),
+        ],
+        egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(180, 210, 240, 35)),
+    );
+
+    // 1b. Dezente Kolonie-Siedlungslichter am Panorama-Horizont (M47)
     let hab_count = (colony.population as usize).clamp(1, 12);
-    let skyline_y = rect.min.y + rect.height() * 0.80;
+    let skyline_y = split_y - 10.0;
     for i in 0..hab_count {
         let frac = (i as f32 + 0.5) / (hab_count as f32);
         let hx = (rect.min.x + 56.0 + frac * (rect.width() - 112.0).max(24.0)).round();
-        let tw = if is_mobile { 6.0 } else { 10.0 };
-        let th = if is_mobile {
-            7.0 + ((i * 5) % 6) as f32
+        let tw = if is_mobile { 6.0 } else { 9.0 };
+        let th_dome = if is_mobile {
+            6.0 + ((i * 5) % 5) as f32
         } else {
-            10.0 + ((i * 7) % 10) as f32
+            9.0 + ((i * 7) % 8) as f32
         };
-        let hy = (skyline_y + ((i % 3) as f32 - 1.0) * 3.0).round();
+        let hy = (skyline_y + ((i % 3) as f32 - 1.0) * 2.5).round();
         let dome_r = tw * 0.45;
         painter.circle_filled(
-            egui::Pos2::new(hx, hy - th * 0.4),
+            egui::Pos2::new(hx, hy - th_dome * 0.4),
             dome_r,
-            Color32::from_rgba_unmultiplied(125, 205, 235, 165),
+            Color32::from_rgba_unmultiplied(125, 205, 235, 155),
         );
         let base = egui::Rect::from_min_max(
-            egui::Pos2::new(hx - tw * 0.5, hy - th * 0.4),
+            egui::Pos2::new(hx - tw * 0.5, hy - th_dome * 0.4),
             egui::Pos2::new(hx + tw * 0.5, hy),
         );
-        painter.rect_filled(base, 1.0, Color32::from_rgba_unmultiplied(48, 62, 86, 210));
+        painter.rect_filled(base, 1.0, Color32::from_rgba_unmultiplied(48, 62, 86, 205));
         painter.rect_filled(
             egui::Rect::from_min_size(egui::Pos2::new(hx - 2.0, hy - 3.0), Vec2::new(4.0, 2.0)),
             0.0,
@@ -742,14 +930,25 @@ fn draw_planet_panorama(
         );
     }
 
-    // Civ-3-Namensplakette oben links im Panorama
+    // Außenrahmen um das gesamte Planeten-Canvas
+    painter.rect_stroke(
+        rect,
+        4.0,
+        egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(120, 145, 180, 110)),
+        egui::StrokeKind::Inside,
+    );
+
+    // Namensplakette oben links + Gebäudezähler oben rechts
     let badge_text = format!(
         "{}  |  Pop {}/{}",
         overview.planet_name, colony.population, colony.max_population
     );
     let badge_rect = egui::Rect::from_min_size(
         egui::Pos2::new(rect.min.x + 8.0, rect.min.y + 7.0),
-        Vec2::new((badge_text.len() as f32 * 6.8 + 16.0).min(rect.width() * 0.65), 20.0),
+        Vec2::new(
+            (badge_text.len() as f32 * 6.8 + 16.0).min(rect.width() * 0.62),
+            20.0,
+        ),
     );
     painter.rect_filled(
         badge_rect,
@@ -770,17 +969,39 @@ fn draw_planet_panorama(
         Color32::from_rgb(215, 235, 255),
     );
 
-    // 2. Gebaute Gebäude auf ihre jeweiligen Zonen-Slots verteilen (Orbit / Horizont / Oberfläche)
-    let mut orbit_blds = Vec::new();
-    let mut horizon_blds = Vec::new();
-    let mut surface_blds = Vec::new();
-    for bid in &colony.buildings {
-        match building_slot_zone(bid) {
-            BuildingSlotZone::Orbit => orbit_blds.push(bid),
-            BuildingSlotZone::Horizon => horizon_blds.push(bid),
-            BuildingSlotZone::Surface => surface_blds.push(bid),
-        }
-    }
+    let bld_count_text = format!(
+        "{}: {}/{}",
+        i18n.t("colony.buildings.built"),
+        colony.buildings.len(),
+        engine.db().buildings.len()
+    );
+    let count_w = (bld_count_text.len() as f32 * 6.2 + 16.0).min(rect.width() * 0.34);
+    let count_rect = egui::Rect::from_min_size(
+        egui::Pos2::new(rect.max.x - count_w - 8.0, rect.min.y + 7.0),
+        Vec2::new(count_w, 20.0),
+    );
+    painter.rect_filled(
+        count_rect,
+        3.0,
+        Color32::from_rgba_unmultiplied(10, 15, 28, 195),
+    );
+    painter.rect_stroke(
+        count_rect,
+        3.0,
+        egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(110, 165, 215, 130)),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        count_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        bld_count_text,
+        egui::FontId::proportional(10.5),
+        Color32::from_rgb(195, 225, 255),
+    );
+
+    // 2. Gebaute Gebäude überlappungsfrei auf Orbit & 2-reihige Bau-Terrassen verteilen (M53)
+    let slots = compute_building_slots(&colony.buildings, rect, split_y, is_mobile);
+    let show_inline_labels = !is_mobile && slots.len() <= 10;
 
     let hover_pos = response.hover_pos();
     let click_pos = if response.clicked() {
@@ -789,72 +1010,101 @@ fn draw_planet_panorama(
         None
     };
 
-    // Ganzzahlige Skalierung: 1x (32px) mobil, 2x (64px) auf Desktop
-    let sprite_scale: u32 = if is_mobile { 1 } else { 2 };
-    let slot_px = (32 * sprite_scale) as f32;
+    for slot in &slots {
+        let hit_rect = egui::Rect::from_center_size(slot.center, Vec2::splat(slot.size_px));
+        let is_hovered = hover_pos.is_some_and(|hp| hit_rect.contains(hp));
+        let is_sel = selected_bld.as_ref() == Some(&slot.building_id);
+        let slot_rect = draw_building_slot(
+            &painter,
+            sprites,
+            &slot.building_id,
+            slot.zone,
+            slot.center,
+            slot.size_px,
+            is_hovered,
+            is_sel,
+        );
 
-    let zones = [
-        (BuildingSlotZone::Orbit, orbit_blds, rect.min.y + rect.height() * 0.20),
-        (BuildingSlotZone::Horizon, horizon_blds, rect.min.y + rect.height() * 0.66),
-        (BuildingSlotZone::Surface, surface_blds, rect.min.y + rect.height() * 0.84),
-    ];
-
-    for (zone, list, row_y) in zones {
-        let count = list.len();
-        for (idx, bid) in list.into_iter().enumerate() {
-            let frac = (idx as f32 + 1.0) / (count as f32 + 1.0);
-            let margin = (slot_px * 0.65).max(32.0);
-            let cx = rect.min.x + margin + frac * (rect.width() - margin * 2.0).max(20.0);
-            // Organische isometrische Tiefenstaffelung statt starrer gerader Linie (M47)
-            let stagger_y = if matches!(zone, BuildingSlotZone::Surface) {
-                if idx.is_multiple_of(2) { -6.0 } else { 5.0 }
-            } else {
-                0.0
-            };
-            let center = egui::Pos2::new(cx.round(), (row_y + stagger_y).round());
-            let hit_rect = egui::Rect::from_center_size(center, Vec2::splat(slot_px));
-            let is_hovered = hover_pos.is_some_and(|hp| hit_rect.contains(hp));
-            let is_sel = selected_bld.as_ref() == Some(bid);
-            let slot_rect = draw_building_slot(
-                &painter,
-                sprites,
-                bid,
-                zone,
-                center,
-                sprite_scale,
-                is_hovered,
-                is_sel,
-            );
-
-            if is_hovered {
-                if let Some(def) = engine.db().building(bid) {
-                    egui::show_tooltip_at_pointer(
-                        ui.ctx(),
-                        ui.layer_id(),
-                        egui::Id::new(("pano_bld_tip", bid.as_str())),
-                        |ui| {
-                            ui.label(RichText::new(i18n.building_name(def)).strong());
-                            ui.weak(building_bonus_summary(def, i18n));
-                            ui.small(i18n.t("panorama.click_hint"));
-                        },
-                    );
-                }
+        // Kompaktes Namensschild unter dem Gebäude (bei Hover/Auswahl oder <= 10 Gebäuden auf Desktop)
+        if is_hovered || is_sel || show_inline_labels {
+            if let Some(def) = engine.db().building(&slot.building_id) {
+                let raw_name = i18n.building_name(def);
+                let short_name: String = if !is_hovered && !is_sel && raw_name.chars().count() > 14
+                {
+                    let mut s: String = raw_name.chars().take(13).collect();
+                    s.push('.');
+                    s
+                } else {
+                    raw_name.to_string()
+                };
+                let label_w = (short_name.chars().count() as f32 * 5.6 + 8.0)
+                    .min(rect.width() * 0.28)
+                    .max(36.0);
+                let label_y = (slot_rect.max.y + 7.0).min(rect.max.y - 8.0);
+                let label_rect = egui::Rect::from_center_size(
+                    egui::Pos2::new(
+                        slot.center
+                            .x
+                            .clamp(rect.min.x + label_w * 0.5 + 4.0, rect.max.x - label_w * 0.5 - 4.0),
+                        label_y,
+                    ),
+                    Vec2::new(label_w, 13.0),
+                );
+                let bg_alpha = if is_hovered || is_sel { 225 } else { 165 };
+                painter.rect_filled(
+                    label_rect,
+                    2.0,
+                    Color32::from_rgba_unmultiplied(8, 12, 22, bg_alpha),
+                );
+                let txt_col = if is_sel {
+                    Color32::from_rgb(255, 225, 110)
+                } else if is_hovered {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(205, 220, 240)
+                };
+                painter.text(
+                    label_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    short_name,
+                    egui::FontId::proportional(9.5),
+                    txt_col,
+                );
             }
-            if let Some(cp) = click_pos {
-                if slot_rect.contains(cp) {
-                    selected_bld = if is_sel { None } else { Some(bid.clone()) };
-                }
+        }
+
+        if is_hovered {
+            if let Some(def) = engine.db().building(&slot.building_id) {
+                egui::show_tooltip_at_pointer(
+                    ui.ctx(),
+                    ui.layer_id(),
+                    egui::Id::new(("pano_bld_tip", slot.building_id.as_str())),
+                    |ui| {
+                        ui.label(RichText::new(i18n.building_name(def)).strong());
+                        ui.weak(building_bonus_summary(def, i18n));
+                        ui.small(i18n.t("panorama.click_hint"));
+                    },
+                );
+            }
+        }
+        if let Some(cp) = click_pos {
+            if slot_rect.contains(cp) {
+                selected_bld = if is_sel {
+                    None
+                } else {
+                    Some(slot.building_id.clone())
+                };
             }
         }
     }
 
     if colony.buildings.is_empty() {
         painter.text(
-            egui::Pos2::new(rect.center().x, rect.max.y - 14.0),
-            egui::Align2::CENTER_BOTTOM,
+            terrace_rect.center(),
+            egui::Align2::CENTER_CENTER,
             i18n.t("panorama.empty_hint"),
-            egui::FontId::proportional(11.5),
-            Color32::from_rgba_unmultiplied(235, 240, 250, 200),
+            egui::FontId::proportional(12.0),
+            Color32::from_rgba_unmultiplied(220, 232, 248, 195),
         );
     }
 
@@ -1284,4 +1534,64 @@ fn focus_row(
         });
     });
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_sixteen_buildings_fit_without_overlap_on_desktop_and_mobile() {
+        let db = moo_core::GameDatabase::load_embedded().expect("embedded database");
+        let all_ids: Vec<moo_core::BuildingId> =
+            db.buildings.iter().map(|b| b.id.clone()).collect();
+        assert_eq!(all_ids.len(), 16);
+
+        let configs = [
+            (
+                "desktop",
+                egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(980.0, 332.0)),
+                196.0_f32,
+                false,
+            ),
+            (
+                "mobile",
+                egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(360.0, 204.0)),
+                116.0_f32,
+                true,
+            ),
+        ];
+
+        for (label, rect, split_y, is_mobile) in configs {
+            let slots = compute_building_slots(&all_ids, rect, split_y, is_mobile);
+            assert_eq!(
+                slots.len(),
+                all_ids.len(),
+                "{label}: every built structure must receive a visible slot"
+            );
+
+            for (i, a) in slots.iter().enumerate() {
+                let ra = egui::Rect::from_center_size(a.center, Vec2::splat(a.size_px));
+                assert!(
+                    rect.contains_rect(ra),
+                    "{label}: slot {} ({}) must stay inside canvas {rect:?}, got {ra:?}",
+                    i,
+                    a.building_id.as_str()
+                );
+                for b in &slots[i + 1..] {
+                    let rb = egui::Rect::from_center_size(b.center, Vec2::splat(b.size_px));
+                    // Same row: must not intersect horizontally.
+                    if (a.center.y - b.center.y).abs() < 1.0 {
+                        assert!(
+                            !ra.intersects(rb),
+                            "{label}: slots {} and {} overlap on row y={}: {ra:?} vs {rb:?}",
+                            a.building_id.as_str(),
+                            b.building_id.as_str(),
+                            a.center.y
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

@@ -775,8 +775,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M53: Großzügige Planeten-Baufläche & Panorama-Sichtbarkeit
-**Status:** Offen
+## [x] M53: Großzügige Planeten-Baufläche & Panorama-Sichtbarkeit
+**Status:** Erledigt
 **Ziel:** Im Planeten-Screen deutlich mehr visuellen Raum im Vordergrund der Planetenoberfläche schaffen, sodass alle gebauten Gebäude klar erkennbar, ohne Überlappung und prominent in der Landschaft stehen.
 
 - **UI (`crates/moo-ui/src/views/planet_screen.rs`):**
