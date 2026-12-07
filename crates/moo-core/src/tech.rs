@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -6,6 +6,43 @@ use crate::{
     command::GameError,
     data::{GameDatabase, TechDef, TechId},
 };
+
+/// Die 3 parallelen Forschungs-Disziplinen eines Imperiums (M80).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ResearchDiscipline {
+    /// Physik (Energie, Computer, Kraftfelder, Waffen).
+    Physics,
+    /// Ingenieurwesen (Konstruktion, Antrieb).
+    Engineering,
+    /// Gesellschaft & Biologie (Biologie, Soziologie).
+    Society,
+}
+
+impl ResearchDiscipline {
+    /// Alle 3 Forschungs-Disziplinen.
+    #[must_use]
+    pub const fn all() -> [Self; 3] {
+        [Self::Physics, Self::Engineering, Self::Society]
+    }
+
+    /// Ordnet eine Tech-Kategorie aus `assets/data/techs.ron` einer Disziplin zu.
+    #[must_use]
+    pub fn for_category(category: &str) -> Self {
+        match category {
+            "Konstruktion" | "Antrieb" => Self::Engineering,
+            "Biologie" | "Soziologie" => Self::Society,
+            _ => Self::Physics,
+        }
+    }
+}
+
+fn default_discipline_weights() -> BTreeMap<ResearchDiscipline, u8> {
+    let mut map = BTreeMap::new();
+    map.insert(ResearchDiscipline::Physics, 34);
+    map.insert(ResearchDiscipline::Engineering, 33);
+    map.insert(ResearchDiscipline::Society, 33);
+    map
+}
 
 /// Aktueller Forschungsstatus einer Technologie aus Sicht eines Imperiums.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,8 +59,8 @@ pub enum TechStatus {
     Locked,
 }
 
-/// Forschungszustand eines Imperiums (freigeschaltete Technologien & aktives Projekt).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Forschungszustand eines Imperiums (freigeschaltete Technologien & 3 parallele Disziplin-Slots, M80).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResearchState {
     pub unlocked_techs: BTreeSet<TechId>,
     /// Technologien, die durch MoO2-Wahlprinzip (1 aus N pro Stufe) für reguläre Forschung gesperrt wurden.
@@ -31,6 +68,25 @@ pub struct ResearchState {
     pub skipped_techs: BTreeSet<TechId>,
     pub active_tech: Option<TechId>,
     pub progress: i32,
+    /// Bis zu 3 gleichzeitig laufende Forschungsprojekte (je 1 pro Disziplin, M80).
+    #[serde(default)]
+    pub active_slots: BTreeMap<ResearchDiscipline, (TechId, i32)>,
+    /// Prozentuale Gewichtung der Forschungspunkte auf die 3 Disziplinen (Summe = 100, M80).
+    #[serde(default = "default_discipline_weights")]
+    pub discipline_weights: BTreeMap<ResearchDiscipline, u8>,
+}
+
+impl Default for ResearchState {
+    fn default() -> Self {
+        Self {
+            unlocked_techs: BTreeSet::new(),
+            skipped_techs: BTreeSet::new(),
+            active_tech: None,
+            progress: 0,
+            active_slots: BTreeMap::new(),
+            discipline_weights: default_discipline_weights(),
+        }
+    }
 }
 
 impl ResearchState {
@@ -54,7 +110,59 @@ impl ResearchState {
             self.active_tech = None;
             self.progress = 0;
         }
+        self.active_slots.retain(|_, (tid, _)| tid != &tech_id);
+        self.sync_primary_active();
         self.unlocked_techs.insert(tech_id);
+    }
+
+    fn sync_primary_active(&mut self) {
+        if let Some(ref active) = self.active_tech {
+            if let Some((_, prog)) = self.active_slots.values().find(|(id, _)| id == active) {
+                self.progress = *prog;
+                return;
+            }
+        }
+        if let Some((tid, prog)) = self.active_slots.values().next() {
+            self.active_tech = Some(tid.clone());
+            self.progress = *prog;
+        } else if self.active_slots.is_empty() && self.active_tech.is_none() {
+            self.progress = 0;
+        }
+    }
+
+    /// Setzt die prozentuale Forschungs-Gewichtung der 3 Disziplinen (Summe muss 100 ergeben, M80).
+    pub fn set_discipline_weights(
+        &mut self,
+        physics: u8,
+        engineering: u8,
+        society: u8,
+    ) -> Result<(), GameError> {
+        let sum = u16::from(physics) + u16::from(engineering) + u16::from(society);
+        if sum != 100 {
+            return Err(GameError::InvalidCommand(format!(
+                "Forschungs-Gewichtung muss in Summe 100 % ergeben (aktuell {sum} %)."
+            )));
+        }
+        self.discipline_weights
+            .insert(ResearchDiscipline::Physics, physics);
+        self.discipline_weights
+            .insert(ResearchDiscipline::Engineering, engineering);
+        self.discipline_weights
+            .insert(ResearchDiscipline::Society, society);
+        Ok(())
+    }
+
+    /// Gewicht (in %) einer Disziplin.
+    #[must_use]
+    pub fn discipline_weight(&self, disc: ResearchDiscipline) -> u8 {
+        self.discipline_weights.get(&disc).copied().unwrap_or(33)
+    }
+
+    /// Prüft, ob eine Technologie aktuell in irgendeinem der 3 Disziplin-Slots erforscht wird.
+    #[must_use]
+    pub fn is_in_progress(&self, tech_id: &TechId) -> bool {
+        self.active_tech.as_ref() == Some(tech_id)
+            || self.active_slots.values().any(|(id, _)| id == tech_id)
     }
 
     /// Prüft, ob alle Voraussetzungen für eine Technologie erfüllt sind.
@@ -95,7 +203,7 @@ impl ResearchState {
             TechStatus::Researched
         } else if self.is_skipped(&tech.id) {
             TechStatus::Skipped
-        } else if self.active_tech.as_ref() == Some(&tech.id) {
+        } else if self.is_in_progress(&tech.id) {
             TechStatus::InProgress
         } else if self.prerequisites_met(tech, db) {
             TechStatus::Available
@@ -152,12 +260,94 @@ impl ResearchState {
             )));
         }
 
-        if self.active_tech.as_ref() != Some(&tech_id) {
+        let disc = ResearchDiscipline::for_category(&tech.category);
+        let already_in_slot = self
+            .active_slots
+            .get(&disc)
+            .is_some_and(|(id, _)| id == &tech_id);
+        if !already_in_slot {
+            self.active_slots.insert(disc, (tech_id.clone(), 0));
             self.active_tech = Some(tech_id);
             self.progress = 0;
         }
 
         Ok(())
+    }
+
+    /// Verteilt Forschungspunkte auf alle aktiven Disziplin-Slots (M80) und liefert alle abgeschlossenen Techs.
+    pub fn advance_all(
+        &mut self,
+        research_points: i32,
+        db: &GameDatabase,
+        is_creative: bool,
+    ) -> Vec<TechId> {
+        if research_points <= 0 {
+            return Vec::new();
+        }
+        if self.active_slots.is_empty() {
+            return self
+                .advance(research_points, db, is_creative)
+                .into_iter()
+                .collect();
+        }
+
+        let active_discs: Vec<ResearchDiscipline> = self.active_slots.keys().copied().collect();
+        let total_weight: i32 = active_discs
+            .iter()
+            .map(|d| i32::from(self.discipline_weight(*d)).max(1))
+            .sum::<i32>()
+            .max(1);
+
+        let mut completed = Vec::new();
+        let mut remaining_rp = research_points;
+        for (idx, disc) in active_discs.iter().enumerate() {
+            let remaining_slots = (active_discs.len() - idx) as i32;
+            let share = if remaining_slots <= 1 {
+                remaining_rp
+            } else {
+                let w = i32::from(self.discipline_weight(*disc)).max(1);
+                let raw = (research_points * w + total_weight / 2) / total_weight;
+                let max_for_this = (remaining_rp - (remaining_slots - 1)).max(0);
+                let s = if remaining_rp >= remaining_slots {
+                    raw.clamp(1, max_for_this)
+                } else {
+                    raw.min(remaining_rp)
+                };
+                remaining_rp -= s;
+                s
+            };
+            let Some((tid, prog)) = self.active_slots.get_mut(disc) else {
+                continue;
+            };
+            let tid_clone = tid.clone();
+            let Some(tech) = db.tech(&tid_clone) else {
+                self.active_slots.remove(disc);
+                continue;
+            };
+            *prog += share;
+            if *prog >= tech.cost {
+                self.unlocked_techs.insert(tid_clone.clone());
+                self.skipped_techs.remove(&tid_clone);
+                if !is_creative {
+                    if let Some(group) = &tech.tier_group {
+                        for sibling in db.techs_in_tier_group(group) {
+                            if sibling.id != tid_clone && !self.unlocked_techs.contains(&sibling.id)
+                            {
+                                self.skipped_techs.insert(sibling.id.clone());
+                            }
+                        }
+                    }
+                }
+                self.active_slots.remove(disc);
+                if self.active_tech.as_ref() == Some(&tid_clone) {
+                    self.active_tech = None;
+                    self.progress = 0;
+                }
+                completed.push(tid_clone);
+            }
+        }
+        self.sync_primary_active();
+        completed
     }
 
     /// Investiert Forschungspunkte in die aktive Technologie und gibt `Some(TechId)` zurück,
@@ -531,5 +721,63 @@ mod tests {
             cross_branch_count >= 8,
             "Expanded tech tree must feature rich cross-discipline synergies"
         );
+    }
+
+    #[test]
+    fn parallel_three_discipline_research_advances_and_completes_together() {
+        use crate::ResearchDiscipline;
+        let mut engine = test_engine();
+        let eng_tech = TechId("orbital_construction".to_string());
+        let phy_tech = TechId("laser_optics".to_string());
+        let soc_tech = TechId("galactic_economics".to_string());
+
+        engine
+            .execute(GameCommand::SelectResearch {
+                tech_id: eng_tech.clone(),
+            })
+            .expect("select eng");
+        engine
+            .execute(GameCommand::SelectResearch {
+                tech_id: phy_tech.clone(),
+            })
+            .expect("select phy");
+        engine
+            .execute(GameCommand::SelectResearch {
+                tech_id: soc_tech.clone(),
+            })
+            .expect("select soc");
+
+        assert_eq!(engine.state().empire.research.active_slots.len(), 3);
+        assert_eq!(engine.tech_status(&eng_tech), Some(TechStatus::InProgress));
+        assert_eq!(engine.tech_status(&phy_tech), Some(TechStatus::InProgress));
+        assert_eq!(engine.tech_status(&soc_tech), Some(TechStatus::InProgress));
+
+        engine
+            .execute(GameCommand::SetResearchWeights {
+                physics: 50,
+                engineering: 30,
+                society: 20,
+            })
+            .expect("set weights");
+        assert_eq!(
+            engine
+                .state()
+                .empire
+                .research
+                .discipline_weight(ResearchDiscipline::Physics),
+            50
+        );
+        assert!(engine
+            .execute(GameCommand::SetResearchWeights {
+                physics: 50,
+                engineering: 50,
+                society: 50,
+            })
+            .is_err());
+
+        // 1 Runde laufen -> alle 3 Slots machen Fortschritt
+        engine.execute(GameCommand::EndTurn).expect("turn 1");
+        let slots = &engine.state().empire.research.active_slots;
+        assert!(slots.values().all(|(_, prog)| *prog > 0));
     }
 }

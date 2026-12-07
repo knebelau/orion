@@ -225,6 +225,12 @@ pub enum GameCommand {
     ProposeResolution { resolution: GalacticResolution },
     /// Fordert eine gemeinsame Föderations-Flotte im Heimat-Orbit an (M73).
     CallFederationFleet,
+    /// Setzt die prozentuale Gewichtung der 3 parallelen Forschungs-Disziplinen (M80).
+    SetResearchWeights {
+        physics: u8,
+        engineering: u8,
+        society: u8,
+    },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -625,6 +631,12 @@ pub enum GameEvent {
     PrecursorAwakened { system_id: SystemId },
     /// Das erwachte Vorläufer-Reich wurde besiegt (M74).
     PrecursorDefeated { bonus_research: i32 },
+    /// Die Forschungs-Gewichtung der 3 Disziplinen wurde angepasst (M80).
+    ResearchWeightsUpdated {
+        physics: u8,
+        engineering: u8,
+        society: u8,
+    },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

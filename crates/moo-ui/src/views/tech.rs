@@ -86,58 +86,76 @@ pub fn draw_tech_window(
 
             ui.add_space(6.0);
 
-            if let Some(active_id) = &research_state.active_tech {
-                if let Some(active_tech) = db.tech(active_id) {
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(i18n.tf(
-                                    "tech.active_label",
-                                    &[("name", i18n.tech_name(active_tech))],
-                                ))
-                                .strong()
-                                .color(Color32::from_rgb(130, 215, 255)),
-                            );
-                            ui.label(format!(
-                                "[{} · {}]",
-                                active_tech.category,
-                                i18n.tf("tech.tier_label", &[("tier", &active_tech.tier.to_string())])
-                            ));
+            // M80: 3 parallele Forschungs-Disziplinen + Gewichtungs-Presets
+            ui.horizontal_wrapped(|ui| {
+                let w_p = research_state.discipline_weight(moo_core::ResearchDiscipline::Physics);
+                let w_e =
+                    research_state.discipline_weight(moo_core::ResearchDiscipline::Engineering);
+                let w_s = research_state.discipline_weight(moo_core::ResearchDiscipline::Society);
+                for (label_key, (p, e, s)) in [
+                    ("tech.weights.balanced", (34_u8, 33_u8, 33_u8)),
+                    ("tech.weights.physics", (60_u8, 20_u8, 20_u8)),
+                    ("tech.weights.engineering", (20_u8, 60_u8, 20_u8)),
+                    ("tech.weights.society", (20_u8, 20_u8, 60_u8)),
+                ] {
+                    if ui
+                        .selectable_label((w_p, w_e, w_s) == (p, e, s), i18n.t(label_key))
+                        .clicked()
+                    {
+                        command = Some(GameCommand::SetResearchWeights {
+                            physics: p,
+                            engineering: e,
+                            society: s,
                         });
-
-                        let fraction = if active_tech.cost > 0 {
-                            (research_state.progress as f32 / active_tech.cost as f32)
-                                .clamp(0.0, 1.0)
-                        } else {
-                            0.0
-                        };
-
-                        let eta_text = match engine.estimated_turns_for_tech(&active_tech.id) {
-                            Some(1) => i18n.t("tech.eta.one_turn_approx").to_string(),
-                            Some(turns) => {
-                                i18n.tf("tech.eta.turns_approx", &[("turns", &turns.to_string())])
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.columns(3, |cols| {
+                let discs = [
+                    (
+                        moo_core::ResearchDiscipline::Physics,
+                        "tech.discipline.physics",
+                        Color32::from_rgb(110, 205, 255),
+                    ),
+                    (
+                        moo_core::ResearchDiscipline::Engineering,
+                        "tech.discipline.engineering",
+                        Color32::from_rgb(245, 180, 90),
+                    ),
+                    (
+                        moo_core::ResearchDiscipline::Society,
+                        "tech.discipline.society",
+                        Color32::from_rgb(130, 235, 165),
+                    ),
+                ];
+                for (i, (disc, name_key, col)) in discs.into_iter().enumerate() {
+                    let w = research_state.discipline_weight(disc);
+                    egui::Frame::group(cols[i].style()).show(&mut cols[i], |ui| {
+                        ui.colored_label(
+                            col,
+                            RichText::new(format!("{} ({w}%)", i18n.t(name_key))).strong(),
+                        );
+                        if let Some((tid, prog)) = research_state.active_slots.get(&disc) {
+                            if let Some(t) = db.tech(tid) {
+                                ui.small(i18n.tech_name(t));
+                                let frac = if t.cost > 0 {
+                                    (*prog as f32 / t.cost as f32).clamp(0.0, 1.0)
+                                } else {
+                                    0.0
+                                };
+                                ui.add(
+                                    ProgressBar::new(frac)
+                                        .desired_height(12.0)
+                                        .text(format!("{prog}/{}", t.cost)),
+                                );
                             }
-                            None => i18n.t("tech.eta.no_rp").to_string(),
-                        };
-
-                        ui.add(ProgressBar::new(fraction).text(i18n.tf(
-                            "tech.progress_bar",
-                            &[
-                                ("progress", &research_state.progress.to_string()),
-                                ("cost", &active_tech.cost.to_string()),
-                                ("eta", &eta_text),
-                            ],
-                        )));
+                        } else {
+                            ui.weak(i18n.t("tech.discipline.idle"));
+                        }
                     });
                 }
-            } else {
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.colored_label(
-                        Color32::from_rgb(255, 205, 110),
-                        i18n.t("tech.none_active"),
-                    );
-                });
-            }
+            });
 
             ui.add_space(6.0);
 

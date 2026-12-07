@@ -486,7 +486,8 @@ impl EventLog {
                 | GameEvent::TraditionAdopted { .. }
                 | GameEvent::AscensionPerkUnlocked { .. }
                 | GameEvent::LeaderSpecialized { .. }
-                | GameEvent::ExcavationStarted { .. } => None,
+                | GameEvent::ExcavationStarted { .. }
+                | GameEvent::ResearchWeightsUpdated { .. } => None,
                 GameEvent::ExcavationChapterCompleted {
                     system_id, chapter, ..
                 } => {

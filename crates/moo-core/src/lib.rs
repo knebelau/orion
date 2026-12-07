@@ -106,7 +106,7 @@ pub use tactical::{
     TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
     TACTICAL_GRID_H, TACTICAL_GRID_W,
 };
-pub use tech::{ResearchState, TechStatus};
+pub use tech::{ResearchDiscipline, ResearchState, TechStatus};
 
 /// Zentrale, headless Spiel-Engine. Mutationen erfolgen ausschließlich über `execute`.
 #[derive(Debug, Clone)]
@@ -663,6 +663,21 @@ impl GameEngine {
                 politics::propose_resolution(&mut self.state, resolution)
             }
             GameCommand::CallFederationFleet => politics::call_federation_fleet(&mut self.state),
+            GameCommand::SetResearchWeights {
+                physics,
+                engineering,
+                society,
+            } => {
+                self.state
+                    .empire
+                    .research
+                    .set_discipline_weights(physics, engineering, society)?;
+                Ok(vec![GameEvent::ResearchWeightsUpdated {
+                    physics,
+                    engineering,
+                    society,
+                }])
+            }
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,
@@ -2466,15 +2481,15 @@ impl GameEngine {
             }
         }
 
-        // 3. Forschungspunkte in die aktive Technologie investieren.
+        // 3. Forschungspunkte in alle aktiven Disziplin-Slots investieren (M80).
         let mut tech_completed = false;
         let player_creative = self.state.empire.modifiers.creative;
-        if let Some(tech_id) =
+        let completed_techs =
             self.state
                 .empire
                 .research
-                .advance(research_delta, &self.db, player_creative)
-        {
+                .advance_all(research_delta, &self.db, player_creative);
+        for tech_id in completed_techs {
             tech_completed = true;
             events.push(GameEvent::TechResearched { tech_id });
         }

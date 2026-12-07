@@ -1027,8 +1027,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M80: Parallele Forschungs-Disziplinen (3 gleichzeitige Slots)
-**Status:** Offen
+## [x] M80: Parallele Forschungs-Disziplinen (3 gleichzeitige Slots)
+**Status:** Erledigt
 **Ziel:** Statt nur einer einzelnen Technologie laufen **3 Disziplinen parallel** (*Physik*, *Ingenieurwesen*, *Gesellschaft & Biologie*) mit eigener Forschungspunkt-Verteilung (Standard je 33 % oder per Gewichtung priorisierbar).
 
 ---
