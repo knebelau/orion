@@ -359,8 +359,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M24: Spielstand-Export & -Import (JSON-Datei)
-**Status:** Offen
+## [x] M24: Spielstand-Export & -Import (JSON-Datei)
+**Status:** Erledigt
 **Ziel:** Spielstände lassen sich lokal als `.json`-Datei sichern und auf anderen Geräten (z. B. Desktop ↔ Mobile) wieder laden.
 
 - **UI (`moo-ui`):**

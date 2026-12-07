@@ -652,5 +652,11 @@
   "leader.adm_kael_dorn.name": "Fleet Marshal Kael Dorn",
   "leader.adm_kael_dorn.desc": "Master of heavy fleet engagements and orbital breakthroughs.",
   "leader.adm_vesper_lin.name": "Captain Vesper Lin",
-  "leader.adm_vesper_lin.desc": "Tactical genius for deep-space patrols and intelligence support."
+  "leader.adm_vesper_lin.desc": "Tactical genius for deep-space patrols and intelligence support.",
+
+  "save.file_heading": "JSON File Export & Import",
+  "save.btn.export_file": "Export Savegame (.json)",
+  "save.btn.import_file": "Import Savegame (.json)",
+  "save.msg.file_exported": "Savegame downloaded as '{file}'.",
+  "save.msg.file_imported": "JSON file read and savegame loaded."
 }

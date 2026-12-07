@@ -652,5 +652,11 @@
   "leader.adm_kael_dorn.name": "Flottenmarschall Kael Dorn",
   "leader.adm_kael_dorn.desc": "Meister schwerer Flottengefechte und orbitaler Durchbrüche.",
   "leader.adm_vesper_lin.name": "Captain Vesper Lin",
-  "leader.adm_vesper_lin.desc": "Taktisches Genie für Tiefraum-Patrouillen und Spionageunterstützung."
+  "leader.adm_vesper_lin.desc": "Taktisches Genie für Tiefraum-Patrouillen und Spionageunterstützung.",
+
+  "save.file_heading": "JSON-Datei Export & Import",
+  "save.btn.export_file": "Spielstand exportieren (.json)",
+  "save.btn.import_file": "Spielstand importieren (.json)",
+  "save.msg.file_exported": "Spielstand als '{file}' heruntergeladen.",
+  "save.msg.file_imported": "JSON-Datei eingelesen und Spielstand geladen."
 }
