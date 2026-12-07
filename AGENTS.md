@@ -32,7 +32,11 @@ Melde eine Aufgabe erst als erledigt, wenn ALLE folgenden Befehle ohne Fehler du
 2. `cargo check --target wasm32-unknown-unknown`
 3. `cargo clippy --workspace --all-targets -- -D warnings`
 
-## 6. Festgenagelte Crate-Versionen (nicht ungefragt upgraden)
+## 6. IP- & Namens-Regel
+- Der Spieltitel ist **Orion 4X**.
+- Übernimm Spielmechaniken und Balance-Ideen frei, aber verwende **niemals** geschützte Fraktionsnamen, Eigennamen oder Originaltexte aus *Master of Orion*, *Stellaris* oder *Anno*. Nutze ausschließlich generische Sci-Fi-Begriffe oder neu erfundene Namen und eigene Beschreibungen.
+
+## 7. Festgenagelte Crate-Versionen (nicht ungefragt upgraden)
 Nutze die im Workspace bewährten Versionen aus `Cargo.toml`:
 - `eframe = "0.31"` (`default-features = false`, Features: `["default_fonts", "glow", "x11", "wayland"]` – `x11`/`wayland` für Linux-CI)
 - `egui = "0.31"`
