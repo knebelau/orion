@@ -735,6 +735,18 @@ fn draw_nebulae_and_wormholes(
             );
         }
     }
+
+    // M83: Systeme mit aktivem Subraum-Blockierer markieren
+    for &sid in &state.snared_systems {
+        if let Some(sys) = galaxy.system(sid) {
+            let p = camera.world_to_screen(Pos2::new(sys.x, sys.y), rect);
+            painter.circle_stroke(
+                p,
+                16.0_f32,
+                Stroke::new(1.4_f32, Color32::from_rgb(135, 165, 255)),
+            );
+        }
+    }
 }
 
 fn draw_minimap(

@@ -830,4 +830,60 @@ mod tests {
             base_rp_mod + 2
         );
     }
+
+    #[test]
+    fn starlane_creation_and_subspace_snare_work() {
+        use crate::SystemId;
+        let mut engine = test_engine();
+        let home_sys = engine.state().colonies[0].system_id;
+        let other_sys = SystemId(3);
+
+        // Ohne Techs abgelehnt
+        assert!(engine
+            .execute(GameCommand::CreateStarlane {
+                from_system: home_sys,
+                to_system: other_sys,
+            })
+            .is_err());
+        assert!(engine
+            .execute(GameCommand::ToggleSubspaceSnare {
+                system_id: home_sys,
+            })
+            .is_err());
+
+        let mut st = engine.state().clone();
+        st.empire
+            .research
+            .unlock_external(TechId("starlane_stabilizer".to_string()));
+        st.empire
+            .research
+            .unlock_external(TechId("subspace_snare".to_string()));
+        st.empire.credits = 500;
+        st.empire.influence = 50;
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        engine
+            .execute(GameCommand::CreateStarlane {
+                from_system: home_sys,
+                to_system: other_sys,
+            })
+            .expect("create starlane");
+        assert!(engine
+            .state()
+            .galaxy
+            .hyperlanes
+            .contains(&(home_sys, other_sys)));
+
+        engine
+            .execute(GameCommand::ToggleSubspaceSnare {
+                system_id: home_sys,
+            })
+            .expect("enable snare");
+        assert!(engine.state().snared_systems.contains(&home_sys));
+    }
 }

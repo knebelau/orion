@@ -236,6 +236,13 @@ pub enum GameCommand {
         design_id: ShipDesignId,
         weapon_mod: WeaponMod,
     },
+    /// Erschafft einen neuen Hyperraum-Korridor zwischen zwei erkundeten Systemen (M83).
+    CreateStarlane {
+        from_system: SystemId,
+        to_system: SystemId,
+    },
+    /// Aktiviert oder deaktiviert einen Subraum-Blockierer in einem eigenen System (M83).
+    ToggleSubspaceSnare { system_id: SystemId },
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -647,6 +654,13 @@ pub enum GameEvent {
         design_id: ShipDesignId,
         weapon_mod: WeaponMod,
     },
+    /// Ein neuer künstlicher Hyperraum-Korridor wurde erschaffen (M83).
+    StarlaneCreated {
+        from_system: SystemId,
+        to_system: SystemId,
+    },
+    /// Ein Subraum-Blockierer wurde aktiviert oder deaktiviert (M83).
+    SubspaceSnareToggled { system_id: SystemId, active: bool },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

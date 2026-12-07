@@ -217,6 +217,12 @@ impl Empire {
             mods.combat_attack_bonus_pct += 25;
             mods.credits_per_pop_bonus += 2;
         }
+        if self
+            .research
+            .is_unlocked(&crate::TechId("system_cloaking_field".to_string()))
+        {
+            mods.espionage_bonus += 15;
+        }
         mods
     }
 

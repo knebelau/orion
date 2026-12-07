@@ -488,7 +488,9 @@ impl EventLog {
                 | GameEvent::LeaderSpecialized { .. }
                 | GameEvent::ExcavationStarted { .. }
                 | GameEvent::ResearchWeightsUpdated { .. }
-                | GameEvent::WeaponModApplied { .. } => None,
+                | GameEvent::WeaponModApplied { .. }
+                | GameEvent::StarlaneCreated { .. }
+                | GameEvent::SubspaceSnareToggled { .. } => None,
                 GameEvent::ExcavationChapterCompleted {
                     system_id, chapter, ..
                 } => {

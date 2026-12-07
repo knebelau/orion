@@ -598,4 +598,44 @@
         prerequisites: ["temporal_shields"],
         rarity: Dangerous,
     ),
+
+    // =========================================================================
+    // 11. STERNENPFAD- & RAUM-MANIPULATION (M83)
+    // =========================================================================
+    (
+        id: "hyperlane_mapping",
+        name: "Hyperraum-Kartierung",
+        category: "Antrieb",
+        description: "Kartiert tiefe Hyperraum-Strömungen und erhöht die Sensorreichweite.",
+        cost: 220,
+        tier: 3,
+        prerequisites: ["subspace_navigation"],
+    ),
+    (
+        id: "starlane_stabilizer",
+        name: "Sternenpfad-Stabilisator",
+        category: "Antrieb",
+        description: "Erlaubt das künstliche Erschaffen neuer Hyperraum-Korridore zwischen Systemen.",
+        cost: 390,
+        tier: 4,
+        prerequisites: ["hyperlane_mapping", "fusion_drives"],
+    ),
+    (
+        id: "subspace_snare",
+        name: "Subraum-Blockierer",
+        category: "Kraftfelder",
+        description: "Erlaubt das Errichten von Subraum-Bremsfeldern in eigenen Kolonie-Systemen.",
+        cost: 240,
+        tier: 3,
+        prerequisites: ["phase_shields"],
+    ),
+    (
+        id: "system_cloaking_field",
+        name: "System-Tarnfeld",
+        category: "Kraftfelder",
+        description: "Hüllt eigene Kernwelten in ein Sensor-Tarnfeld (+15 Spionageabwehr).",
+        cost: 410,
+        tier: 4,
+        prerequisites: ["stealth_fields", "subspace_snare"],
+    ),
 ]

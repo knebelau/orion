@@ -1045,8 +1045,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M83: Sternenpfad- & Raum-Manipulation
-**Status:** Offen
+## [x] M83: Sternenpfad- & Raum-Manipulation
+**Status:** Erledigt
 **Ziel:** Tiefes Forschungsnetz rund um das Galaxie-Gefüge: *Hyperraum-Kartierung* (deckt ferne Korridore auf), *Sternenpfad-Stabilisator* (erschafft neue Hyperraum-Verbindungen zwischen nahen Systemen), *Subraum-Blockierer* (verlangsamt feindliche Flotten) und *System-Tarnfeld*.
 
 ---

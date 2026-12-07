@@ -714,6 +714,79 @@ impl GameEngine {
                     weapon_mod,
                 }])
             }
+            GameCommand::CreateStarlane {
+                from_system,
+                to_system,
+            } => {
+                if !self
+                    .state
+                    .empire
+                    .research
+                    .is_unlocked(&TechId("starlane_stabilizer".to_string()))
+                {
+                    return Err(GameError::InvalidCommand(
+                        "Benötigt Technologie 'Sternenpfad-Stabilisator'.".to_string(),
+                    ));
+                }
+                if from_system == to_system {
+                    return Err(GameError::InvalidCommand(
+                        "Start- und Zielsystem müssen verschieden sein.".to_string(),
+                    ));
+                }
+                if self.state.empire.credits < 120 || self.state.empire.influence < 10 {
+                    return Err(GameError::InvalidCommand(
+                        "Benötigt 120 Credits und 10 Einfluss.".to_string(),
+                    ));
+                }
+                let edge = if from_system.0 < to_system.0 {
+                    (from_system, to_system)
+                } else {
+                    (to_system, from_system)
+                };
+                if self.state.galaxy.hyperlanes.contains(&edge) {
+                    return Err(GameError::InvalidCommand(
+                        "Zwischen diesen Systemen existiert bereits ein Korridor.".to_string(),
+                    ));
+                }
+                self.state.empire.credits -= 120;
+                self.state.empire.influence -= 10;
+                self.state.galaxy.hyperlanes.push(edge);
+                Ok(vec![GameEvent::StarlaneCreated {
+                    from_system,
+                    to_system,
+                }])
+            }
+            GameCommand::ToggleSubspaceSnare { system_id } => {
+                if !self
+                    .state
+                    .empire
+                    .research
+                    .is_unlocked(&TechId("subspace_snare".to_string()))
+                {
+                    return Err(GameError::InvalidCommand(
+                        "Benötigt Technologie 'Subraum-Blockierer'.".to_string(),
+                    ));
+                }
+                if !self.state.system_has_colony(system_id) {
+                    return Err(GameError::InvalidCommand(
+                        "Subraum-Blockierer erfordert eine eigene Kolonie im System.".to_string(),
+                    ));
+                }
+                let active = if self.state.snared_systems.contains(&system_id) {
+                    self.state.snared_systems.remove(&system_id);
+                    false
+                } else {
+                    if self.state.empire.credits < 80 {
+                        return Err(GameError::InvalidCommand(
+                            "Benötigt 80 Credits für den Subraum-Blockierer.".to_string(),
+                        ));
+                    }
+                    self.state.empire.credits -= 80;
+                    self.state.snared_systems.insert(system_id);
+                    true
+                };
+                Ok(vec![GameEvent::SubspaceSnareToggled { system_id, active }])
+            }
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,

@@ -165,6 +165,9 @@ pub struct GameState {
     /// Zustand des erwachenden Vorläufer-Reichs (M74).
     #[serde(default)]
     pub precursor: crate::diplomacy::PrecursorState,
+    /// Systeme mit aktivem Subraum-Blockierer (M83).
+    #[serde(default)]
+    pub snared_systems: BTreeSet<SystemId>,
     pub relations: Vec<DiplomaticRelation>,
     pub game_result: Option<GameResult>,
     pub next_colony_id: u32,
@@ -485,6 +488,7 @@ impl GameState {
             crisis: CrisisState::default(),
             midgame_crisis: crate::diplomacy::MidGameCrisisState::default(),
             precursor: crate::diplomacy::PrecursorState::default(),
+            snared_systems: BTreeSet::new(),
             relations,
             game_result: None,
             next_colony_id,

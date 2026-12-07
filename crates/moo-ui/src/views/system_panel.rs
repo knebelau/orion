@@ -117,6 +117,27 @@ pub fn draw_system_panel(
         }
     }
 
+    // M83: Subraum-Blockierer in eigenen Kolonie-Systemen
+    if state.system_has_colony(system_id)
+        && state
+            .empire
+            .research
+            .is_unlocked(&moo_core::TechId("subspace_snare".to_string()))
+    {
+        let snared = state.snared_systems.contains(&system_id);
+        let label = if snared {
+            i18n.t("system.snare.deactivate")
+        } else {
+            i18n.t("system.snare.activate")
+        };
+        if ui
+            .add_enabled(snared || state.empire.credits >= 80, egui::Button::new(label))
+            .clicked()
+        {
+            pending_cmd = Some(GameCommand::ToggleSubspaceSnare { system_id });
+        }
+    }
+
     // M70: Archäologische Ausgrabungsstätte im erkundeten System
     if explored {
         if let Some(site) = state
