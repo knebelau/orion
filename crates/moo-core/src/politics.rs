@@ -510,6 +510,229 @@ pub fn total_faction_influence_delta(state: &GameState) -> i32 {
         .sum()
 }
 
+/// Einfluss-Kosten für einen Antrag in der Galaktischen Gemeinschaft (M73).
+pub const RESOLUTION_PROPOSAL_COST: i32 = 20;
+/// Einfluss-Kosten für das Anfordern einer gemeinsamen Föderations-Flotte (M73).
+pub const FEDERATION_FLEET_COST: i32 = 25;
+/// Abklingzeit für das Anfordern einer Föderations-Flotte in Runden (M73).
+pub const FEDERATION_FLEET_COOLDOWN: u32 = 15;
+
+/// Galaxisweite Gesetze der Galaktischen Gemeinschaft (M73).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum GalacticResolution {
+    /// Freihandelszone (+1 Credits pro Bevölkerung galaxisweit).
+    FreeTradeZone,
+    /// Wissenschafts-Charta (+1 Forschung pro Wissenschaftler galaxisweit).
+    ScienceCharter,
+    /// Flottenbegrenzung (+15 % Wachstum, -10 % Flotten-Angriff galaxisweit).
+    FleetLimitation,
+    /// Krisen-Mobilmachung (+20 % Flotten-Angriff, +1 Produktion/Arbeiter galaxisweit).
+    CrisisMobilization,
+}
+
+impl GalacticResolution {
+    /// Alle 4 abstimmbaren galaktischen Resolutionen.
+    #[must_use]
+    pub const fn all() -> [Self; 4] {
+        [
+            Self::FreeTradeZone,
+            Self::ScienceCharter,
+            Self::FleetLimitation,
+            Self::CrisisMobilization,
+        ]
+    }
+
+    /// Galaxisweite Modifikatoren dieser Resolution.
+    #[must_use]
+    pub fn modifiers(self) -> RaceModifiers {
+        match self {
+            Self::FreeTradeZone => RaceModifiers {
+                credits_per_pop_bonus: 1,
+                ..RaceModifiers::default()
+            },
+            Self::ScienceCharter => RaceModifiers {
+                research_per_scientist_bonus: 1,
+                ..RaceModifiers::default()
+            },
+            Self::FleetLimitation => RaceModifiers {
+                growth_bonus_pct: 15,
+                combat_attack_bonus_pct: -10,
+                ..RaceModifiers::default()
+            },
+            Self::CrisisMobilization => RaceModifiers {
+                combat_attack_bonus_pct: 20,
+                production_per_worker_bonus: 1,
+                ..RaceModifiers::default()
+            },
+        }
+    }
+}
+
+/// Beantragt eine galaxisweite Resolution (Aktivierung oder Aufhebung) in der Galaktischen Gemeinschaft (M73).
+pub fn propose_resolution(
+    state: &mut GameState,
+    resolution: GalacticResolution,
+) -> Result<Vec<GameEvent>, GameError> {
+    if state.empire.influence < RESOLUTION_PROPOSAL_COST {
+        return Err(GameError::InvalidCommand(format!(
+            "Nicht genügend Einfluss ({RESOLUTION_PROPOSAL_COST} benötigt, {} vorhanden).",
+            state.empire.influence
+        )));
+    }
+    state.empire.influence -= RESOLUTION_PROPOSAL_COST;
+
+    let player_id = state.empire.id;
+    let player_votes: u32 = state
+        .colonies
+        .iter()
+        .filter(|c| c.owner == player_id)
+        .map(|c| c.population)
+        .sum::<u32>()
+        .max(1);
+
+    let mut yes_votes = player_votes;
+    let mut no_votes = 0_u32;
+
+    for ai in &state.ai_empires {
+        let ai_votes: u32 = state
+            .colonies
+            .iter()
+            .filter(|c| c.owner == ai.id)
+            .map(|c| c.population)
+            .sum();
+        if ai_votes == 0 {
+            continue;
+        }
+        let rel = state.relations.iter().find(|r| r.empire_id == ai.id);
+        let at_war = rel.is_some_and(|r| r.stance == crate::DiplomaticStance::War);
+        let trust = rel.map_or(0, |r| r.trust);
+        let supports = !at_war
+            && (trust >= 0
+                || (resolution == GalacticResolution::CrisisMobilization && state.crisis.spawned));
+        if supports {
+            yes_votes += ai_votes;
+        } else {
+            no_votes += ai_votes;
+        }
+    }
+
+    let passed = yes_votes > no_votes;
+    let now_active = if passed {
+        if state.active_resolutions.contains(&resolution) {
+            state.active_resolutions.remove(&resolution);
+            state.empire.active_resolutions.remove(&resolution);
+            for ai in &mut state.ai_empires {
+                ai.active_resolutions.remove(&resolution);
+            }
+            false
+        } else {
+            state.active_resolutions.insert(resolution);
+            state.empire.active_resolutions.insert(resolution);
+            for ai in &mut state.ai_empires {
+                ai.active_resolutions.insert(resolution);
+            }
+            true
+        }
+    } else {
+        state.active_resolutions.contains(&resolution)
+    };
+
+    Ok(vec![GameEvent::ResolutionVoted {
+        resolution,
+        passed,
+        active: now_active,
+        yes_votes,
+        no_votes,
+    }])
+}
+
+/// Prüft, ob der Spieler aktuell berechtigt ist, eine gemeinsame Föderations-Flotte anzufordern (M73).
+#[must_use]
+pub fn can_call_federation_fleet(state: &GameState) -> bool {
+    let has_alliance = state
+        .relations
+        .iter()
+        .any(|r| r.stance == crate::DiplomaticStance::Alliance);
+    let has_mobilization = state
+        .active_resolutions
+        .contains(&GalacticResolution::CrisisMobilization);
+    has_alliance || has_mobilization
+}
+
+/// Fordert eine gemeinsame Föderations-Flotte im Orbit der eigenen Heimatkolonie an (M73).
+pub fn call_federation_fleet(state: &mut GameState) -> Result<Vec<GameEvent>, GameError> {
+    if !can_call_federation_fleet(state) {
+        return Err(GameError::InvalidCommand(
+            "Föderations-Flotte erfordert eine Allianz oder die aktive Resolution 'Krisen-Mobilmachung'."
+                .to_string(),
+        ));
+    }
+    if state.federation_fleet_cooldown > 0 {
+        return Err(GameError::InvalidCommand(format!(
+            "Föderations-Flotte ist noch {} Runden in Abklingzeit.",
+            state.federation_fleet_cooldown
+        )));
+    }
+    if state.empire.influence < FEDERATION_FLEET_COST {
+        return Err(GameError::InvalidCommand(format!(
+            "Nicht genügend Einfluss ({FEDERATION_FLEET_COST} benötigt, {} vorhanden).",
+            state.empire.influence
+        )));
+    }
+    let player_id = state.empire.id;
+    let Some(home_sys) = state
+        .colonies
+        .iter()
+        .find(|c| c.owner == player_id)
+        .map(|c| c.system_id)
+    else {
+        return Err(GameError::InvalidCommand(
+            "Keine eigene Kolonie für die Föderations-Flotte vorhanden.".to_string(),
+        ));
+    };
+
+    state.empire.influence -= FEDERATION_FLEET_COST;
+    state.federation_fleet_cooldown = FEDERATION_FLEET_COOLDOWN;
+
+    let fleet_id = crate::FleetId(state.next_fleet_id);
+    state.next_fleet_id += 1;
+    let mut ships = Vec::with_capacity(2);
+    for idx in 1..=2 {
+        let ship_id = crate::ShipId(state.next_ship_id);
+        state.next_ship_id += 1;
+        ships.push(crate::Ship {
+            id: ship_id,
+            name: format!("Föderations-Kreuzer {idx}"),
+            hull_id: crate::HullId("cruiser_hull".to_string()),
+            design_id: None,
+            max_hp: 60,
+            current_hp: 60,
+            attack: 22,
+            shields: 12,
+            armor: 8,
+            hit_chance_bonus: 10,
+            evasion: 5,
+            initiative: 4,
+            fuel_range_bonus: 80.0,
+            speed: 120.0,
+            can_colonize: false,
+            troop_capacity: 0,
+        });
+    }
+    state.fleets.push(crate::Fleet {
+        id: fleet_id,
+        owner: player_id,
+        name: format!("Föderations-Flotte #{}", fleet_id.0),
+        ships,
+        status: crate::FleetStatus::Orbiting(home_sys),
+    });
+
+    Ok(vec![GameEvent::FederationFleetCalled {
+        system_id: home_sys,
+        fleet_id,
+    }])
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{EmpireEdict, EmpireEthic, GameCommand, GameConfig, GameEngine};
@@ -694,5 +917,74 @@ mod tests {
         assert!(guild_boosted.approval >= 75);
         assert_eq!(guild_boosted.influence_delta, 2);
         assert!(total_faction_influence_delta(engine.state()) > 0);
+    }
+
+    #[test]
+    fn galactic_resolutions_and_federation_fleet_work_deterministically() {
+        use crate::{
+            GameEvent, GalacticResolution, FEDERATION_FLEET_COOLDOWN, FEDERATION_FLEET_COST,
+            RESOLUTION_PROPOSAL_COST,
+        };
+
+        let mut engine = GameEngine::new(42).expect("engine");
+        let mut st = engine.state().clone();
+        st.empire.influence = RESOLUTION_PROPOSAL_COST * 2 + FEDERATION_FLEET_COST;
+        let ron = ron::to_string(&st).expect("ser");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: ron,
+            })
+            .expect("load");
+
+        // Föderations-Flotte ohne Allianz oder Krisen-Mobilmachung abgelehnt
+        assert!(engine.execute(GameCommand::CallFederationFleet).is_err());
+
+        // Wissenschafts-Charta beantragen -> angenommen & Forschung steigt
+        let rp_before = engine
+            .state()
+            .empire
+            .effective_modifiers()
+            .research_per_scientist_bonus;
+        let evs = engine
+            .execute(GameCommand::ProposeResolution {
+                resolution: GalacticResolution::ScienceCharter,
+            })
+            .expect("propose science charter");
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, GameEvent::ResolutionVoted { passed: true, active: true, .. })));
+        assert!(engine
+            .state()
+            .active_resolutions
+            .contains(&GalacticResolution::ScienceCharter));
+        assert_eq!(
+            engine
+                .state()
+                .empire
+                .effective_modifiers()
+                .research_per_scientist_bonus,
+            rp_before + 1
+        );
+
+        // Krisen-Mobilmachung aktivieren -> Föderations-Flotte anfordern
+        engine
+            .execute(GameCommand::ProposeResolution {
+                resolution: GalacticResolution::CrisisMobilization,
+            })
+            .expect("propose mobilization");
+        let fleets_before = engine.state().fleets.len();
+        let fed_evs = engine
+            .execute(GameCommand::CallFederationFleet)
+            .expect("call federation fleet");
+        assert!(fed_evs
+            .iter()
+            .any(|e| matches!(e, GameEvent::FederationFleetCalled { .. })));
+        assert_eq!(engine.state().fleets.len(), fleets_before + 1);
+        assert_eq!(
+            engine.state().federation_fleet_cooldown,
+            FEDERATION_FLEET_COOLDOWN
+        );
+        // Erneuter Aufruf im Cooldown schlägt fehl
+        assert!(engine.execute(GameCommand::CallFederationFleet).is_err());
     }
 }

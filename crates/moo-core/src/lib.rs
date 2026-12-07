@@ -84,9 +84,10 @@ pub use megastructures::{
     MegastructureDef, MegastructureId, MegastructureInstance, MegastructureStageDef,
 };
 pub use politics::{
-    evaluate_domestic_factions, influence_per_turn_for_colonies, total_faction_influence_delta,
-    AscensionPerk, EmpireEdict, EmpireEthic, FactionStatus, PoliticalFaction, TraditionTree,
-    MAX_TRADITION_LEVEL,
+    can_call_federation_fleet, evaluate_domestic_factions, influence_per_turn_for_colonies,
+    total_faction_influence_delta, AscensionPerk, EmpireEdict, EmpireEthic, FactionStatus,
+    GalacticResolution, PoliticalFaction, TraditionTree, FEDERATION_FLEET_COOLDOWN,
+    FEDERATION_FLEET_COST, MAX_TRADITION_LEVEL, RESOLUTION_PROPOSAL_COST,
 };
 pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
@@ -654,6 +655,10 @@ impl GameEngine {
             GameCommand::SalvageDebris { system_id } => {
                 archaeology::salvage_debris(&mut self.state, system_id)
             }
+            GameCommand::ProposeResolution { resolution } => {
+                politics::propose_resolution(&mut self.state, resolution)
+            }
+            GameCommand::CallFederationFleet => politics::call_federation_fleet(&mut self.state),
             GameCommand::StartMegastructure {
                 system_id,
                 structure_id,
@@ -2435,6 +2440,8 @@ impl GameEngine {
             + politics::total_faction_influence_delta(&self.state))
         .max(0);
         self.state.empire.influence += inf_gain;
+        self.state.federation_fleet_cooldown =
+            self.state.federation_fleet_cooldown.saturating_sub(1);
         events.extend(leader_events);
         events.extend(spy_events);
         events.extend(market_events);

@@ -1097,9 +1097,104 @@ fn draw_politics_tab(
                 ui.add_space(4.0);
             }
         }
+
+        // M73: Galaktische Gemeinschaft & Resolutionen
+        let state = engine.state();
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(i18n.t("galactic.community.heading"))
+                .strong()
+                .color(Color32::from_rgb(130, 215, 255)),
+        );
+        ui.add_space(6.0);
+        for res in moo_core::GalacticResolution::all() {
+            let active = state.active_resolutions.contains(&res);
+            let (r_name, r_desc) = resolution_i18n_keys(res);
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(i18n.t(r_name)).strong());
+                    if active {
+                        ui.colored_label(
+                            Color32::from_rgb(110, 235, 175),
+                            i18n.t("galactic.community.active"),
+                        );
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let btn_key = if active {
+                            "galactic.community.repeal"
+                        } else {
+                            "galactic.community.propose"
+                        };
+                        let can_propose = empire.influence >= moo_core::RESOLUTION_PROPOSAL_COST;
+                        if ui
+                            .add_enabled(
+                                can_propose,
+                                egui::Button::new(i18n.tf(
+                                    btn_key,
+                                    &[("cost", &moo_core::RESOLUTION_PROPOSAL_COST.to_string())],
+                                ))
+                                .small(),
+                            )
+                            .clicked()
+                        {
+                            command = Some(GameCommand::ProposeResolution { resolution: res });
+                        }
+                    });
+                });
+                ui.small(i18n.t(r_desc));
+            });
+            ui.add_space(4.0);
+        }
+
+        ui.add_space(4.0);
+        if state.federation_fleet_cooldown > 0 {
+            ui.weak(i18n.tf(
+                "galactic.community.fed_cooldown",
+                &[("turns", &state.federation_fleet_cooldown.to_string())],
+            ));
+        } else if moo_core::can_call_federation_fleet(state) {
+            let can_pay = empire.influence >= moo_core::FEDERATION_FLEET_COST;
+            if ui
+                .add_enabled(
+                    can_pay,
+                    egui::Button::new(i18n.tf(
+                        "galactic.community.fed_fleet",
+                        &[("cost", &moo_core::FEDERATION_FLEET_COST.to_string())],
+                    )),
+                )
+                .clicked()
+            {
+                command = Some(GameCommand::CallFederationFleet);
+            }
+        } else {
+            ui.weak(i18n.t("galactic.community.fed_requirement"));
+        }
     });
 
     command
+}
+
+fn resolution_i18n_keys(res: moo_core::GalacticResolution) -> (&'static str, &'static str) {
+    match res {
+        moo_core::GalacticResolution::FreeTradeZone => (
+            "resolution.free_trade_zone.name",
+            "resolution.free_trade_zone.desc",
+        ),
+        moo_core::GalacticResolution::ScienceCharter => (
+            "resolution.science_charter.name",
+            "resolution.science_charter.desc",
+        ),
+        moo_core::GalacticResolution::FleetLimitation => (
+            "resolution.fleet_limitation.name",
+            "resolution.fleet_limitation.desc",
+        ),
+        moo_core::GalacticResolution::CrisisMobilization => (
+            "resolution.crisis_mobilization.name",
+            "resolution.crisis_mobilization.desc",
+        ),
+    }
 }
 
 fn relic_i18n_keys(relic: moo_core::RelicId) -> (&'static str, &'static str) {

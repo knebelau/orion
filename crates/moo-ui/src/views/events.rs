@@ -533,6 +533,32 @@ impl EventLog {
                         ],
                     })
                 }
+                GameEvent::ResolutionVoted {
+                    passed,
+                    yes_votes,
+                    no_votes,
+                    ..
+                } => Some(LogEntry::Keyed {
+                    key: if *passed {
+                        "events.log.resolution_passed"
+                    } else {
+                        "events.log.resolution_rejected"
+                    },
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("yes", yes_votes.to_string()),
+                        ("no", no_votes.to_string()),
+                    ],
+                }),
+                GameEvent::FederationFleetCalled { system_id, .. } => {
+                    let sys = galaxy
+                        .system(*system_id)
+                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                    Some(LogEntry::Keyed {
+                        key: "events.log.federation_fleet",
+                        args: vec![("turn", turn.to_string()), ("system", sys)],
+                    })
+                }
                 GameEvent::LeaderRetired { successor_name, .. } => Some(LogEntry::Keyed {
                     key: "events.log.leader_retired",
                     args: vec![

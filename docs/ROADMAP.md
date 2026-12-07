@@ -970,8 +970,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M73: Galaktische Gemeinschaft & Resolutionen
-**Status:** Offen
+## [x] M73: Galaktische Gemeinschaft & Resolutionen
+**Status:** Erledigt
 **Ziel:** Ausbau des Galaktischen Rats mit abstimmbaren galaxisweiten Gesetzen (*Freihandelszone*, *Wissenschafts-Charta*, *Flottenbegrenzung*, *Krisen-Mobilmachung*) und gemeinsamen Föderations-Flotten.
 
 ---

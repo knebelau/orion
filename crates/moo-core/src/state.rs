@@ -151,6 +151,12 @@ pub struct GameState {
     /// Raumschlacht-Trümmerfelder zur Bergung durch Wissenschaftsschiffe (M71).
     #[serde(default)]
     pub debris_fields: Vec<crate::archaeology::DebrisField>,
+    /// Aktive galaxisweite Gesetze der Galaktischen Gemeinschaft (M73).
+    #[serde(default)]
+    pub active_resolutions: BTreeSet<crate::politics::GalacticResolution>,
+    /// Abklingzeit in Runden für die nächste Föderations-Flotte (M73).
+    #[serde(default)]
+    pub federation_fleet_cooldown: u32,
     #[serde(default)]
     pub crisis: CrisisState,
     pub relations: Vec<DiplomaticRelation>,
@@ -468,6 +474,8 @@ impl GameState {
             excavation_sites,
             relics: Vec::new(),
             debris_fields: Vec::new(),
+            active_resolutions: BTreeSet::new(),
+            federation_fleet_cooldown: 0,
             crisis: CrisisState::default(),
             relations,
             game_result: None,

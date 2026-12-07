@@ -12,7 +12,7 @@ use crate::{
     },
     politics::{
         combine_modifiers, next_tradition_cost, AscensionPerk, EmpireEdict, EmpireEthic,
-        TraditionTree, MAX_TRADITION_LEVEL,
+        GalacticResolution, TraditionTree, MAX_TRADITION_LEVEL,
     },
     race::{RaceId, RaceModifiers, TraitId},
     tech::ResearchState,
@@ -90,6 +90,9 @@ pub struct Empire {
     /// Entdeckte antike Relikte für passive Reichs-Modifikatoren (M70).
     #[serde(default)]
     pub unlocked_relics: BTreeSet<RelicId>,
+    /// Aktive galaktische Resolutionen, die auf dieses Reich wirken (M73).
+    #[serde(default)]
+    pub active_resolutions: BTreeSet<GalacticResolution>,
     pub research: ResearchState,
 }
 
@@ -112,6 +115,7 @@ impl Empire {
             traditions: BTreeMap::new(),
             ascension_perks: BTreeSet::new(),
             unlocked_relics: BTreeSet::new(),
+            active_resolutions: BTreeSet::new(),
             research: ResearchState::default(),
         }
     }
@@ -134,6 +138,7 @@ impl Empire {
             traditions: BTreeMap::new(),
             ascension_perks: BTreeSet::new(),
             unlocked_relics: BTreeSet::new(),
+            active_resolutions: BTreeSet::new(),
             research: ResearchState::default(),
         }
     }
@@ -187,6 +192,9 @@ impl Empire {
         }
         for relic in &self.unlocked_relics {
             mods = combine_modifiers(mods, relic.passive_modifiers());
+        }
+        for res in &self.active_resolutions {
+            mods = combine_modifiers(mods, res.modifiers());
         }
         mods
     }

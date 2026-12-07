@@ -15,7 +15,7 @@ use crate::{
     leaders::{LeaderAssignment, LeaderId, LeaderSpecialization},
     market::{DeliveryContractId, GoodId, TradeRouteId},
     megastructures::MegastructureId,
-    politics::{AscensionPerk, EmpireEdict, TraditionTree},
+    politics::{AscensionPerk, EmpireEdict, GalacticResolution, TraditionTree},
     state::GameResult,
 };
 
@@ -221,6 +221,10 @@ pub enum GameCommand {
     ActivateRelic { relic: RelicId },
     /// Bergt ein Raumschlacht-Trümmerfeld mit einem Wissenschaftsschiff im Orbit (M71).
     SalvageDebris { system_id: SystemId },
+    /// Beantragt eine Abstimmung über eine galaktische Resolution (M73).
+    ProposeResolution { resolution: GalacticResolution },
+    /// Fordert eine gemeinsame Föderations-Flotte im Heimat-Orbit an (M73).
+    CallFederationFleet,
     /// Startet den Bau einer Megastruktur (z. B. Dyson-Sphäre) in einem eigenen System (M29).
     StartMegastructure {
         system_id: SystemId,
@@ -593,6 +597,19 @@ pub enum GameEvent {
         system_id: SystemId,
         research_gained: i32,
         alloys_gained: u32,
+    },
+    /// Über eine Resolution in der Galaktischen Gemeinschaft wurde abgestimmt (M73).
+    ResolutionVoted {
+        resolution: GalacticResolution,
+        passed: bool,
+        active: bool,
+        yes_votes: u32,
+        no_votes: u32,
+    },
+    /// Eine gemeinsame Föderations-Flotte wurde entsandt (M73).
+    FederationFleetCalled {
+        system_id: SystemId,
+        fleet_id: FleetId,
     },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
