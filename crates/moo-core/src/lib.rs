@@ -11,6 +11,7 @@ pub mod fleet;
 pub mod galaxy;
 pub mod leaders;
 pub mod race;
+pub mod save;
 pub mod state;
 pub mod tactical;
 pub mod tech;
@@ -64,6 +65,7 @@ pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
     CUSTOM_RACE_POINT_BUDGET,
 };
+pub use save::{SaveFile, CURRENT_SAVE_VERSION};
 pub use state::{GameResult, GameState, VictoryKind, AI_EMPIRE_ID};
 pub use tactical::{
     TacticalBattle, TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
@@ -384,6 +386,11 @@ impl GameEngine {
         })
     }
 
+    /// Serialisiert den Spielzustand als versioniertes JSON (`SaveFile`, M23).
+    pub fn save_to_json(&self) -> Result<String, GameError> {
+        self.state.to_json()
+    }
+
     /// Führt ein `GameCommand` aus und gibt resultierende `GameEvent`s zurück.
     pub fn execute(&mut self, cmd: GameCommand) -> Result<Vec<GameEvent>, GameError> {
         let player_id = self.state.empire.id;
@@ -565,9 +572,14 @@ impl GameEngine {
     }
 
     fn load_from_ron(&mut self, serialized_state: &str) -> Result<Vec<GameEvent>, GameError> {
-        let loaded: GameState = ron::from_str(serialized_state).map_err(|e| {
-            GameError::InvalidCommand(format!("Ungültiger Spielstand (RON-Fehler): {e}"))
-        })?;
+        let trimmed = serialized_state.trim();
+        let loaded: GameState = if trimmed.starts_with('{') {
+            GameState::from_json(trimmed)?
+        } else {
+            ron::from_str(trimmed).map_err(|e| {
+                GameError::InvalidCommand(format!("Ungültiger Spielstand (RON-Fehler): {e}"))
+            })?
+        };
 
         if loaded.galaxy.systems.is_empty() || loaded.turn == 0 {
             return Err(GameError::InvalidCommand(

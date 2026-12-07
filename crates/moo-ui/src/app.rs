@@ -33,6 +33,37 @@ use crate::{
 };
 
 const DEFAULT_SEED: u64 = 42;
+const AUTO_SAVE_STORAGE_KEY: &str = "orion_4x_autosave_v1";
+
+fn load_autosave_json(storage: Option<&dyn eframe::Storage>) -> Option<String> {
+    if let Some(raw) = storage.and_then(|s| s.get_string(AUTO_SAVE_STORAGE_KEY)) {
+        return Some(raw);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(win) = web_sys::window() {
+            if let Ok(Some(ls)) = win.local_storage() {
+                if let Ok(Some(raw)) = ls.get_item(AUTO_SAVE_STORAGE_KEY) {
+                    return Some(raw);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn persist_autosave_to_browser(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(win) = web_sys::window() {
+            if let Ok(Some(ls)) = win.local_storage() {
+                let _ = ls.set_item(AUTO_SAVE_STORAGE_KEY, json);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MobileSheetTab {
@@ -78,17 +109,28 @@ impl OrionApp {
     /// Initialisiert die UI-Anwendung mit einer frischen `GameEngine`.
     pub fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, DataError> {
         theme::apply_dark_theme(&cc.egui_ctx);
-        let engine = GameEngine::new(DEFAULT_SEED)?;
+        let mut engine = GameEngine::new(DEFAULT_SEED)?;
+        let mut has_started_game = false;
+        if let Some(raw_save) = load_autosave_json(cc.storage) {
+            if engine
+                .execute(GameCommand::LoadGame {
+                    serialized_state: raw_save,
+                })
+                .is_ok()
+            {
+                has_started_game = true;
+            }
+        }
         let sprites = SpriteAtlas::load(&cc.egui_ctx);
         let initial_lang = load_persisted_language(cc.storage);
         let i18n = I18n::load_embedded(initial_lang);
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
         let mut event_log = EventLog::default();
-        event_log.push_game_started(DEFAULT_SEED, engine.state().galaxy.systems.len());
+        event_log.push_game_started(engine.state().seed, engine.state().galaxy.systems.len());
         Ok(Self {
             screen: AppScreen::MainMenu,
             previous_screen: AppScreen::MainMenu,
-            has_started_game: false,
+            has_started_game,
             new_game_setup: NewGameSetupState::default(),
             engine,
             sprites,
@@ -128,6 +170,11 @@ impl OrionApp {
         let is_tactical_fire = matches!(cmd, GameCommand::TacticalFire { .. });
         match self.engine.execute(cmd) {
             Ok(events) => {
+                if is_end_turn || is_new_game || is_load_game {
+                    if let Ok(json) = self.engine.save_to_json() {
+                        persist_autosave_to_browser(&json);
+                    }
+                }
                 if is_end_turn {
                     self.audio.play(SoundEffect::EndTurn);
                 } else if is_tactical_fire {
@@ -258,6 +305,11 @@ impl OrionApp {
 impl eframe::App for OrionApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string(LANGUAGE_STORAGE_KEY, self.i18n.language().code().to_string());
+        if self.has_started_game {
+            if let Ok(json) = self.engine.save_to_json() {
+                storage.set_string(AUTO_SAVE_STORAGE_KEY, json);
+            }
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {

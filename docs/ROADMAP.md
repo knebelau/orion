@@ -340,8 +340,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M23: Auto-Save & Spiel fortsetzen (`localStorage` Persistence)
-**Status:** Offen
+## [x] M23: Auto-Save & Spiel fortsetzen (`localStorage` Persistence)
+**Status:** Erledigt
 **Ziel:** Der aktuelle Spielstand überlebt einen Browser-Reload und lässt sich nahtlos fortsetzen.
 
 - **Core (`moo-core`):**
