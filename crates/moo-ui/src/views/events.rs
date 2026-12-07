@@ -484,7 +484,15 @@ impl EventLog {
                 | GameEvent::AutoTradeRuleUpdated { .. }
                 | GameEvent::EmpireEdictToggled { .. }
                 | GameEvent::TraditionAdopted { .. }
-                | GameEvent::AscensionPerkUnlocked { .. } => None,
+                | GameEvent::AscensionPerkUnlocked { .. }
+                | GameEvent::LeaderSpecialized { .. } => None,
+                GameEvent::LeaderRetired { successor_name, .. } => Some(LogEntry::Keyed {
+                    key: "events.log.leader_retired",
+                    args: vec![
+                        ("turn", turn.to_string()),
+                        ("name", successor_name.clone()),
+                    ],
+                }),
                 GameEvent::TradeRouteRaided {
                     good_id,
                     by_war_enemy,

@@ -1,5 +1,8 @@
 use egui::{Color32, RichText, ScrollArea, Vec2};
-use moo_core::{GameCommand, GameEngine, LeaderAssignment, LeaderRole};
+use moo_core::{
+    CouncilPost, GameCommand, GameEngine, LeaderAssignment, LeaderRole, LeaderSpecialization,
+    LeaderTrait,
+};
 
 use crate::{i18n::I18n, responsive::UiLayout};
 
@@ -30,6 +33,30 @@ pub fn draw_leaders_window(
             let credits = state.empire.credits;
 
             ScrollArea::vertical().show(ui, |ui| {
+                // M69: Imperiums-Rat (Minister-Posten)
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.label(
+                        RichText::new(i18n.t("leaders.council.heading"))
+                            .strong()
+                            .color(Color32::from_rgb(255, 215, 105)),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        for post in CouncilPost::all() {
+                            let holder = state
+                                .hired_leaders
+                                .iter()
+                                .find(|l| l.assignment == LeaderAssignment::Council(post))
+                                .map_or_else(
+                                    || i18n.t("leaders.council.vacant").to_string(),
+                                    |l| format!("{} (Lv.{})", l.name, l.level),
+                                );
+                            ui.small(format!("{}: {holder}", i18n.t(council_post_key(post))));
+                            ui.separator();
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+
                 ui.heading(i18n.t("leaders.hired_heading"));
                 if state.hired_leaders.is_empty() {
                     ui.weak(i18n.t("leaders.hired_empty"));
@@ -87,7 +114,50 @@ pub fn draw_leaders_window(
                                 LeaderAssignment::Fleet(fid) => state
                                     .fleet(fid)
                                     .map_or_else(|| format!("Fleet #{}", fid.0), |f| f.name.clone()),
+                                LeaderAssignment::Council(post) => {
+                                    i18n.t(council_post_key(post)).to_string()
+                                }
                             };
+
+                            // M69: Trait, Spezialisierung & Dienstzeit
+                            ui.horizontal_wrapped(|ui| {
+                                if let Some(tr) = leader.trait_kind {
+                                    ui.colored_label(
+                                        Color32::from_rgb(130, 235, 195),
+                                        i18n.t(leader_trait_key(tr)),
+                                    );
+                                }
+                                if let Some(spec) = leader.specialization {
+                                    ui.colored_label(
+                                        Color32::from_rgb(255, 215, 105),
+                                        format!("★ {}", i18n.t(leader_spec_key(spec))),
+                                    );
+                                }
+                                ui.weak(i18n.tf(
+                                    "leaders.age",
+                                    &[
+                                        ("age", &leader.age_turns.to_string()),
+                                        ("max", &leader.max_age_turns.to_string()),
+                                    ],
+                                ));
+                            });
+
+                            if leader.level >= 2 && leader.specialization.is_none() {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.small(i18n.t("leaders.spec.choose"));
+                                    for spec in LeaderSpecialization::all() {
+                                        if ui
+                                            .small_button(i18n.t(leader_spec_key(spec)))
+                                            .clicked()
+                                        {
+                                            command = Some(GameCommand::ChooseLeaderSpecialization {
+                                                leader_id: leader.id.clone(),
+                                                specialization: spec,
+                                            });
+                                        }
+                                    }
+                                });
+                            }
 
                             egui::ComboBox::from_id_salt(("leader_assign", &leader.id.0))
                                 .selected_text(current_text)
@@ -151,6 +221,23 @@ pub fn draw_leaders_window(
                                                     });
                                                 }
                                             }
+                                        }
+                                    }
+                                    // M69: Minister-Posten im Imperiums-Rat (für alle Anführer wählbar)
+                                    ui.separator();
+                                    for post in CouncilPost::all() {
+                                        let assign = LeaderAssignment::Council(post);
+                                        if ui
+                                            .selectable_label(
+                                                leader.assignment == assign,
+                                                i18n.t(council_post_key(post)),
+                                            )
+                                            .clicked()
+                                        {
+                                            command = Some(GameCommand::AssignLeader {
+                                                leader_id: leader.id.clone(),
+                                                assignment: assign,
+                                            });
                                         }
                                     }
                                 });
@@ -257,4 +344,30 @@ pub fn draw_council_modal(
         });
 
     command
+}
+
+const fn council_post_key(post: CouncilPost) -> &'static str {
+    match post {
+        CouncilPost::ResearchDirector => "leaders.council.research_director",
+        CouncilPost::TradeMinister => "leaders.council.trade_minister",
+        CouncilPost::FleetAdmiral => "leaders.council.fleet_admiral",
+    }
+}
+
+const fn leader_trait_key(tr: LeaderTrait) -> &'static str {
+    match tr {
+        LeaderTrait::Visionary => "leaders.trait.visionary",
+        LeaderTrait::Logistician => "leaders.trait.logistician",
+        LeaderTrait::MerchantPrince => "leaders.trait.merchant_prince",
+        LeaderTrait::Tactician => "leaders.trait.tactician",
+        LeaderTrait::Inspiring => "leaders.trait.inspiring",
+    }
+}
+
+const fn leader_spec_key(spec: LeaderSpecialization) -> &'static str {
+    match spec {
+        LeaderSpecialization::MasterArchitect => "leaders.spec.master_architect",
+        LeaderSpecialization::ChiefScientist => "leaders.spec.chief_scientist",
+        LeaderSpecialization::GrandTactician => "leaders.spec.grand_tactician",
+    }
 }

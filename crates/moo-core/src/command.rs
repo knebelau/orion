@@ -11,7 +11,7 @@ use crate::{
     events::{ActiveEventId, EventId},
     fleet::{FleetId, ShipDesignId, ShipId},
     galaxy::{Biome, PlanetId, SystemId},
-    leaders::{LeaderAssignment, LeaderId},
+    leaders::{LeaderAssignment, LeaderId, LeaderSpecialization},
     market::{DeliveryContractId, GoodId, TradeRouteId},
     megastructures::MegastructureId,
     politics::{AscensionPerk, EmpireEdict, TraditionTree},
@@ -163,6 +163,11 @@ pub enum GameCommand {
     AssignLeader {
         leader_id: LeaderId,
         assignment: LeaderAssignment,
+    },
+    /// Wählt ab Level 2 eine Spezialisierung für einen angeheuerten Anführer (M69).
+    ChooseLeaderSpecialization {
+        leader_id: LeaderId,
+        specialization: LeaderSpecialization,
     },
     /// Rekrutiert einen neuen Spion für die Spionageabwehr.
     RecruitSpy,
@@ -554,6 +559,16 @@ pub enum GameEvent {
     },
     /// Ein Aufstiegspfad wurde dauerhaft freigeschaltet (M68).
     AscensionPerkUnlocked { perk: AscensionPerk },
+    /// Ein Anführer hat eine Spezialisierung gewählt (M69).
+    LeaderSpecialized {
+        leader_id: LeaderId,
+        specialization: LeaderSpecialization,
+    },
+    /// Ein Anführer ging in den Ruhestand und übergab an einen Nachfolger (M69).
+    LeaderRetired {
+        leader_id: LeaderId,
+        successor_name: String,
+    },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

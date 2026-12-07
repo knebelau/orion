@@ -64,7 +64,8 @@ pub use galaxy::{
     MAX_SYSTEM_COUNT, MIN_STAR_DISTANCE, MIN_SYSTEM_COUNT,
 };
 pub use leaders::{
-    HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole, LEADER_XP_PER_TURN,
+    CouncilPost, HiredLeader, LeaderAssignment, LeaderDef, LeaderId, LeaderRole,
+    LeaderSpecialization, LeaderTrait, DEFAULT_LEADER_MAX_AGE, LEADER_XP_PER_TURN,
     MAX_LEADER_LEVEL,
 };
 pub use market::{
@@ -577,6 +578,10 @@ impl GameEngine {
                 leader_id,
                 assignment,
             } => leaders::assign_leader(&mut self.state, leader_id, assignment),
+            GameCommand::ChooseLeaderSpecialization {
+                leader_id,
+                specialization,
+            } => leaders::choose_leader_specialization(&mut self.state, leader_id, specialization),
             GameCommand::RecruitSpy => espionage::recruit_spy(&mut self.state),
             GameCommand::AssignSpy {
                 target_empire,
@@ -2388,6 +2393,9 @@ impl GameEngine {
                     gov_research += leader.effective_research();
                 }
             }
+            let (c_cr, c_rp, _) = leader.council_bonuses();
+            gov_credits += c_cr;
+            gov_research += c_rp;
         }
         let (leader_upkeep, leader_events) = leaders::advance_leaders_turn(&mut self.state);
         let (spy_upkeep, spy_events) = espionage::advance_espionage_turn(&mut self.state, &self.db);

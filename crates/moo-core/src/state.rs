@@ -807,19 +807,26 @@ impl GameState {
                 yields.production += gov.effective_production();
                 yields.research += gov.effective_research();
                 yields.credits += gov.effective_credits();
-                yields.morale_pct = (yields.morale_pct + gov.morale_bonus).clamp(50, 130);
+                yields.morale_pct = (yields.morale_pct + gov.effective_morale()).clamp(50, 130);
             }
         }
         Some(yields)
     }
 
-    /// Liefert den zusätzlichen Flotten-Angriffsbonus (in %) durch einen zugewiesenen Flotten-Kommandanten.
+    /// Liefert den zusätzlichen Flotten-Angriffsbonus (in %) durch Kommandanten & Flottenadmiral im Rat.
     #[must_use]
     pub fn fleet_leader_attack_bonus_pct(&self, fleet_id: FleetId) -> i32 {
-        self.hired_leaders
+        let direct = self
+            .hired_leaders
             .iter()
             .find(|l| l.assignment == LeaderAssignment::Fleet(fleet_id))
-            .map_or(0, HiredLeader::effective_fleet_attack_pct)
+            .map_or(0, HiredLeader::effective_fleet_attack_pct);
+        let admiral: i32 = self
+            .hired_leaders
+            .iter()
+            .map(|l| l.council_bonuses().2)
+            .sum();
+        direct + admiral
     }
 
     /// Liefert die diplomatische Beziehung zu einer KI-Fraktion.
@@ -970,6 +977,9 @@ impl GameState {
                     income.research_per_turn += leader.effective_research();
                 }
             }
+            let (c_cr, c_rp, _) = leader.council_bonuses();
+            income.credits_per_turn += c_cr;
+            income.research_per_turn += c_rp;
         }
         income.credits_per_turn -= (self.espionage.total_spies() as i32) * SPY_UPKEEP;
         for inst in self.megastructures.values() {

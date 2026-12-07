@@ -946,8 +946,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M69: Tiefes Anführer-System (Traits, Spezialisierungen & Imperiums-Rat)
-**Status:** Offen
+## [x] M69: Tiefes Anführer-System (Traits, Spezialisierungen & Imperiums-Rat)
+**Status:** Erledigt
 **Ziel:** Anführer erhalten individuelle Charakter-Traits, wählbare Spezialisierungs-Zweige beim Level-Up, persönliche Story-Events, Alterung/Nachfolge sowie Minister-Posten im Imperiums-Rat (*Forschungsleiter*, *Handelsminister*, *Flottenadmiral*).
 
 ---
