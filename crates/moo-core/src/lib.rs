@@ -387,9 +387,24 @@ impl GameEngine {
     ) -> Option<u32> {
         let fleet = self.state.fleet(fleet_id)?;
         let origin_id = fleet.orbiting_system()?;
+        let speed = fleet.speed();
+        if self.state.galaxy.hyperlane_mode {
+            let path = self.state.galaxy.find_hyperlane_path(origin_id, target_system)?;
+            let mut total = 0_u32;
+            for leg in path.windows(2) {
+                if self.state.galaxy.are_wormhole_connected(leg[0], leg[1]) {
+                    total += 1;
+                } else {
+                    let a = self.state.galaxy.system(leg[0])?;
+                    let b = self.state.galaxy.system(leg[1])?;
+                    total += calculate_travel_turns(a, b, speed);
+                }
+            }
+            return Some(total.max(1));
+        }
         let origin = self.state.galaxy.system(origin_id)?;
         let dest = self.state.galaxy.system(target_system)?;
-        Some(calculate_travel_turns(origin, dest, fleet.speed()))
+        Some(calculate_travel_turns(origin, dest, speed))
     }
 
     /// Serialisiert den kompletten `GameState` als lesbaren RON-String (Save/Load).
@@ -1369,10 +1384,39 @@ impl GameEngine {
             ));
         }
 
+        // M60: Im Hyperraum-Modus kürzesten Pfad über Hyperraum-Korridore bestimmen & Mehr-Sprung-Route merken.
+        let (first_hop, remaining_hops) = if self.state.galaxy.hyperlane_mode {
+            let Some(path) = self
+                .state
+                .galaxy
+                .find_hyperlane_path(origin_id, target_system)
+            else {
+                return Err(GameError::InvalidCommand(format!(
+                    "Kein Hyperraum-Pfad zu '{}' gefunden.",
+                    dest.name
+                )));
+            };
+            if path.len() < 2 {
+                return Err(GameError::InvalidCommand(
+                    "Flotte befindet sich bereits im Zielsystem.".to_string(),
+                ));
+            }
+            (path[1], path[2..].to_vec())
+        } else {
+            (target_system, Vec::new())
+        };
+
+        let Some(first_dest) = self.state.galaxy.system(first_hop).cloned() else {
+            return Err(GameError::InvalidCommand(format!(
+                "Zielsystem {:?} nicht gefunden.",
+                first_hop
+            )));
+        };
+
         let via_wormhole = self
             .state
             .galaxy
-            .are_wormhole_connected(origin_id, target_system);
+            .are_wormhole_connected(origin_id, first_hop);
         if !via_wormhole
             && !self
                 .state
@@ -1396,15 +1440,20 @@ impl GameEngine {
         let turns = if via_wormhole {
             1
         } else {
-            calculate_travel_turns(origin, &dest, speed)
+            calculate_travel_turns(origin, &first_dest, speed)
         };
 
         self.state.fleets[fleet_idx].status = FleetStatus::InTransit {
             origin: origin_id,
-            destination: target_system,
+            destination: first_hop,
             turns_remaining: turns,
             total_turns: turns,
         };
+        if remaining_hops.is_empty() {
+            self.state.fleet_routes.remove(&fleet_id);
+        } else {
+            self.state.fleet_routes.insert(fleet_id, remaining_hops);
+        }
         if empire_id == self.state.empire.id {
             self.state.auto_explore_fleets.remove(&fleet_id);
         }
@@ -1412,7 +1461,7 @@ impl GameEngine {
         Ok(vec![GameEvent::FleetDeparted {
             fleet_id,
             origin: origin_id,
-            destination: target_system,
+            destination: first_hop,
             turns,
         }])
     }
@@ -1561,6 +1610,69 @@ impl GameEngine {
                 fleet_id,
                 origin: origin_id,
                 destination: target_system,
+                turns,
+            });
+        }
+    }
+
+    /// Setzt geplante Mehr-Sprung-Hyperraum-Routen für eingetroffene, überlebende Flotten fort (M60).
+    fn advance_fleet_routes(&mut self, events: &mut Vec<GameEvent>) {
+        // Zerstörte Flotten aus der Routen-Tabelle entfernen.
+        self.state
+            .fleet_routes
+            .retain(|fid, hops| !hops.is_empty() && self.state.fleets.iter().any(|f| f.id == *fid));
+
+        let routed_ids: Vec<FleetId> = self.state.fleet_routes.keys().copied().collect();
+        for fleet_id in routed_ids {
+            let Some(fleet_idx) = self.state.fleets.iter().position(|f| f.id == fleet_id) else {
+                self.state.fleet_routes.remove(&fleet_id);
+                continue;
+            };
+            let Some(origin_id) = self.state.fleets[fleet_idx].orbiting_system() else {
+                continue;
+            };
+            let next_hop = self
+                .state
+                .fleet_routes
+                .get_mut(&fleet_id)
+                .and_then(|hops| if hops.is_empty() { None } else { Some(hops.remove(0)) });
+            if self
+                .state
+                .fleet_routes
+                .get(&fleet_id)
+                .is_some_and(Vec::is_empty)
+            {
+                self.state.fleet_routes.remove(&fleet_id);
+            }
+            let Some(hop_id) = next_hop else {
+                continue;
+            };
+            if hop_id == origin_id {
+                continue;
+            }
+            let (Some(orig), Some(dest)) = (
+                self.state.galaxy.system(origin_id).cloned(),
+                self.state.galaxy.system(hop_id).cloned(),
+            ) else {
+                continue;
+            };
+            let via_wormhole = self.state.galaxy.are_wormhole_connected(origin_id, hop_id);
+            let speed = self.state.fleets[fleet_idx].speed();
+            let turns = if via_wormhole {
+                1
+            } else {
+                calculate_travel_turns(&orig, &dest, speed)
+            };
+            self.state.fleets[fleet_idx].status = FleetStatus::InTransit {
+                origin: origin_id,
+                destination: hop_id,
+                turns_remaining: turns,
+                total_turns: turns,
+            };
+            events.push(GameEvent::FleetDeparted {
+                fleet_id,
+                origin: origin_id,
+                destination: hop_id,
                 turns,
             });
         }
@@ -2190,7 +2302,8 @@ impl GameEngine {
             events.extend(combat::resolve_system_combats(&mut self.state));
         }
 
-        // 2b+. Freie Auto-Explore-Flotten automatisch zum nächsten sicheren Detected-System senden (M55).
+        // 2b+. Mehr-Sprung-Hyperraum-Routen fortsetzen (M60) & Auto-Explore-Flotten steuern (M55).
+        self.advance_fleet_routes(&mut events);
         self.process_auto_explore_fleets(&mut events);
 
         // 2c. Diplomatie & Handelsabkommen + Endgame-Krise (M42) fortschreiben.

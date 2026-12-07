@@ -139,6 +139,8 @@ pub struct GameState {
     #[serde(default)]
     pub auto_explore_fleets: BTreeSet<FleetId>,
     #[serde(default)]
+    pub fleet_routes: BTreeMap<FleetId, Vec<SystemId>>,
+    #[serde(default)]
     pub history: Vec<TurnSnapshot>,
     #[serde(default)]
     pub crisis: CrisisState,
@@ -187,7 +189,7 @@ impl GameState {
     fn build_from_config(config: &GameConfig, db: Option<&GameDatabase>) -> Self {
         let seed = config.resolved_seed();
         let system_count = config.effective_system_count();
-        let galaxy = Galaxy::generate(seed, system_count);
+        let galaxy = Galaxy::generate_with_hyperlanes(seed, system_count, config.hyperlane_mode);
         let mut empire = Empire::new_player();
         empire.credits = config.difficulty.player_starting_credits();
 
@@ -450,6 +452,7 @@ impl GameState {
             megastructures: BTreeMap::new(),
             rally_fleets: BTreeSet::new(),
             auto_explore_fleets: BTreeSet::new(),
+            fleet_routes: BTreeMap::new(),
             history: Vec::new(),
             crisis: CrisisState::default(),
             relations,
@@ -569,27 +572,33 @@ impl GameState {
         self.exploration_state(system_id) != ExplorationState::Unknown
     }
 
-    /// Liefert die direkt angrenzenden Nachbarsysteme eines Sterns (innerhalb `BASE_DETECTION_RADIUS`,
-    /// mindestens die `MIN_DETECTED_NEIGHBORS` nächstgelegenen Sterne sowie direkte Wurmloch-Partner).
+    /// Liefert die direkt angrenzenden Nachbarsysteme eines Sterns (im Hyperraum-Modus exakt die
+    /// Hyperraum-Nachbarn + Wurmloch-Partner; im freien Modus innerhalb `BASE_DETECTION_RADIUS` bzw. Top-3).
     #[must_use]
     pub fn neighbor_systems(&self, origin_id: SystemId) -> Vec<SystemId> {
         let Some(origin) = self.galaxy.system(origin_id) else {
             return Vec::new();
         };
 
-        let mut distances: Vec<(SystemId, f32)> = self
-            .galaxy
-            .systems
-            .iter()
-            .filter(|s| s.id != origin_id)
-            .map(|s| (s.id, (s.x - origin.x).hypot(s.y - origin.y)))
-            .collect();
-        distances.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
-
         let mut neighbors = BTreeSet::new();
-        for (idx, &(sys_id, dist)) in distances.iter().enumerate() {
-            if dist <= BASE_DETECTION_RADIUS || idx < MIN_DETECTED_NEIGHBORS {
+        if self.galaxy.hyperlane_mode {
+            for sys_id in self.galaxy.hyperlane_neighbors(origin_id) {
                 neighbors.insert(sys_id);
+            }
+        } else {
+            let mut distances: Vec<(SystemId, f32)> = self
+                .galaxy
+                .systems
+                .iter()
+                .filter(|s| s.id != origin_id)
+                .map(|s| (s.id, (s.x - origin.x).hypot(s.y - origin.y)))
+                .collect();
+            distances.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+
+            for (idx, &(sys_id, dist)) in distances.iter().enumerate() {
+                if dist <= BASE_DETECTION_RADIUS || idx < MIN_DETECTED_NEIGHBORS {
+                    neighbors.insert(sys_id);
+                }
             }
         }
         for wh in &self.galaxy.wormholes {
@@ -1357,5 +1366,94 @@ mod tests {
         let json = engine.state().to_json().expect("serialize");
         let loaded = GameState::from_json(&json).expect("deserialize");
         assert_eq!(loaded.history, engine.state().history);
+    }
+
+    #[test]
+    fn hyperlane_galaxy_is_fully_connected_and_multi_hop_routing_works() {
+        let cfg = crate::GameConfig {
+            seed: Some(42),
+            ai_count: 0,
+            hyperlane_mode: true,
+            ..crate::GameConfig::default()
+        };
+        let mut engine = GameEngine::from_config(&cfg).expect("hyperlane engine");
+        assert!(engine.state().galaxy.hyperlane_mode);
+        assert!(
+            engine.state().galaxy.hyperlanes.len() >= engine.state().galaxy.systems.len() - 1
+        );
+
+        // Jeder Stern muss über Hyperraum-Korridore von SystemId(0) aus erreichbar sein.
+        for sys in &engine.state().galaxy.systems {
+            let path = engine
+                .state()
+                .galaxy
+                .find_hyperlane_path(SystemId(0), sys.id)
+                .expect("every system reachable in hyperlane mode");
+            assert_eq!(path.first().copied(), Some(SystemId(0)));
+            assert_eq!(path.last().copied(), Some(sys.id));
+        }
+
+        // Ein 2-Hop-Ziel in Treibstoffreichweite suchen und per Mehr-Sprung anfliegen.
+        let target_2hop = engine
+            .state()
+            .galaxy
+            .systems
+            .iter()
+            .find_map(|s| {
+                let path = engine
+                    .state()
+                    .galaxy
+                    .find_hyperlane_path(SystemId(0), s.id)?;
+                if path.len() == 3 && engine.is_system_in_player_fuel_range(s.id) {
+                    Some((path[1], s.id))
+                } else {
+                    None
+                }
+            })
+            .expect("should find a 2-hop target in fuel range");
+
+        let scout_id = engine
+            .state()
+            .fleets
+            .iter()
+            .find(|f| f.owner == engine.state().empire.id && !f.can_colonize())
+            .expect("scout")
+            .id;
+
+        engine
+            .execute(GameCommand::MoveFleet {
+                fleet_id: scout_id,
+                target_system: target_2hop.1,
+            })
+            .expect("move scout along 2-hop hyperlane route");
+
+        assert!(
+            engine.state().fleet_routes.contains_key(&scout_id),
+            "Remaining hop must be queued in fleet_routes"
+        );
+
+        for _ in 0..16 {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("resolve event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("end turn");
+            if engine
+                .state()
+                .fleet(scout_id)
+                .and_then(|f| f.orbiting_system())
+                == Some(target_2hop.1)
+            {
+                break;
+            }
+        }
+
+        // Zwischenstopp und Ziel wurden beide aufgedeckt.
+        assert!(engine.state().is_explored(target_2hop.0));
+        assert!(engine.state().is_explored(target_2hop.1));
     }
 }

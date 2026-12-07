@@ -27,6 +27,7 @@
 
   "setup.title": "New Game Setup",
   "setup.galaxy_size": "Galaxy Size:",
+  "setup.hyperlane_mode": "Hyperlane Corridors (Strategic Chokepoints)",
   "setup.players": "Players:",
   "setup.players_solo": "1 (Solo)",
   "setup.players_option": "{total} ({ai} AI)",

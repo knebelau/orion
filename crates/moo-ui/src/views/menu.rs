@@ -32,6 +32,7 @@ pub struct NewGameSetupState {
     pub selected_race: RaceId,
     pub custom_race_name: String,
     pub custom_traits: Vec<TraitId>,
+    pub hyperlane_mode: bool,
     seed_nonce: u64,
 }
 
@@ -48,6 +49,7 @@ impl Default for NewGameSetupState {
             selected_race: RaceId("terrans".to_string()),
             custom_race_name: "Nova-Republik".to_string(),
             custom_traits: vec![TraitId("thrifty".to_string())],
+            hyperlane_mode: false,
             seed_nonce: 1,
         }
     }
@@ -137,6 +139,7 @@ impl NewGameSetupState {
             seed: Some(seed),
             custom_system_count: None,
             player_race,
+            hyperlane_mode: self.hyperlane_mode,
         })
     }
 }
@@ -371,6 +374,12 @@ pub fn draw_new_game_setup(
                                     }
                                 }
                             });
+
+                            ui.add_space(6.0);
+                            ui.checkbox(
+                                &mut setup.hyperlane_mode,
+                                i18n.t("setup.hyperlane_mode"),
+                            );
 
                             ui.add_space(12.0);
 

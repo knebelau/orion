@@ -251,7 +251,26 @@ pub fn draw_starmap(
                         } else {
                             Color32::from_rgb(255, 100, 100)
                         };
-                        painter.line_segment([p0, p1], Stroke::new(1.8_f32, line_color));
+                        if galaxy.hyperlane_mode {
+                            if let Some(path) = galaxy.find_hyperlane_path(origin_id, target_id) {
+                                for leg in path.windows(2) {
+                                    if let (Some(a), Some(b)) =
+                                        (galaxy.system(leg[0]), galaxy.system(leg[1]))
+                                    {
+                                        let la = camera.world_to_screen(Pos2::new(a.x, a.y), rect);
+                                        let lb = camera.world_to_screen(Pos2::new(b.x, b.y), rect);
+                                        painter.line_segment(
+                                            [la, lb],
+                                            Stroke::new(2.0_f32, line_color),
+                                        );
+                                    }
+                                }
+                            } else {
+                                painter.line_segment([p0, p1], Stroke::new(1.8_f32, line_color));
+                            }
+                        } else {
+                            painter.line_segment([p0, p1], Stroke::new(1.8_f32, line_color));
+                        }
                         let mid = Pos2::new((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5 - 8.0);
                         if !in_range {
                             painter.text(
@@ -530,6 +549,24 @@ fn draw_nebulae_and_wormholes(
 
     // Wurmloch-Verbindungen
     let wh_stroke = Stroke::new(1.6_f32, Color32::from_rgba_unmultiplied(190, 120, 255, 165));
+    // Entdeckte Hyperraum-Korridore zeichnen (M60: nur wenn mindestens ein Ende erkundet & keins Unknown ist).
+    if galaxy.hyperlane_mode {
+        let lane_stroke = Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(90, 175, 235, 95));
+        for &(a_id, b_id) in &galaxy.hyperlanes {
+            if (!state.is_explored(a_id) && !state.is_explored(b_id))
+                || !state.is_detected_or_explored(a_id)
+                || !state.is_detected_or_explored(b_id)
+            {
+                continue;
+            }
+            if let (Some(a), Some(b)) = (galaxy.system(a_id), galaxy.system(b_id)) {
+                let p0 = camera.world_to_screen(Pos2::new(a.x, a.y), rect);
+                let p1 = camera.world_to_screen(Pos2::new(b.x, b.y), rect);
+                painter.line_segment([p0, p1], lane_stroke);
+            }
+        }
+    }
+
     // Wurmlöcher erst zeigen, wenn mindestens ein Endpunkt erkundet wurde (M54).
     for wh in &galaxy.wormholes {
         if !state.is_explored(wh.from) && !state.is_explored(wh.to) {
@@ -590,6 +627,27 @@ fn draw_minimap(
 
                     let sx = mm_rect.width() / galaxy.width.max(1.0);
                     let sy = mm_rect.height() / galaxy.height.max(1.0);
+
+                    // Hyperraum-Korridore auf Minimap (M60)
+                    if galaxy.hyperlane_mode {
+                        let mm_lane =
+                            Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(90, 170, 230, 85));
+                        for &(a_id, b_id) in &galaxy.hyperlanes {
+                            if (!state.is_explored(a_id) && !state.is_explored(b_id))
+                                || !state.is_detected_or_explored(a_id)
+                                || !state.is_detected_or_explored(b_id)
+                            {
+                                continue;
+                            }
+                            if let (Some(a), Some(b)) = (galaxy.system(a_id), galaxy.system(b_id)) {
+                                let p0 =
+                                    Pos2::new(mm_rect.min.x + a.x * sx, mm_rect.min.y + a.y * sy);
+                                let p1 =
+                                    Pos2::new(mm_rect.min.x + b.x * sx, mm_rect.min.y + b.y * sy);
+                                p.line_segment([p0, p1], mm_lane);
+                            }
+                        }
+                    }
 
                     // Wurmlöcher auf Minimap (M54: nur wenn mindestens ein Ende erkundet ist)
                     for wh in &galaxy.wormholes {

@@ -123,6 +123,9 @@ pub struct GameConfig {
     /// Gewähltes Spieler-Volk (vorgefertigt oder Custom Race).
     #[serde(default)]
     pub player_race: RaceSelection,
+    /// Optionaler Hyperraum-Korridor-Modus mit strategischen Engpässen (M60).
+    #[serde(default)]
+    pub hyperlane_mode: bool,
 }
 
 impl Default for GameConfig {
@@ -134,6 +137,7 @@ impl Default for GameConfig {
             seed: Some(DEFAULT_GAME_SEED),
             custom_system_count: None,
             player_race: RaceSelection::default(),
+            hyperlane_mode: false,
         }
     }
 }

@@ -27,6 +27,7 @@
 
   "setup.title": "Neues Spiel konfigurieren",
   "setup.galaxy_size": "Galaxie-Größe:",
+  "setup.hyperlane_mode": "Hyperraum-Korridore (Strategische Engpässe)",
   "setup.players": "Spieleranzahl:",
   "setup.players_solo": "1 (Solo)",
   "setup.players_option": "{total} ({ai} KI)",

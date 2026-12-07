@@ -268,12 +268,24 @@ pub struct Galaxy {
     pub nebulae: Vec<Nebula>,
     #[serde(default)]
     pub wormholes: Vec<Wormhole>,
+    /// Ob dieser Galaxie-Modus Hyperraum-Korridore erzwingt (M60).
+    #[serde(default)]
+    pub hyperlane_mode: bool,
+    /// Deterministische Hyperraum-Verbindungen zwischen Sternensystemen (M60).
+    #[serde(default)]
+    pub hyperlanes: Vec<(SystemId, SystemId)>,
 }
 
 impl Galaxy {
-    /// Generiert deterministisch eine neue Galaxie aus `seed` und `system_count`.
+    /// Generiert deterministisch eine neue Galaxie aus `seed` und `system_count` (freier Raumflug).
     #[must_use]
     pub fn generate(seed: u64, system_count: usize) -> Self {
+        Self::generate_with_hyperlanes(seed, system_count, false)
+    }
+
+    /// Generiert deterministisch eine neue Galaxie mit optionalem Hyperraum-Korridor-Netz (M60).
+    #[must_use]
+    pub fn generate_with_hyperlanes(seed: u64, system_count: usize, hyperlane_mode: bool) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         let count = system_count.clamp(MIN_SYSTEM_COUNT, MAX_SYSTEM_COUNT);
 
@@ -430,13 +442,124 @@ impl Galaxy {
             }
         }
 
+        let hyperlanes = if hyperlane_mode {
+            generate_hyperlanes(&systems)
+        } else {
+            Vec::new()
+        };
+
         Self {
             width,
             height,
             systems,
             nebulae,
             wormholes,
+            hyperlane_mode,
+            hyperlanes,
         }
+    }
+
+    /// Liefert alle direkt per Hyperraum-Korridor verbundenen Nachbarsysteme (M60).
+    #[must_use]
+    pub fn hyperlane_neighbors(&self, id: SystemId) -> Vec<SystemId> {
+        let mut out = Vec::new();
+        for &(a, b) in &self.hyperlanes {
+            if a == id {
+                out.push(b);
+            } else if b == id {
+                out.push(a);
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Berechnet per Dijkstra den kürzesten Hyperraum-Pfad (inkl. Wurmlöcher) zwischen `from` und `to` (M60).
+    /// Gibt `[from, hop1, ..., to]` zurück oder `None`, falls kein Pfad existiert.
+    #[must_use]
+    pub fn find_hyperlane_path(&self, from: SystemId, to: SystemId) -> Option<Vec<SystemId>> {
+        if from == to {
+            return Some(vec![from]);
+        }
+        if !self.hyperlane_mode {
+            return Some(vec![from, to]);
+        }
+        let n = self.systems.len();
+        let idx_of = |sid: SystemId| self.systems.iter().position(|s| s.id == sid);
+        let start = idx_of(from)?;
+        let goal = idx_of(to)?;
+
+        let mut dist = vec![f32::INFINITY; n];
+        let mut prev: Vec<Option<usize>> = vec![None; n];
+        let mut visited = vec![false; n];
+        dist[start] = 0.0;
+
+        for _ in 0..n {
+            let mut u_opt = None;
+            let mut best = f32::INFINITY;
+            for i in 0..n {
+                if !visited[i] && dist[i] < best {
+                    best = dist[i];
+                    u_opt = Some(i);
+                }
+            }
+            let Some(u) = u_opt else {
+                break;
+            };
+            if u == goal {
+                break;
+            }
+            visited[u] = true;
+            let u_sys = &self.systems[u];
+
+            for neighbor_id in self.hyperlane_neighbors(u_sys.id) {
+                if let Some(v) = idx_of(neighbor_id) {
+                    if !visited[v] {
+                        let v_sys = &self.systems[v];
+                        let edge = (v_sys.x - u_sys.x).hypot(v_sys.y - u_sys.y).max(1.0);
+                        let alt = dist[u] + edge;
+                        if alt < dist[v] {
+                            dist[v] = alt;
+                            prev[v] = Some(u);
+                        }
+                    }
+                }
+            }
+            // Wurmlöcher als schnelle Abkürzungen berücksichtigen
+            for wh in &self.wormholes {
+                let partner = if wh.from == u_sys.id {
+                    Some(wh.to)
+                } else if wh.to == u_sys.id {
+                    Some(wh.from)
+                } else {
+                    None
+                };
+                if let Some(pid) = partner {
+                    if let Some(v) = idx_of(pid) {
+                        if !visited[v] {
+                            let alt = dist[u] + 10.0;
+                            if alt < dist[v] {
+                                dist[v] = alt;
+                                prev[v] = Some(u);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !dist[goal].is_finite() {
+            return None;
+        }
+        let mut path = Vec::new();
+        let mut cur = Some(goal);
+        while let Some(ci) = cur {
+            path.push(self.systems[ci].id);
+            cur = prev[ci];
+        }
+        path.reverse();
+        Some(path)
     }
 
     /// Prüft, ob zwei Systeme direkt über ein Wurmloch verbunden sind.
@@ -461,6 +584,82 @@ impl Galaxy {
             .flat_map(|s| s.planets.iter())
             .find(|p| p.id == id)
     }
+}
+
+fn generate_hyperlanes(systems: &[StarSystem]) -> Vec<(SystemId, SystemId)> {
+    let n = systems.len();
+    if n < 2 {
+        return Vec::new();
+    }
+    let mut in_tree = vec![false; n];
+    in_tree[0] = true;
+    let mut edges: Vec<(usize, usize)> = Vec::with_capacity(n + n / 3);
+    let mut degree = vec![0_usize; n];
+    let mut mst_total_dist = 0.0_f32;
+
+    // 1. Prim's Minimum Spanning Tree für garantierte 100-%-Erreichbarkeit
+    for _ in 1..n {
+        let mut best: Option<(usize, usize, f32)> = None;
+        for u in 0..n {
+            if !in_tree[u] {
+                continue;
+            }
+            for v in 0..n {
+                if in_tree[v] {
+                    continue;
+                }
+                let d = (systems[u].x - systems[v].x).hypot(systems[u].y - systems[v].y);
+                let better = best.is_none_or(|(_, _, bd)| d < bd);
+                if better {
+                    best = Some((u, v, d));
+                }
+            }
+        }
+        if let Some((u, v, d)) = best {
+            in_tree[v] = true;
+            let (a, b) = if u < v { (u, v) } else { (v, u) };
+            edges.push((a, b));
+            degree[a] += 1;
+            degree[b] += 1;
+            mst_total_dist += d;
+        }
+    }
+
+    // 2. Kontrollierte Querverbindungen (~28 % extra Kanten) für interessante Schleifen & Engpässe
+    let avg_edge = (mst_total_dist / (n.saturating_sub(1) as f32).max(1.0)).max(MIN_STAR_DISTANCE);
+    let max_extra_dist = avg_edge * 1.42;
+    let max_extra = (n / 3).max(1);
+    let mut candidates: Vec<(f32, usize, usize)> = Vec::new();
+    for u in 0..n {
+        for v in (u + 1)..n {
+            if edges.contains(&(u, v)) {
+                continue;
+            }
+            let d = (systems[u].x - systems[v].x).hypot(systems[u].y - systems[v].y);
+            if d <= max_extra_dist {
+                candidates.push((d, u, v));
+            }
+        }
+    }
+    candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
+
+    let mut added = 0;
+    for (_, u, v) in candidates {
+        if added >= max_extra {
+            break;
+        }
+        if degree[u] < 4 && degree[v] < 4 {
+            edges.push((u, v));
+            degree[u] += 1;
+            degree[v] += 1;
+            added += 1;
+        }
+    }
+
+    edges
+        .into_iter()
+        .map(|(u, v)| (systems[u].id, systems[v].id))
+        .collect()
 }
 
 fn find_valid_position(

@@ -222,6 +222,7 @@ mod tests {
                 name: "Baseline".to_string(),
                 traits: Vec::new(),
             },
+            hyperlane_mode: false,
         };
         let baseline = GameEngine::from_config(&baseline_cfg).expect("Baseline");
         let base_home_id = baseline.player_colony_ids()[0];
@@ -243,6 +244,7 @@ mod tests {
                     TraitId("repulsive".to_string()),
                 ],
             },
+            hyperlane_mode: false,
         };
         let mut custom = GameEngine::new(1).expect("Engine");
         custom

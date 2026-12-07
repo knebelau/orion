@@ -870,8 +870,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M60: Hyperraum-Routen & strategische Engpässe (optionaler Galaxie-Modus)
-**Status:** Offen
+## [x] M60: Hyperraum-Routen & strategische Engpässe (optionaler Galaxie-Modus)
+**Status:** Erledigt
 **Ziel:** Optionaler Galaxie-Modus mit sichtbaren Hyperraum-Korridoren (Sternennetz mit strategischen Engpässen/Chokepoints) und automatischer Mehr-Sprung-Pfadfindung für Flotten.
 
 - **Core (`crates/moo-core`):**

@@ -102,6 +102,7 @@ mod tests {
             seed: Some(2026),
             custom_system_count: None,
             player_race: RaceSelection::Preset(RaceId("terrans".to_string())),
+            hyperlane_mode: false,
         };
         let mut engine = GameEngine::from_config(&cfg).expect("New game");
         let colony_id = engine.player_colony_ids()[0];
