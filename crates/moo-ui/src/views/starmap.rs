@@ -6,7 +6,6 @@ use moo_core::{
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
-const MIN_ZOOM: f32 = 0.04;
 const MAX_ZOOM: f32 = 3.5;
 const CLICK_RADIUS_PX: f32 = 20.0;
 const TOUCH_CLICK_RADIUS_PX: f32 = 32.0;
@@ -38,20 +37,44 @@ impl StarmapCamera {
         self.initialized = false;
     }
 
-    /// Zoomt um den angegebenen Faktor um das aktuelle Kamera-Zentrum.
-    pub fn zoom_by(&mut self, factor: f32) {
-        self.zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
-    }
-
-    fn fit_to_galaxy(&mut self, galaxy: &Galaxy, rect: Rect) {
-        self.center = Pos2::new(galaxy.width * 0.5, galaxy.height * 0.5);
+    /// Mindest-Zoom: so klein, dass die Galaxie (mit Padding) in die Fensterhöhe
+    /// oder -breite passt. Darunter darf nicht rausgezoomt werden.
+    fn fit_zoom(galaxy: &Galaxy, rect: Rect) -> f32 {
         let pad = 40.0;
         let avail_w = (rect.width() - pad * 2.0).max(100.0);
         let avail_h = (rect.height() - pad * 2.0).max(100.0);
         let zoom_x = avail_w / galaxy.width.max(1.0);
         let zoom_y = avail_h / galaxy.height.max(1.0);
-        self.zoom = zoom_x.min(zoom_y).clamp(MIN_ZOOM, MAX_ZOOM);
+        zoom_x.min(zoom_y)
+    }
+
+    /// Zoomt um den angegebenen Faktor um das aktuelle Kamera-Zentrum.
+    pub fn zoom_by(&mut self, factor: f32, galaxy: &Galaxy, rect: Rect) {
+        let min_zoom = Self::fit_zoom(galaxy, rect);
+        self.zoom = (self.zoom * factor).clamp(min_zoom, MAX_ZOOM);
+    }
+
+    fn fit_to_galaxy(&mut self, galaxy: &Galaxy, rect: Rect) {
+        self.center = Pos2::new(galaxy.width * 0.5, galaxy.height * 0.5);
+        self.zoom = Self::fit_zoom(galaxy, rect).clamp(f32::EPSILON, MAX_ZOOM);
         self.initialized = true;
+    }
+
+    /// Begrenzt die Kamera so, dass die Galaxie den sichtbaren Bereich immer
+    /// abdeckt (bzw. zentriert bleibt, wenn sie kleiner als das Fenster ist).
+    pub fn clamp_center(&mut self, galaxy: &Galaxy, rect: Rect) {
+        let half_w = rect.width() / (2.0 * self.zoom);
+        let half_h = rect.height() / (2.0 * self.zoom);
+        if galaxy.width <= half_w * 2.0 {
+            self.center.x = galaxy.width * 0.5;
+        } else {
+            self.center.x = self.center.x.clamp(half_w, galaxy.width - half_w);
+        }
+        if galaxy.height <= half_h * 2.0 {
+            self.center.y = galaxy.height * 0.5;
+        } else {
+            self.center.y = self.center.y.clamp(half_h, galaxy.height - half_h);
+        }
     }
 
     fn world_to_screen(&self, world: Pos2, rect: Rect) -> Pos2 {
@@ -124,11 +147,14 @@ pub fn draw_starmap(
                 .input(|i| i.pointer.hover_pos())
                 .unwrap_or_else(|| rect.center());
             let world_before = camera.screen_to_world(pointer_pos, rect);
-            camera.zoom = (camera.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+            let min_zoom = StarmapCamera::fit_zoom(galaxy, rect);
+            camera.zoom = (camera.zoom * factor).clamp(min_zoom, MAX_ZOOM);
             let world_after = camera.screen_to_world(pointer_pos, rect);
             camera.center += world_before - world_after;
         }
     }
+
+    camera.clamp_center(galaxy, rect);
 
     let hovered_pos = response.hover_pos();
     let hovered_system =
@@ -218,7 +244,7 @@ pub fn draw_starmap(
     }
 
     // Dezentes Koordinatengitter innerhalb der Galaxie-Grenzen.
-    draw_galaxy_grid(&painter, galaxy, camera, rect);
+    draw_galaxy_grid(&painter, camera, rect);
 
     // Flugrouten für Flotten im Transit zeichnen (unter den Sternen).
     draw_transit_fleets(&painter, engine, i18n, camera, rect);
@@ -602,13 +628,13 @@ pub fn draw_starmap(
                     .add_sized([btn_size, btn_size], egui::Button::new("+"))
                     .clicked()
                 {
-                    camera.zoom_by(1.25);
+                    camera.zoom_by(1.25, galaxy, rect);
                 }
                 if ui
                     .add_sized([btn_size, btn_size], egui::Button::new("−"))
                     .clicked()
                 {
-                    camera.zoom_by(0.8);
+                    camera.zoom_by(0.8, galaxy, rect);
                 }
                 if ui
                     .add_sized([btn_size, btn_size], egui::Button::new("⌖"))
@@ -617,6 +643,7 @@ pub fn draw_starmap(
                 {
                     camera.reset();
                 }
+                camera.clamp_center(galaxy, rect);
             });
         });
 
@@ -982,6 +1009,7 @@ fn draw_minimap(
                             let world_x = ((ptr.x - mm_rect.min.x) / sx).clamp(0.0, galaxy.width);
                             let world_y = ((ptr.y - mm_rect.min.y) / sy).clamp(0.0, galaxy.height);
                             camera.center = Pos2::new(world_x, world_y);
+                            camera.clamp_center(galaxy, map_rect);
                         }
                     }
                 });
@@ -1146,39 +1174,31 @@ fn draw_ship_triangle(painter: &egui::Painter, center: Pos2, dir: Vec2, size: f3
 
 fn draw_galaxy_grid(
     painter: &egui::Painter,
-    galaxy: &Galaxy,
     camera: &StarmapCamera,
     rect: Rect,
 ) {
-    let top_left = camera.world_to_screen(Pos2::new(0.0, 0.0), rect);
-    let bottom_right = camera.world_to_screen(Pos2::new(galaxy.width, galaxy.height), rect);
-    let galaxy_rect = Rect::from_two_pos(top_left, bottom_right);
-
     let grid_stroke = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(40, 55, 85, 55));
     let step = 150.0_f32;
 
-    let mut x = step;
-    while x < galaxy.width {
-        let p0 = camera.world_to_screen(Pos2::new(x, 0.0), rect);
-        let p1 = camera.world_to_screen(Pos2::new(x, galaxy.height), rect);
+    // Quadranten über den gesamten sichtbaren Bereich ziehen (kein Rahmen).
+    let world_min = camera.screen_to_world(rect.min, rect);
+    let world_max = camera.screen_to_world(rect.max, rect);
+
+    let mut x = (world_min.x / step).floor() * step;
+    while x <= world_max.x {
+        let p0 = camera.world_to_screen(Pos2::new(x, world_min.y), rect);
+        let p1 = camera.world_to_screen(Pos2::new(x, world_max.y), rect);
         painter.line_segment([p0, p1], grid_stroke);
         x += step;
     }
 
-    let mut y = step;
-    while y < galaxy.height {
-        let p0 = camera.world_to_screen(Pos2::new(0.0, y), rect);
-        let p1 = camera.world_to_screen(Pos2::new(galaxy.width, y), rect);
+    let mut y = (world_min.y / step).floor() * step;
+    while y <= world_max.y {
+        let p0 = camera.world_to_screen(Pos2::new(world_min.x, y), rect);
+        let p1 = camera.world_to_screen(Pos2::new(world_max.x, y), rect);
         painter.line_segment([p0, p1], grid_stroke);
         y += step;
     }
-
-    painter.rect_stroke(
-        galaxy_rect,
-        4.0,
-        Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(70, 95, 140, 120)),
-        egui::StrokeKind::Outside,
-    );
 }
 
 /// Liefert die Darstellungsfarbe für einen `StarType`.
