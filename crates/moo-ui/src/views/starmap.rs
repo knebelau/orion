@@ -361,18 +361,29 @@ pub fn draw_starmap(
         let is_selected = *selected == Some(system.id);
         let is_hovered = hovered_system == Some(system.id);
 
-        // Äußerer Schein.
+        // Äußerer Schein — mehrstufiger Verlauf statt Flachfüllung (M95).
         let glow_alpha = if explored { 45 } else { 20 };
-        let glow_color = Color32::from_rgba_unmultiplied(
-            base_color.r(),
-            base_color.g(),
-            base_color.b(),
-            glow_alpha,
-        );
-        painter.circle_filled(pos, core_radius * 2.1, glow_color);
+        for (mult, alpha_scale) in [(3.6_f32, 0.35_f32), (2.8, 0.55), (2.1, 1.0)] {
+            let alpha = (glow_alpha as f32 * alpha_scale) as u8;
+            painter.circle_filled(
+                pos,
+                core_radius * mult,
+                Color32::from_rgba_unmultiplied(
+                    base_color.r(),
+                    base_color.g(),
+                    base_color.b(),
+                    alpha,
+                ),
+            );
+        }
 
-        // Sternkern.
+        // Sternkern + heißer Hot-Center.
         painter.circle_filled(pos, core_radius, base_color);
+        painter.circle_filled(
+            pos,
+            (core_radius * 0.45).max(1.2),
+            Color32::from_rgba_unmultiplied(255, 255, 255, if explored { 235 } else { 140 }),
+        );
 
         // M92: Visuelle Ringe/Effekte für besondere Sternentypen & Gefahren-Systeme.
         if explored {

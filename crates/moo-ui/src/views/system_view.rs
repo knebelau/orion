@@ -222,20 +222,30 @@ pub fn draw_system_view(
                     );
                 }
 
-                // Zentraler Stern links mit mehrstufigem Glow
+                // Zentraler Stern links: 128x128-Pixelart-Sonne (M95)
                 let star_center = Pos2::new(rect.min.x + 76.0, rect.center().y);
                 let s_col = star_color(system.star_type);
-                painter.circle_filled(
-                    star_center,
-                    68.0_f32,
-                    Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), 26),
-                );
-                painter.circle_filled(
-                    star_center,
-                    48.0_f32,
-                    Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), 65),
-                );
-                painter.circle_filled(star_center, 34.0_f32, s_col);
+                if let Some(tex) = sprites.sun(system.star_type) {
+                    let r = Rect::from_center_size(star_center, Vec2::splat(150.0));
+                    painter.image(
+                        tex.id(),
+                        r,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                } else {
+                    painter.circle_filled(
+                        star_center,
+                        68.0_f32,
+                        Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), 26),
+                    );
+                    painter.circle_filled(
+                        star_center,
+                        48.0_f32,
+                        Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), 65),
+                    );
+                    painter.circle_filled(star_center, 34.0_f32, s_col);
+                }
 
                 // M110: 128x128 Baustufen-Pixelart-Megastruktur direkt in der System-Ansicht
                 if let Some(inst) = state.megastructures.get(&system_id) {

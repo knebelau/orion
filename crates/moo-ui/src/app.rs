@@ -424,7 +424,39 @@ impl eframe::App for OrionApp {
         egui::TopBottomPanel::top("orion_top_bar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if !layout.is_mobile {
-                    ui.heading(self.i18n.t("app.title"));
+                    // Wappen + Volk (Fraktion) links oben statt Spieltitel (M95)
+                    let empire = &self.engine.state().empire;
+                    let emblem = &empire.emblem;
+                    let emblem_col = Color32::from_rgb(
+                        emblem.primary_rgb[0],
+                        emblem.primary_rgb[1],
+                        emblem.primary_rgb[2],
+                    );
+                    let emblem_tex = self.sprites.emblem(emblem.icon);
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::Vec2::splat(30.0), egui::Sense::hover());
+                    crate::views::emblem::draw_emblem(
+                        ui.painter(),
+                        emblem_tex,
+                        emblem.icon,
+                        rect.center(),
+                        28.0,
+                        emblem_col,
+                    );
+                    let race_name = empire
+                        .race_id
+                        .as_ref()
+                        .and_then(|id| self.engine.db().race(id))
+                        .map(|r| self.i18n.race_name(r).to_string())
+                        .unwrap_or_else(|| self.i18n.t("app.title").to_string());
+                    ui.vertical_centered(|ui| {
+                        ui.label(RichText::new(race_name).strong().size(19.0));
+                        ui.label(
+                            RichText::new(&empire.name)
+                                .color(Color32::from_rgb(170, 190, 215))
+                                .size(11.0),
+                        );
+                    });
                     ui.separator();
                 }
 

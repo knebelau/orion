@@ -152,6 +152,15 @@ const EMBLEM_ICONS_EMBEDDED: &[(&str, &[u8])] = &[
     ("gear", include_bytes!("../../../assets/sprites/emblems/gear.png")),
 ];
 
+// Sonnen-Sprites (128x128 Pixelart PNGs, 1:1 zu StarType, M95)
+const SUN_SPRITES_EMBEDDED: &[(&str, &[u8])] = &[
+    ("blue", include_bytes!("../../../assets/sprites/suns/blue.png")),
+    ("white", include_bytes!("../../../assets/sprites/suns/white.png")),
+    ("yellow", include_bytes!("../../../assets/sprites/suns/yellow.png")),
+    ("orange", include_bytes!("../../../assets/sprites/suns/orange.png")),
+    ("red", include_bytes!("../../../assets/sprites/suns/red.png")),
+];
+
 // Fraktions-Porträts (96x96 Pixelart PNGs, 1:1 zu assets/data/races.ron, M48)
 const RACE_PORTRAITS_EMBEDDED: &[(&str, &[u8])] = &[
     ("terrans", include_bytes!("../../../assets/sprites/races/terrans.png")),
@@ -200,6 +209,7 @@ pub struct SpriteAtlas {
     buildings: BTreeMap<String, TextureHandle>,
     race_portraits: BTreeMap<String, TextureHandle>,
     emblems: BTreeMap<String, TextureHandle>,
+    suns: BTreeMap<String, TextureHandle>,
     nebulae: Vec<TextureHandle>,
     mega_dyson_sphere: Option<TextureHandle>,
     megastructures_staged: BTreeMap<(String, u8), TextureHandle>,
@@ -231,6 +241,12 @@ impl SpriteAtlas {
         for &(id, bytes) in EMBLEM_ICONS_EMBEDDED {
             if let Some(tex) = load_png_texture(ctx, &format!("emblem_{id}"), bytes) {
                 emblems.insert(id.to_string(), tex);
+            }
+        }
+        let mut suns = BTreeMap::new();
+        for &(id, bytes) in SUN_SPRITES_EMBEDDED {
+            if let Some(tex) = load_png_texture(ctx, &format!("sun_{id}"), bytes) {
+                suns.insert(id.to_string(), tex);
             }
         }
 
@@ -278,6 +294,7 @@ impl SpriteAtlas {
             buildings,
             race_portraits,
             emblems,
+            suns,
             nebulae,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
             megastructures_staged,
@@ -356,6 +373,19 @@ impl SpriteAtlas {
         self.race_portraits
             .get(race_id)
             .or_else(|| self.race_portraits.get("terrans"))
+    }
+
+    /// Liefert das 128x128-Pixelart-Sonnen-Sprite für einen Sternentyp (M95).
+    #[must_use]
+    pub fn sun(&self, star_type: moo_core::StarType) -> Option<&TextureHandle> {
+        let key = match star_type {
+            moo_core::StarType::Blue => "blue",
+            moo_core::StarType::White => "white",
+            moo_core::StarType::Yellow => "yellow",
+            moo_core::StarType::Orange => "orange",
+            moo_core::StarType::Red => "red",
+        };
+        self.suns.get(key)
     }
 
     /// Liefert das 32x32-Pixelart-Wappen für ein EmblemIcon (M94).
@@ -550,6 +580,13 @@ mod tests {
                 "Porträt '{}' muss 96x96 sein",
                 r.id.as_str()
             );
+        }
+
+        // 100%-Abdeckung: Alle 5 Sonnen-Sprites sind 128x128 Pixelart-PNGs (M95)!
+        for &(id, bytes) in SUN_SPRITES_EMBEDDED {
+            let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+                .expect("Sonnen-PNG muss dekodierbar sein");
+            assert_eq!((img.width(), img.height()), (128, 128), "Sonne '{id}' muss 128x128 sein");
         }
 
         // 100%-Abdeckung: Alle 6 Wappen-Icons sind 32x32 Pixelart-PNGs (M94)!
