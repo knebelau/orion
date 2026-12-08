@@ -59,24 +59,24 @@ def draw_sun(hot, mid, rim, glow):
             r = math.hypot(dx, dy)
             n = hash2(x, y)
             b = bayer2(x, y)
-            if r <= 19.5:
+            if r <= 15.5:
                 # Kern: quantisierter Gradient mit Dithering
-                t = r / 19.5
+                t = r / 15.5
                 band = min(5, int(t * 6))
                 frac = t * 6 - band
                 c = color_at(hot, mid, rim, band / 6.0)
                 if b < frac and band < 5:
                     c = color_at(hot, mid, rim, (band + 1) / 6.0)
                 px[x, y] = (*c, 255)
-            elif r <= 23.5:
+            elif r <= 18.5:
                 # Weicher Rand: glatter Übergang Kern-Rand -> Glow
-                t = (r - 19.5) / 4.0
+                t = (r - 15.5) / 3.0
                 c = lerp(rim, glow, t)
-                px[x, y] = (*c, int(255 * (1.0 - t * 0.5)))
-            elif r <= 38.0:
+                px[x, y] = (*c, int(255 * (1.0 - t * 0.55)))
+            elif r <= 29.0:
                 # Glow: glattes Alpha-Abklingen (weicher Verlauf)
-                t = (r - 23.5) / 14.5
-                alpha = int(85 * (1.0 - t) * (1.0 - t))
+                t = (r - 18.5) / 10.5
+                alpha = int(80 * (1.0 - t) * (1.0 - t))
                 if alpha > 6:
                     px[x, y] = (*glow, alpha)
     return img
