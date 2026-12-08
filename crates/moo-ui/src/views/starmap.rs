@@ -61,20 +61,28 @@ impl StarmapCamera {
     }
 
     /// Begrenzt die Kamera so, dass die Galaxie den sichtbaren Bereich immer
-    /// abdeckt (bzw. zentriert bleibt, wenn sie kleiner als das Fenster ist).
+    /// weitgehend abdeckt und nie ganz aus dem Bild rutscht. Der Overhang
+    /// (Viewport darf bis zu 40 % seiner halben Breite/Höhe über die Galaxie
+    /// hinausreichen) lässt dem Zoom-Anker an der Maus genügend Spielraum.
     pub fn clamp_center(&mut self, galaxy: &Galaxy, rect: Rect) {
         let half_w = rect.width() / (2.0 * self.zoom);
         let half_h = rect.height() / (2.0 * self.zoom);
-        if galaxy.width <= half_w * 2.0 {
-            self.center.x = galaxy.width * 0.5;
+        let slack_w = 0.4 * half_w;
+        let slack_h = 0.4 * half_h;
+        let min_cx = half_w - slack_w;
+        let max_cx = galaxy.width - half_w + slack_w;
+        self.center.x = if min_cx <= max_cx {
+            self.center.x.clamp(min_cx, max_cx)
         } else {
-            self.center.x = self.center.x.clamp(half_w, galaxy.width - half_w);
-        }
-        if galaxy.height <= half_h * 2.0 {
-            self.center.y = galaxy.height * 0.5;
+            galaxy.width * 0.5
+        };
+        let min_cy = half_h - slack_h;
+        let max_cy = galaxy.height - half_h + slack_h;
+        self.center.y = if min_cy <= max_cy {
+            self.center.y.clamp(min_cy, max_cy)
         } else {
-            self.center.y = self.center.y.clamp(half_h, galaxy.height - half_h);
-        }
+            galaxy.height * 0.5
+        };
     }
 
     fn world_to_screen(&self, world: Pos2, rect: Rect) -> Pos2 {
