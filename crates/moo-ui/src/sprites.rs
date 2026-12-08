@@ -142,6 +142,16 @@ const EVENT_TRADE: &[u8] = include_bytes!("../../../assets/sprites/events/trade.
 const MENU_GALAXY_BG: &[u8] = include_bytes!("../../../assets/sprites/menu/galaxy_bg.png");
 const MENU_HERO_PLANET: &[u8] = include_bytes!("../../../assets/sprites/menu/hero_planet.png");
 
+// Wappen-Icons (32x32 Pixelart PNGs, 1:1 zu EmblemIcon, M94)
+const EMBLEM_ICONS_EMBEDDED: &[(&str, &[u8])] = &[
+    ("star", include_bytes!("../../../assets/sprites/emblems/star.png")),
+    ("shield", include_bytes!("../../../assets/sprites/emblems/shield.png")),
+    ("nova", include_bytes!("../../../assets/sprites/emblems/nova.png")),
+    ("crown", include_bytes!("../../../assets/sprites/emblems/crown.png")),
+    ("wings", include_bytes!("../../../assets/sprites/emblems/wings.png")),
+    ("gear", include_bytes!("../../../assets/sprites/emblems/gear.png")),
+];
+
 // Fraktions-Porträts (96x96 Pixelart PNGs, 1:1 zu assets/data/races.ron, M48)
 const RACE_PORTRAITS_EMBEDDED: &[(&str, &[u8])] = &[
     ("terrans", include_bytes!("../../../assets/sprites/races/terrans.png")),
@@ -189,6 +199,7 @@ pub struct SpriteAtlas {
     ship_science_vessel: Option<TextureHandle>,
     buildings: BTreeMap<String, TextureHandle>,
     race_portraits: BTreeMap<String, TextureHandle>,
+    emblems: BTreeMap<String, TextureHandle>,
     nebulae: Vec<TextureHandle>,
     mega_dyson_sphere: Option<TextureHandle>,
     megastructures_staged: BTreeMap<(String, u8), TextureHandle>,
@@ -214,6 +225,12 @@ impl SpriteAtlas {
         for &(id, bytes) in RACE_PORTRAITS_EMBEDDED {
             if let Some(tex) = load_png_texture(ctx, &format!("race_{id}"), bytes) {
                 race_portraits.insert(id.to_string(), tex);
+            }
+        }
+        let mut emblems = BTreeMap::new();
+        for &(id, bytes) in EMBLEM_ICONS_EMBEDDED {
+            if let Some(tex) = load_png_texture(ctx, &format!("emblem_{id}"), bytes) {
+                emblems.insert(id.to_string(), tex);
             }
         }
 
@@ -260,6 +277,7 @@ impl SpriteAtlas {
             ship_science_vessel: load_png_texture(ctx, "ship_science_vessel", SHIP_SCIENCE_VESSEL),
             buildings,
             race_portraits,
+            emblems,
             nebulae,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
             megastructures_staged,
@@ -338,6 +356,20 @@ impl SpriteAtlas {
         self.race_portraits
             .get(race_id)
             .or_else(|| self.race_portraits.get("terrans"))
+    }
+
+    /// Liefert das 32x32-Pixelart-Wappen für ein EmblemIcon (M94).
+    #[must_use]
+    pub fn emblem(&self, icon: moo_core::EmblemIcon) -> Option<&TextureHandle> {
+        let key = match icon {
+            moo_core::EmblemIcon::Star => "star",
+            moo_core::EmblemIcon::Shield => "shield",
+            moo_core::EmblemIcon::Nova => "nova",
+            moo_core::EmblemIcon::Crown => "crown",
+            moo_core::EmblemIcon::Wings => "wings",
+            moo_core::EmblemIcon::Gear => "gear",
+        };
+        self.emblems.get(key)
     }
 
     /// Liefert eine gecachte organische Nebel-Wolken-Textur (LINEAR, M50).
@@ -518,6 +550,13 @@ mod tests {
                 "Porträt '{}' muss 96x96 sein",
                 r.id.as_str()
             );
+        }
+
+        // 100%-Abdeckung: Alle 6 Wappen-Icons sind 32x32 Pixelart-PNGs (M94)!
+        for &(id, bytes) in EMBLEM_ICONS_EMBEDDED {
+            let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+                .expect("Wappen-PNG muss dekodierbar sein");
+            assert_eq!((img.width(), img.height()), (32, 32), "Wappen '{id}' muss 32x32 sein");
         }
 
         let events = [EVENT_ANOMALY, EVENT_RUINS, EVENT_DISCOVERY, EVENT_TRADE];

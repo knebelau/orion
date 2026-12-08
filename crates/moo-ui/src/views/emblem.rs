@@ -3,10 +3,32 @@
 //! Die Wappen werden als Geometrie gezeichnet statt als Unicode-Glyphen,
 //! damit sie unabhängig von der eingebetteten Schriftart immer sichtbar sind.
 
-use egui::{Color32, Painter, Pos2, Stroke, StrokeKind, Vec2};
+use egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, TextureHandle, Vec2};
 use moo_core::EmblemIcon;
 
 use crate::theme;
+
+/// Zeichnet ein Wappen-Symbol — bevorzugt als getintes Pixelart-PNG,
+/// sonst vektorbasiert (Fallback ohne Texturen).
+pub fn draw_emblem(
+    painter: &Painter,
+    texture: Option<&TextureHandle>,
+    icon: EmblemIcon,
+    center: Pos2,
+    size: f32,
+    color: Color32,
+) {
+    if let Some(tex) = texture {
+        painter.image(
+            tex.id(),
+            Rect::from_center_size(center, Vec2::splat(size)),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            color,
+        );
+    } else {
+        draw_emblem_icon(painter, icon, center, size * 0.42, color);
+    }
+}
 
 /// Zeichnet ein Wappen-Symbol vektorbasiert um `center`.
 ///
@@ -23,7 +45,13 @@ pub fn draw_emblem_icon(painter: &Painter, icon: EmblemIcon, center: Pos2, radiu
 }
 
 /// Rendert einen anklickbaren Wappen-Button und gibt `true` zurück, wenn geklickt wurde.
-pub fn emblem_icon_button(ui: &mut egui::Ui, icon: EmblemIcon, selected: bool, icon_color: Color32) -> bool {
+pub fn emblem_icon_button(
+    ui: &mut egui::Ui,
+    texture: Option<&TextureHandle>,
+    icon: EmblemIcon,
+    selected: bool,
+    icon_color: Color32,
+) -> bool {
     let size = Vec2::splat(30.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     let painter = ui.painter();
@@ -45,7 +73,7 @@ pub fn emblem_icon_button(ui: &mut egui::Ui, icon: EmblemIcon, selected: bool, i
         StrokeKind::Inside,
     );
 
-    draw_emblem_icon(painter, icon, rect.center(), 9.5, icon_color);
+    draw_emblem(painter, texture, icon, rect.center(), 22.0, icon_color);
     response.clicked()
 }
 

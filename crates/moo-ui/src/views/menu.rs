@@ -437,16 +437,20 @@ pub fn draw_new_game_setup(
                                     egui::Vec2::splat(30.0),
                                     egui::Sense::hover(),
                                 );
-                                crate::views::emblem::draw_emblem_icon(
+                                let preview_tex = sprites.emblem(setup.emblem.icon);
+                                crate::views::emblem::draw_emblem(
                                     ui.painter(),
+                                    preview_tex,
                                     setup.emblem.icon,
                                     preview_rect.center(),
-                                    12.0,
+                                    26.0,
                                     pcol,
                                 );
                                 for icon in moo_core::EmblemIcon::ALL {
+                                    let tex = sprites.emblem(icon);
                                     if crate::views::emblem::emblem_icon_button(
                                         ui,
+                                        tex,
                                         icon,
                                         setup.emblem.icon == icon,
                                         pcol,

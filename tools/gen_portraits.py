@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Generates 96x96 retro 16-bit faction portraits for Orion 4X (M48).
-Uses Nano Banana image for terrans (if present) and detailed 16-bit pixelart for alien factions;
-each PNG in assets/sprites/races/<race_id>.png can be replaced 1:1 at any time.
+
+All 8 races are drawn with the SAME deterministic pipeline (48x48 internal
+resolution, 2x NEAREST upscale to 96x96, 64-color quantization) so the set
+looks like a consistent retro pixel-art collection.
 """
 
 import math
@@ -12,163 +14,252 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "sprites", "races")
 os.makedirs(OUT, exist_ok=True)
 
+# ---------------------------------------------------------------------------
+# Shared style constants
+# ---------------------------------------------------------------------------
+W = H = 48  # internal resolution (upscaled 2x to 96x96)
+OUT_SIZE = 96
+OUTLINE = (14, 18, 28)
+DARK_PANEL = (18, 24, 38)
 
-def make_bg(w: int, h: int, top: tuple, bot: tuple, accent: tuple, seed: int) -> Image.Image:
-    img = Image.new("RGB", (w, h))
+
+def hash2(ix: int, iy: int, seed: int) -> float:
+    n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    n = n ^ (n >> 16)
+    return (n & 0xFFFF) / 65535.0
+
+
+def make_bg(top: tuple, bot: tuple, accent: tuple, seed: int) -> Image.Image:
+    """Gradient background with banding, subtle panels and a frame (shared style)."""
+    img = Image.new("RGB", (W, H))
     px = img.load()
-    for y in range(h):
-        t = y / max(1, h - 1)
-        band = int(t * 10) / 10.0
+    for y in range(H):
+        t = y / max(1, H - 1)
+        band = int(t * 8) / 8.0
         r = int(top[0] + (bot[0] - top[0]) * band)
         g = int(top[1] + (bot[1] - top[1]) * band)
         b = int(top[2] + (bot[2] - top[2]) * band)
-        for x in range(w):
+        for x in range(W):
             px[x, y] = (r, g, b)
     d = ImageDraw.Draw(img)
-    # Subtle retro sci-fi architectural frame & glowing background panels
-    for i in range(18):
+    # faint architectural panel lines
+    for i in range(1, 6):
+        y = 4 + i * 7
+        d.line([(3, y), (W - 4, y)], fill=(top[0] + 8, top[1] + 8, top[2] + 10), width=1)
+    # subtle twinkle dots
+    for i in range(26):
         hv = (i * 2654435761 + seed * 97531) & 0xFFFFFFFF
-        sx = hv % w
-        sy = (hv >> 10) % (h // 2)
-        d.point((sx, sy), fill=accent)
-    d.rectangle([4, 4, w - 5, h - 5], outline=accent, width=1)
+        sx = 4 + hv % (W - 8)
+        sy = 3 + (hv >> 10) % (H // 2 - 4)
+        if hash2(sx, sy, seed) > 0.55:
+            d.point((sx, sy), fill=accent)
+    # frame + corner accents (shared style)
+    d.rectangle([1, 1, W - 2, H - 2], outline=accent, width=1)
+    d.rectangle([1, 1, 9, 3], fill=accent)
+    d.rectangle([W - 10, 1, W - 2, 3], fill=accent)
+    d.rectangle([1, H - 4, 9, H - 2], fill=accent)
+    d.rectangle([W - 10, H - 4, W - 2, H - 2], fill=accent)
     return img
 
 
-def draw_alien_portrait(
-    race_id: str,
-    bg_top: tuple,
-    bg_bot: tuple,
-    accent: tuple,
-    skin: tuple,
-    skin_sh: tuple,
-    armor: tuple,
-    armor_hi: tuple,
-    eye_col: tuple,
-    style: str,
-    seed: int,
-) -> None:
-    w, h = 96, 96
-    img = make_bg(w, h, bg_top, bg_bot, accent, seed)
-    d = ImageDraw.Draw(img)
+def draw_shoulders(d, armor: tuple, armor_hi: tuple, accent: tuple) -> None:
+    """Shared shoulders/armor + collar (drawn for every race)."""
+    d.pieslice([6, 30, W - 6, 62], 180, 360, fill=armor, outline=OUTLINE)
+    d.pieslice([10, 31, 24, 58], 180, 285, fill=armor_hi)
+    # collar
+    d.polygon([(18, 33), (W // 2, 39), (W - 18, 33), (W - 21, 41), (21, 41)],
+              fill=accent, outline=OUTLINE)
 
-    # Background hall motif
-    if style == "crystal":
-        for cx in (16, 80):
-            d.polygon([(cx, 12), (cx - 8, 56), (cx + 8, 56)], fill=(40, 78, 122), outline=accent)
-    elif style == "forge":
-        for gx in (14, 82):
-            d.rectangle([gx - 5, 16, gx + 5, 80], fill=(72, 42, 30), outline=(140, 82, 46))
-    elif style == "hive":
-        for hx, hy in [(18, 22), (78, 22), (16, 48), (80, 48)]:
-            d.regular_polygon((hx, hy, 10), 6, fill=(72, 54, 24), outline=accent)
-    elif style == "cavern":
-        for cx in (14, 82):
-            d.ellipse([cx - 10, 20, cx + 10, 62], fill=(24, 68, 52), outline=accent)
-    elif style == "shadow":
-        d.line([(8, 18), (88, 18)], fill=(95, 58, 140), width=1)
-        d.line([(8, 78), (88, 78)], fill=(95, 58, 140), width=1)
-    elif style == "bridge":
-        d.rectangle([10, 12, 86, 38], fill=(42, 16, 24), outline=accent)
 
-    # Shoulders & armor/robes
-    d.pieslice([10, 58, 86, 132], 180, 360, fill=armor, outline=(14, 18, 28))
-    d.pieslice([14, 60, 52, 126], 180, 290, fill=armor_hi)
-    # Ornate collar / pauldrons
-    d.polygon([(26, 66), (48, 78), (70, 66), (62, 88), (34, 88)], fill=accent, outline=(14, 18, 28))
-    d.rectangle([40, 56, 56, 70], fill=skin_sh)
-
-    # Head shape by species archetype
-    if style == "crystal":  # Aetherians: tall serene cerebral head
-        d.ellipse([28, 14, 68, 62], fill=skin, outline=(14, 18, 28))
-        d.pieslice([48, 14, 68, 62], 270, 90, fill=skin_sh)
-        # Luminous eyes
-        d.ellipse([34, 34, 44, 42], fill=eye_col, outline=(14, 18, 28))
-        d.ellipse([52, 34, 62, 42], fill=eye_col, outline=(14, 18, 28))
-        d.point([(38, 37), (56, 37)], fill=(255, 255, 255))
-        d.line([(44, 51), (52, 51)], fill=(42, 68, 92), width=1)
-    elif style == "forge":  # Torvaks: broad heavy-jawed warrior-engineer
-        d.rounded_rectangle([24, 18, 72, 64], radius=10, fill=skin, outline=(14, 18, 28))
-        d.rectangle([50, 18, 72, 64], fill=skin_sh)
-        # Brow ridge & beard/jaw armor
-        d.rectangle([28, 30, 68, 36], fill=(44, 32, 26))
-        d.rectangle([32, 36, 42, 41], fill=eye_col)
-        d.rectangle([54, 36, 64, 41], fill=eye_col)
-        d.rectangle([30, 52, 66, 63], fill=(56, 42, 34), outline=(14, 18, 28))
-        d.line([(40, 56), (56, 56)], fill=armor_hi, width=2)
-    elif style == "cavern":  # Virex: crested reptilian diplomat
-        # Crest fins
-        d.polygon([(48, 8), (38, 22), (58, 22)], fill=accent, outline=(14, 18, 28))
-        d.polygon([(30, 20), (66, 20), (60, 62), (36, 62)], fill=skin, outline=(14, 18, 28))
-        d.polygon([(48, 20), (66, 20), (60, 62), (48, 62)], fill=skin_sh)
-        # Slitted amber eyes
-        d.ellipse([33, 33, 44, 41], fill=eye_col, outline=(14, 18, 28))
-        d.ellipse([52, 33, 63, 41], fill=eye_col, outline=(14, 18, 28))
-        d.line([(38, 34), (38, 40)], fill=(14, 18, 28), width=2)
-        d.line([(57, 34), (57, 40)], fill=(14, 18, 28), width=2)
-        d.line([(41, 52), (55, 52)], fill=(22, 58, 34), width=2)
-    elif style == "hive":  # Xylar: iridescent insectoid envoy
-        # Antennae
-        d.line([(38, 20), (26, 8)], fill=skin, width=2)
-        d.line([(58, 20), (70, 8)], fill=skin, width=2)
-        d.polygon([(30, 20), (66, 20), (62, 52), (48, 64), (34, 52)], fill=skin, outline=(14, 18, 28))
-        d.polygon([(48, 20), (66, 20), (62, 52), (48, 64)], fill=skin_sh)
-        # Large compound eyes
-        d.ellipse([31, 28, 45, 44], fill=eye_col, outline=(14, 18, 28))
-        d.ellipse([51, 28, 65, 44], fill=eye_col, outline=(14, 18, 28))
-        d.point([(36, 33), (56, 33)], fill=(255, 255, 220))
-        # Mandibles
-        d.polygon([(42, 54), (47, 63), (40, 62)], fill=armor_hi)
-        d.polygon([(54, 54), (49, 63), (56, 62)], fill=armor_hi)
-    elif style == "shadow":  # Umbrans: hooded shadowy spymaster with glowing visor
-        d.polygon([(20, 64), (26, 16), (48, 8), (70, 16), (76, 64)], fill=armor, outline=(14, 18, 28))
-        d.ellipse([30, 20, 66, 60], fill=(16, 14, 26), outline=(52, 38, 78))
-        # Glowing violet-cyan eyes/visor
-        d.polygon([(34, 36), (45, 38), (44, 42), (35, 41)], fill=eye_col)
-        d.polygon([(62, 36), (51, 38), (52, 42), (61, 41)], fill=eye_col)
-        d.point([(39, 39), (57, 39)], fill=(255, 255, 255))
-    elif style == "bridge":  # Nyxari: noble feline star-hunter
-        # Pointed ears
-        d.polygon([(26, 30), (24, 10), (40, 22)], fill=skin, outline=(14, 18, 28))
-        d.polygon([(70, 30), (72, 10), (56, 22)], fill=skin_sh, outline=(14, 18, 28))
-        d.ellipse([27, 20, 69, 62], fill=skin, outline=(14, 18, 28))
-        d.pieslice([48, 20, 69, 62], 270, 90, fill=skin_sh)
-        # Fierce feline eyes & muzzle
-        d.polygon([(33, 35), (44, 37), (42, 41), (34, 40)], fill=eye_col)
-        d.polygon([(63, 35), (52, 37), (54, 41), (62, 40)], fill=eye_col)
-        d.point([(38, 38), (58, 38)], fill=(14, 18, 28))
-        d.polygon([(45, 46), (51, 46), (48, 50)], fill=(64, 32, 32))
-        d.line([(43, 53), (48, 50), (53, 53)], fill=(64, 32, 32), width=1)
-
+def finish(img: Image.Image, race_id: str) -> None:
+    """Upscale 2x, quantize, save."""
+    img = img.resize((OUT_SIZE, OUT_SIZE), Image.Resampling.NEAREST)
     q = img.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     q.save(os.path.join(OUT, f"{race_id}.png"), format="PNG", optimize=True)
 
 
-def main() -> None:
-    # 1-2. Terrans & Torvaks from Nano Banana generated images
-    nano_sources = {
-        "terrans": "/home/knebelau/.gemini/antigravity-cli/brain/7f671a17-6db0-4984-8e19-d1a520844fc2/terran_commander_portrait_v2_1796637623650.jpg",
-        "torvaks": "/home/knebelau/.gemini/antigravity-cli/brain/7f671a17-6db0-4984-8e19-d1a520844fc2/torvak_warlord_engineer_portrait_1796637661032.jpg",
-    }
-    for rid, src in nano_sources.items():
-        if os.path.exists(src):
-            im = Image.open(src).convert("RGB")
-            s = min(im.size)
-            left = (im.width - s) // 2
-            top = (im.height - s) // 2
-            im = im.crop((left, top, left + s, top + s)).resize((96, 96), Image.Resampling.LANCZOS)
-            q = im.quantize(colors=96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-            q.save(os.path.join(OUT, f"{rid}.png"), format="PNG", optimize=True)
+# ---------------------------------------------------------------------------
+# Per-race head styles (all share the same outline/shading language)
+# ---------------------------------------------------------------------------
 
-    # 3-7. Original alien factions
-    draw_alien_portrait("aetherians", (12, 24, 58), (28, 64, 118), (95, 224, 255), (156, 198, 232), (112, 152, 194), (195, 214, 238), (232, 242, 255), (110, 242, 255), "crystal", 2)
-    if not os.path.exists(os.path.join(OUT, "torvaks.png")):
-        draw_alien_portrait("torvaks", (36, 18, 14), (88, 42, 26), (242, 168, 72), (168, 118, 86), (124, 82, 56), (96, 108, 126), (165, 182, 206), (255, 210, 95), "forge", 3)
-    draw_alien_portrait("virex", (10, 32, 24), (24, 74, 52), (105, 232, 142), (76, 162, 92), (48, 116, 64), (186, 146, 54), (242, 206, 96), (255, 204, 64), "cavern", 4)
-    draw_alien_portrait("xylar", (28, 22, 10), (74, 56, 22), (240, 196, 72), (152, 128, 52), (104, 84, 30), (68, 78, 42), (128, 152, 72), (255, 232, 85), "hive", 5)
-    draw_alien_portrait("umbrans", (16, 10, 30), (44, 24, 74), (182, 116, 252), (42, 34, 58), (24, 18, 38), (38, 32, 56), (76, 62, 108), (198, 132, 255), "shadow", 6)
-    draw_alien_portrait("nyxari", (38, 12, 18), (88, 26, 38), (248, 110, 96), (208, 154, 92), (156, 108, 58), (64, 74, 94), (132, 148, 178), (120, 242, 145), "bridge", 7)
-    print("Generated 7 96x96 faction portraits.")
+def head_human(d, skin, skin_sh, eye_col, armor_hi):
+    """Terrans: human commander."""
+    # neck
+    d.rectangle([19, 28, 29, 34], fill=skin_sh, outline=OUTLINE)
+    # head
+    d.ellipse([15, 6, 33, 28], fill=skin, outline=OUTLINE)
+    d.pieslice([24, 6, 33, 28], 270, 90, fill=skin_sh)
+    # hair
+    d.polygon([(15, 12), (15, 6), (33, 6), (33, 12), (29, 9), (19, 9)], fill=(52, 38, 28))
+    # eyes
+    d.rectangle([19, 15, 23, 19], fill=(30, 40, 60))
+    d.rectangle([26, 15, 30, 19], fill=(30, 40, 60))
+    d.point([(20, 16), (27, 16)], fill=(255, 255, 255))
+    # nose & mouth
+    d.line([(24, 20), (24, 23)], fill=skin_sh, width=1)
+    d.line([(21, 25), (27, 25)], fill=(90, 60, 48), width=1)
+
+
+def head_crystal(d, skin, skin_sh, eye_col, armor_hi):
+    """Aetherians: tall serene cerebral head with crystal fins."""
+    # crystal fins
+    d.polygon([(22, 4), (19, 10), (25, 10)], fill=eye_col, outline=OUTLINE)
+    d.polygon([(27, 4), (24, 10), (30, 10)], fill=eye_col, outline=OUTLINE)
+    # head
+    d.ellipse([17, 8, 31, 30], fill=skin, outline=OUTLINE)
+    d.pieslice([24, 8, 31, 30], 270, 90, fill=skin_sh)
+    # luminous eyes
+    d.rectangle([19, 16, 24, 21], fill=eye_col, outline=OUTLINE)
+    d.rectangle([26, 16, 31, 21], fill=eye_col, outline=OUTLINE)
+    d.point([(21, 18), (28, 18)], fill=(255, 255, 255))
+    # mouth
+    d.line([(22, 26), (27, 26)], fill=(42, 68, 92), width=1)
+
+
+def head_forge(d, skin, skin_sh, eye_col, armor_hi):
+    """Torvaks: broad heavy-jawed warrior-engineer."""
+    # head
+    d.rounded_rectangle([13, 8, 35, 30], radius=5, fill=skin, outline=OUTLINE)
+    d.rectangle([25, 8, 35, 30], fill=skin_sh)
+    # brow ridge
+    d.rectangle([15, 14, 33, 18], fill=(44, 32, 26))
+    # eyes
+    d.rectangle([17, 19, 23, 23], fill=eye_col)
+    d.rectangle([27, 19, 33, 23], fill=eye_col)
+    # jaw armor & beard
+    d.rectangle([15, 26, 33, 31], fill=(56, 42, 34), outline=OUTLINE)
+    d.line([(20, 28), (28, 28)], fill=armor_hi, width=1)
+
+
+def head_cavern(d, skin, skin_sh, eye_col, armor_hi):
+    """Virex: crested reptilian diplomat."""
+    # crest fins
+    d.polygon([(24, 3), (18, 12), (30, 12)], fill=eye_col, outline=OUTLINE)
+    d.polygon([(17, 9), (12, 18), (20, 16)], fill=eye_col, outline=OUTLINE)
+    d.polygon([(31, 9), (36, 18), (28, 16)], fill=eye_col, outline=OUTLINE)
+    # head
+    d.polygon([(15, 11), (33, 11), (31, 30), (17, 30)], fill=skin, outline=OUTLINE)
+    d.polygon([(24, 11), (33, 11), (31, 30), (24, 30)], fill=skin_sh)
+    # slitted amber eyes
+    d.rectangle([17, 17, 23, 23], fill=eye_col, outline=OUTLINE)
+    d.rectangle([26, 17, 32, 23], fill=eye_col, outline=OUTLINE)
+    d.line([(20, 17), (20, 22)], fill=OUTLINE, width=1)
+    d.line([(29, 17), (29, 22)], fill=OUTLINE, width=1)
+    # mouth
+    d.line([(20, 27), (28, 27)], fill=(22, 58, 34), width=1)
+
+
+def head_hive(d, skin, skin_sh, eye_col, armor_hi):
+    """Xylar: iridescent insectoid envoy."""
+    # antennae
+    d.line([(19, 10), (12, 3)], fill=skin, width=1)
+    d.line([(29, 10), (36, 3)], fill=skin, width=1)
+    d.point([(12, 3), (36, 3)], fill=eye_col)
+    # head
+    d.polygon([(16, 9), (32, 9), (30, 26), (24, 31), (18, 26)], fill=skin, outline=OUTLINE)
+    d.polygon([(24, 9), (32, 9), (30, 26), (24, 31)], fill=skin_sh)
+    # compound eyes
+    d.rectangle([17, 14, 23, 22], fill=eye_col, outline=OUTLINE)
+    d.rectangle([26, 14, 32, 22], fill=eye_col, outline=OUTLINE)
+    d.point([(19, 16), (28, 16)], fill=(255, 255, 220))
+    # mandibles
+    d.polygon([(21, 27), (24, 31), (19, 31)], fill=armor_hi)
+    d.polygon([(27, 27), (24, 31), (29, 31)], fill=armor_hi)
+
+
+def head_shadow(d, skin, skin_sh, eye_col, armor_hi):
+    """Umbrans: hooded shadowy spymaster with glowing visor."""
+    # hood
+    d.polygon([(13, 30), (16, 8), (24, 4), (32, 8), (35, 30)], fill=armor_hi, outline=OUTLINE)
+    d.polygon([(24, 4), (32, 8), (35, 30), (24, 30)], fill=skin_sh)
+    # dark face
+    d.ellipse([18, 13, 30, 28], fill=(16, 14, 26), outline=(52, 38, 78))
+    # glowing visor
+    d.polygon([(19, 17), (23, 18), (23, 21), (19, 20)], fill=eye_col)
+    d.polygon([(29, 17), (25, 18), (25, 21), (29, 20)], fill=eye_col)
+    d.point([(21, 18), (27, 18)], fill=(255, 255, 255))
+
+
+def head_bridge(d, skin, skin_sh, eye_col, armor_hi):
+    """Nyxari: noble feline star-hunter."""
+    # pointed ears
+    d.polygon([(17, 13), (15, 3), (24, 10)], fill=skin, outline=OUTLINE)
+    d.polygon([(31, 13), (33, 3), (24, 10)], fill=skin_sh, outline=OUTLINE)
+    # head
+    d.ellipse([17, 9, 31, 29], fill=skin, outline=OUTLINE)
+    d.pieslice([24, 9, 31, 29], 270, 90, fill=skin_sh)
+    # fierce feline eyes
+    d.polygon([(19, 15), (24, 16), (23, 19), (19, 18)], fill=eye_col)
+    d.polygon([(29, 15), (24, 16), (25, 19), (29, 18)], fill=eye_col)
+    d.point([(21, 16), (27, 16)], fill=OUTLINE)
+    # muzzle
+    d.polygon([(22, 23), (26, 23), (24, 26)], fill=(64, 32, 32))
+    d.line([(21, 27), (24, 26), (27, 27)], fill=(64, 32, 32), width=1)
+
+
+def head_helm(d, skin, skin_sh, eye_col, armor_hi):
+    """Altair: angular armored star-architect helm."""
+    # antenna
+    d.line([(30, 7), (35, 2)], fill=armor_hi, width=1)
+    d.point([(35, 2)], fill=eye_col)
+    # helm crest
+    d.polygon([(20, 5), (24, 1), (28, 5)], fill=armor_hi, outline=OUTLINE)
+    # helm
+    d.polygon([(15, 9), (33, 9), (31, 27), (17, 27)], fill=skin, outline=OUTLINE)
+    d.polygon([(24, 9), (33, 9), (31, 27), (24, 27)], fill=skin_sh)
+    # glowing visor
+    d.rectangle([17, 14, 31, 21], fill=(20, 28, 42), outline=OUTLINE)
+    d.rectangle([18, 15, 30, 19], fill=eye_col)
+    d.line([(19, 16), (29, 16)], fill=(255, 255, 255), width=1)
+    # jaw vent
+    d.line([(20, 24), (28, 24)], fill=armor_hi, width=1)
+
+
+# ---------------------------------------------------------------------------
+# Race definitions (id, archetype, palette)
+# ---------------------------------------------------------------------------
+
+RACES = [
+    # id, style, bg_top, bg_bot, accent, skin, skin_sh, armor, armor_hi, eye_col
+    ("terrans", "human", (26, 40, 72), (58, 96, 150), (120, 195, 255),
+     (214, 172, 138), (168, 128, 96), (38, 52, 88), (72, 96, 142), (30, 40, 60)),
+    ("aetherians", "crystal", (12, 24, 58), (30, 66, 118), (95, 224, 255),
+     (156, 198, 232), (112, 152, 194), (42, 78, 122), (96, 148, 190), (110, 242, 255)),
+    ("torvaks", "forge", (36, 18, 14), (92, 44, 26), (242, 168, 72),
+     (168, 118, 86), (124, 82, 56), (96, 108, 126), (165, 182, 206), (255, 210, 95)),
+    ("virex", "cavern", (10, 32, 24), (26, 76, 54), (105, 232, 142),
+     (76, 162, 92), (48, 116, 64), (44, 58, 40), (96, 148, 92), (255, 204, 64)),
+    ("xylar", "hive", (28, 22, 10), (76, 58, 22), (240, 196, 72),
+     (152, 128, 52), (104, 84, 30), (68, 78, 42), (128, 152, 72), (255, 232, 85)),
+    ("umbrans", "shadow", (16, 10, 30), (46, 26, 76), (182, 116, 252),
+     (42, 34, 58), (24, 18, 38), (38, 32, 56), (76, 62, 108), (198, 132, 255)),
+    ("nyxari", "bridge", (38, 12, 18), (90, 28, 40), (248, 110, 96),
+     (208, 154, 92), (156, 108, 58), (64, 74, 94), (132, 148, 178), (120, 242, 145)),
+    ("altair", "helm", (18, 30, 54), (44, 74, 110), (92, 214, 255),
+     (148, 178, 206), (100, 128, 158), (52, 66, 96), (118, 150, 188), (96, 230, 255)),
+]
+
+HEADS = {
+    "human": head_human,
+    "crystal": head_crystal,
+    "forge": head_forge,
+    "cavern": head_cavern,
+    "hive": head_hive,
+    "shadow": head_shadow,
+    "bridge": head_bridge,
+    "helm": head_helm,
+}
+
+
+def main() -> None:
+    for i, (rid, style, bg_top, bg_bot, accent, skin, skin_sh, armor, armor_hi, eye_col) in enumerate(RACES):
+        img = make_bg(bg_top, bg_bot, accent, i + 1)
+        d = ImageDraw.Draw(img)
+        draw_shoulders(d, armor, armor_hi, accent)
+        HEADS[style](d, skin, skin_sh, eye_col, armor_hi)
+        finish(img, rid)
+    print(f"Generated {len(RACES)} consistent 96x96 faction portraits.")
 
 
 if __name__ == "__main__":
