@@ -1228,3 +1228,88 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 ## [x] M113: Headless-Balancing-Simulator & Automatisierte Telemetrie (`crates/moo-sim`)
 **Status:** Erledigt
 **Ziel:** Natives CLI-Crate `crates/moo-sim` (rein an `moo-core` gebunden, aus WASM-Build ausgeklammert), das hunderte deterministische KI-vs-KI-Partien parallelisiert (Full-Game-Sim, Combat-Arena-Sim & interaktiver `--step-json`-Modus) in Sekunden simuliert, Telemetrie-Reports (`balance_report.json` / `docs/BALANCE_REPORT.md` inkl. Fraktions-Winrates, Siegpfaden, Wirtschafts-Engpässen, Kampf-Meta, Dead-Content-Check & `--compare`-Diff) erzeugt, Balance-Zielkorridore in `docs/BALANCING.md` dokumentiert und über Determinismus- & 100-Partien-Stabilitäts-Tests abgesichert ist.
+
+---
+
+## [ ] M114: Großer Gebäude-Ausbau, Umwelt-Mechanik & Reichs-Wunder
+**Status:** Offen
+**Ziel:** `assets/data/buildings.json` auf 50–60+ abwechslungsreiche Gebäude über alle Spielphasen ausbauen – mit echten Zielkonflikten (Energie, Umweltverschmutzung) und einzigartigen Reichs-Wundern.
+
+- **Data (`assets/data/buildings.json` & `assets/i18n/{de,en}.json`):**
+  - **Nahrung & Biologie:** Hydroponik-Turm, Algen-Bioreaktor, Wetterkontroll-Netzwerk, Klon-Klinik, Gen-Gärten, Biosphären-Kuppel.
+  - **Industrie & Energie:** Geothermie-Kraftwerk, Fusionsreaktor, Antimaterie-Kraftwerk, Automatisierte Gießerei, Nano-Montagehalle, Roboter-Fertigung, Gravitations-Schmiede, Orbitaler Weltraumlift.
+  - **Forschung, Wirtschaft & Moral:** Tiefenraum-Observatorium, Quanten-Rechenzentrum, Holo-Universität, Xeno-Archiv, Galaktische Börse, Vergnügungs-Kuppel, Medien-Zentrum, Verwaltungs-Zitadelle.
+  - **Verteidigung & Logistik:** Tiefenraum-Sensorarray, Subraum-Störsender (verlangsamt feindliche Flotten), Planetare Flak-Batterie, Bunker-Netzwerk, Großwerft (erhöht Baugeschwindigkeit für Großkampfschiffe).
+  - **Reichs-Wunder (`unique_per_empire: true`):** 6–8 mächtige Unikate (z. B. *Galaktische Zentralbank*, *Große Akademie*, *Quanten-Archiv*, *Schild-Zitadelle*), die pro Reich nur einmal gebaut werden dürfen.
+- **Core (`crates/moo-core`):**
+  - **Umweltverschmutzung (Pollution):** Schwere Industrie-Gebäude erzeugen Verschmutzung; übersteigt sie das Planeten-Limit, sinken Nahrungs-Output und Moral (Gegenmaßnahmen: *Öko-Filter*, *Kern-Abfallentsorgung*, *Atmosphären-Reiniger*).
+  - **Energie-Bilanz pro Kolonie:** High-Tech-Gebäude verbrauchen Energie; bei Energiedefizit arbeiten sie mit reduzierter Effizienz.
+  - Validierung für `unique_per_empire` und `unique_per_galaxy` in der Bauschleife; Unit-Tests für Verschmutzungs-Malus, Energiedefizit und Wunder-Limit.
+- **UI & Pixelart (`crates/moo-ui` & `assets/sprites/buildings/`):**
+  - Jedes neue Gebäude erhält ein eigenes `32x32`- (bzw. `48x48`- für Wunder) Pixelart-Sprite (100 % Abdeckung durch den bestehenden Asset-Test aus M14a).
+  - Kategorie-Filter im Bau-Menü (*Alle, Nahrung, Industrie, Forschung, Verteidigung, Wunder*) + Anzeige für Energie- und Umwelt-Bilanz im Planeten-Screen.
+
+---
+
+## [ ] M115: Tiefer Forschungsbaum (8 Zweige, „1 aus 3“-Dilemmata & Endgame-Techs)
+**Status:** Offen
+**Ziel:** Ausbau von `assets/data/tech.json` auf 80–100+ Technologien mit spürbaren strategischen Entscheidungen, wiederholbaren Late-Game-Techs und gefährlichen Technologien.
+
+- **Data (`assets/data/tech.json` & `assets/i18n/{de,en}.json`):**
+  - **8 klassische Sci-Fi-Zweige** über je 10 Stufen: *Konstruktion, Energie, Physik, Biologie, Informatik, Soziologie, Antrieb & Raumfahrt, Waffen & Panzerung*.
+  - **„1 aus 3“-Gruppen (MoO2-Kernmechanik):** Auf jeder Stufe wählt der Spieler 1 von 2–3 Technologien; die übrigen werden gesperrt (Ausnahme: Spezies-Trait *Kreativ*, Diplomatie-Tausch M21 oder Spionage-Diebstahl M21).
+  - **Wiederholbare Endgame-Techs (ab Stufe 10):** Endlos erforschbare Upgrades (*+5 % Strahlenwaffen*, *+5 % Raketenschaden*, *+5 % Schildkapazität*, *+5 % Industrie*, *+5 % Verwaltungslimit*), damit Forschung im Late-Game relevant bleibt.
+  - **Gefährliche Technologien:** 3–4 extrem starke High-End-Techs (z. B. *Ungebundene KI-Kerne*, *Subraum-Riss-Antrieb*), markiert mit `dangerous: true`, die das Risiko und den Zeitpunkt der Endgame-Krise (M23) beeinflussen.
+- **Core (`crates/moo-core`):**
+  - Erweiterung der Tech-Logik um exklusive Wahl-Gruppen, `repeatable`-Counter, Tech-Freischaltung per Handel/Spionage und Krisen-Risiko-Modifikator.
+  - Unit-Tests für „1 aus 3“-Sperrlogik, Kreativ-Ausnahme, Repeatable-Skalierung und fehlende/zyklische Abhängigkeiten im Techtree.
+- **UI (`crates/moo-ui`):**
+  - Übersichtlicher, zoom-/scrollbarer Techtree mit Farbcodierung (Erforscht, Verfügbar, Gesperrt durch Wahl, Gefährlich-Warnung) und Such-/Filterfunktion (auch auf Mobile nutzbar).
+
+---
+
+## [ ] M116: Waffen-, Modifikator- & Schiffsmodul-Arsenal
+**Status:** Offen
+**Ziel:** Massiver Ausbau des Schiffsdesigners (M11) und Taktikkampfs (M16/M17) durch Waffen-Modifikationen, neue Waffengattungen, Träger-Hangars und Großkampfschiffe.
+
+- **Data (`assets/data/weapons.json` & `assets/data/ship_modules.json`):**
+  - **Neue Waffengattungen:** Kinetische Railguns/Massebeschleuniger (stark gegen Panzerung, schwach gegen Schilde), Plasmawerfer, Tachyon-Lanzen (hohe Reichweite), Schwarm-Raketen (überlasten Punktverteidigung), Raumminen, **Enter-Kapseln** (ermöglichen das Kapern geschwächter Schiffe).
+  - **Waffen-Modifikationen (MoO2-System):** Jede Waffe lässt sich im Designer mit Tech-Upgrades anpassen (*Schwerer Lauf* für Reichweite/Schaden, *Punktverteidigung*, *Autofeuer*, *Schilddurchdringend*, *Kontinuierlicher Strahl*) – jeweils mit angepasstem Platz- und Kostenfaktor.
+  - **Neue Spezialsysteme:** Träger-Hangars (starten Jäger/Bomber auf dem Hex-Feld), Traktorstrahl (hält Gegner fest), Phasen-Tarnung, Reparatur-Naniten, Flotten-Kommandokern (Aura-Buff für benachbarte Schiffe).
+  - **Komplette Rumpf-Leiter:** Korvette → Fregatte → Zerstörer → Kreuzer → Schlachtschiff → **Titan** (Flaggschiff mit zentraler Superwaffe).
+- **Core (`crates/moo-core`):**
+  - Berechnung der modifizierten Waffenwerte im Schiffsdesigner; Integration von Jäger-/Bomber-Staffeln, Enter-Aktionen und Aura-Buffs im `CombatState` (M16/M17).
+  - Unit-Tests für Modifikator-Mathematik, Kaper-Bedingungen, Hangar-Staffeln und Titan-Limits.
+- **UI (`crates/moo-ui`):**
+  - Modifikator-Checkboxen direkt pro Waffen-Slot im Schiffsdesigner mit Live-Vorschau von Platz, DPS und Baukosten; eigene Pixelart-Sprites für neue Schiffsklassen und Jäger-Staffeln.
+
+---
+
+## [ ] M117: Tiefere Anno-Produktionsketten, Kolonie-Edikte & Reichs-Politiken
+**Status:** Offen
+**Ziel:** Wirtschaft und Verwaltung gewinnen durch mehrstufige Güterketten und aktive politische Verordnungen deutlich an taktischer Tiefe.
+
+- **Data (`assets/data/goods.json` & `assets/data/edicts.json`):**
+  - **3-stufige Produktionsketten:** Rohstoffe (*Erz, Gas, Bio-Masse*) → Zwischenprodukte (*Legierungen, Silizium-Wafer, Chemikalien*) → High-Tech- & Luxusgüter (*Quantenchips, Supraleiter, Luxus-Nahrung, Holo-Elektronik*).
+  - **Kolonie-Edikte & Reichs-Politiken:** 12–15 aktive Verordnungen mit klaren Vor- und Nachteilen (z. B. *Kriegswirtschaft: +25 % Schiffsbau, -15 % Moral*; *Forschungs-Offensive: +20 % Forschung, +20 % Unterhalt*; *Freihandelszone*; *Umweltschutz-Pakt*; *Kriegsrecht*).
+- **Core (`crates/moo-core`):**
+  - High-Tech-Güter werden für Top-Gebäude (M114), Großkampfschiffe (M116) und hohe Bevölkerungs-Zufriedenheit (Wachstums- & Forschungsbonus) benötigt.
+  - `GameCommand::ToggleColonyEdict` und `SetEmpirePolicy` mit Cooldown gegen ständiges Hin- und Herschalten.
+  - Unit-Tests für mehrstufige Ketten-Verrechnung, Mangel-Effekte und Edikt-Modifikatoren.
+- **UI (`crates/moo-ui`):**
+  - Visuelle Produktionsketten-Ansicht im Handels-/Wirtschafts-Screen (Input → Fabrik → Output) sowie kompakter Edikte-Tab im Planeten- und Reichs-Screen.
+
+---
+
+## [ ] M118: Antike Relikte & Galaktische Naturwunder
+**Status:** Offen
+**Ziel:** Belohnt Erkundung (M15/M20) mit einzigartigen, sammelbaren Artefakten und unvergesslichen Schlüssel-Systemen auf der Sternenkarte.
+
+- **Data (`assets/data/relics.json` & `assets/data/wonders.json`):**
+  - **10+ Antike Relikte:** Werden durch Anomalien, System-Wächter (M20) oder die Endgame-Krise (M23) erbeutet. Jedes Relikt bietet einen dauerhaften Passiv-Bonus und einen starken **Aktiv-Effekt mit Cooldown** (z. B. *Antiker Sternenkern: +50 % Energie für 10 Runden*, *Zeit-Kristall: Sofort-Fortschritt auf aktuelle Tech*).
+  - **6+ Galaktische Naturwunder:** 1–2 pro Galaxie generiert (z. B. *Ewiger Nebel*, *Zerschmetterte Titanen-Welt*, *Kristall-Stern*, *Singulärer Nexus*) mit massiven System-Boni für den Besitzer.
+- **Core (`crates/moo-core`):**
+  - `RelicInventory` pro Spieler + `GameCommand::ActivateRelic { relic_id }` mit Cooldown-Tracking; Platzierung der Naturwunder im Galaxie-Generator.
+  - Unit-Tests für Relikt-Aktivierung, Cooldowns, Besitzwechsel bei Eroberung eines Naturwunder-Systems und `serde`-Persistenz.
+- **UI (`crates/moo-ui`):**
+  - Relikt-Kammer im Reichs-Screen (mit Pixelart-Icons, Passiv-Text und Aktivieren-Button); auffällige Spezial-Marker für Galaktische Naturwunder auf der Sternenkarte und in der System-Ansicht.
