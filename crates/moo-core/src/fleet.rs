@@ -14,8 +14,8 @@ use crate::{
 pub const SCOUT_SPEED: f32 = 150.0;
 /// Standard-Geschwindigkeit eines Kolonieschiffs (Galaxie-Einheiten pro Runde).
 pub const COLONY_SHIP_SPEED: f32 = 110.0;
-/// Basis-Treibstoffreichweite ab eigenen Kolonien (Galaxie-Einheiten).
-pub const BASE_FUEL_RANGE: f32 = 600.0;
+/// Basis-Treibstoffreichweite ab eigenen Kolonien & Außenposten (Galaxie-Einheiten).
+pub const BASE_FUEL_RANGE: f32 = 380.0;
 /// Reichweiten-Bonus durch Technologie `nuclear_drive`.
 pub const NUCLEAR_DRIVE_RANGE_BONUS: f32 = 300.0;
 /// Reichweiten-Bonus durch Technologie `fusion_power`.

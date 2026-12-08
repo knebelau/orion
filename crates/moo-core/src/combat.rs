@@ -517,14 +517,15 @@ mod tests {
         let mut engine_a = test_engine(42);
         let mut engine_b = test_engine(42);
 
-        // Ein Piratensystem finden.
+        // Ein erreichbares Piratensystem finden.
         let pirate_system = engine_a
             .state()
             .fleets
             .iter()
-            .find(|f| f.owner == PIRATE_EMPIRE_ID)
-            .and_then(|f| f.orbiting_system())
-            .expect("Galaxie muss mindestens ein Piraten-Wächtersystem enthalten");
+            .filter(|f| f.owner == PIRATE_EMPIRE_ID)
+            .filter_map(|f| f.orbiting_system())
+            .find(|&sid| engine_a.is_system_in_player_fuel_range(sid))
+            .expect("Galaxie muss mindestens ein erreichbares Piraten-Wächtersystem enthalten");
 
         // Scout-Flotte (FleetId 1) in beiden Engines zum Piratensystem schicken.
         engine_a
@@ -650,9 +651,10 @@ mod tests {
             .state()
             .fleets
             .iter()
-            .find(|f| f.owner == PIRATE_EMPIRE_ID)
-            .and_then(|f| f.orbiting_system())
-            .expect("Piratensystem");
+            .filter(|f| f.owner == PIRATE_EMPIRE_ID)
+            .filter_map(|f| f.orbiting_system())
+            .find(|&sid| engine.is_system_in_player_fuel_range(sid))
+            .expect("Erreichbares Piratensystem");
         engine
             .execute(GameCommand::MoveFleet {
                 fleet_id: FleetId(1),

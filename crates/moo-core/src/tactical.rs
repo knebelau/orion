@@ -1685,9 +1685,10 @@ mod tests {
             .state()
             .fleets
             .iter()
-            .find(|f| f.owner == PIRATE_EMPIRE_ID)
-            .and_then(|f| f.orbiting_system())
-            .expect("Piratensystem");
+            .filter(|f| f.owner == PIRATE_EMPIRE_ID)
+            .filter_map(|f| f.orbiting_system())
+            .find(|&sid| engine.is_system_in_player_fuel_range(sid))
+            .expect("Erreichbares Piratensystem");
 
         engine
             .execute(GameCommand::MoveFleet {
