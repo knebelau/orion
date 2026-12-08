@@ -3039,7 +3039,10 @@ impl GameEngine {
             let winner = self
                 .state
                 .ai_empires
-                .first()
+                .iter()
+                .filter(|ai| self.state.colonies.iter().any(|c| c.owner == ai.id))
+                .max_by_key(|ai| self.state.empire_score(ai.id))
+                .or_else(|| self.state.ai_empires.first())
                 .map_or((PIRATE_EMPIRE_ID, "Gegner".to_string()), |ai| {
                     (ai.id, ai.name.clone())
                 });

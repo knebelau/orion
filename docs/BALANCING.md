@@ -25,15 +25,15 @@ cargo run --release -p moo-sim -- --step-json
 3. Re-Run mit exakt denselben Seeds (`> current.json`).
 4. Diff mit `--compare baseline.json current.json` auswerten und verifizieren.
 
-## 4. Aktueller 1.000-Partien-Benchmark (Medium, max. 500 Runden, Seeds 1..1000)
-| Kennzahl | Baseline (1v1, vor Tuning) | 4-Imperien (`--ai-count 3`, nach Tuning) |
-|---|---|---|
-| Ø Runden bis Spielende | 93,2 | **263,6** |
-| Eroberungssiege (`Conquest`) | 0 (0,0 %) | **467 (46,7 %)** |
-| Diplomatiesiege (`Diplomatic`) | 915 (91,5 %) | **243 (24,3 %)** |
-| Technologiesiege (`Technology`) | 59 (zu früh) | **54 (5,4 %, echtes Endgame)** |
-| Offen / Punktesieg ab R500 | 26 (2,6 %) | **236 (23,6 %)** |
-| Ø Kolonien (Spieler-KI) | 3,62 | **4,31** |
-| Ø Punktestand | 1662,6 | **2197,5** |
-| Ungenutzte Techs (`dead_content_techs`) | 34 | **19** |
-| Pleite-Quote | 0,0 % | **0,0 %** |
+## 4. Aktueller 1.000-Partien-Benchmark (max. 500 Runden, Seeds 1..1000)
+| Kennzahl | Ur-Baseline (1v1, vor Tuning) | 4-Imperien (Medium) | **8-Spieler (Large, `--ai-count 7`)** |
+|---|---|---|---|
+| Ø Runden bis Spielende | 93,2 | 263,6 | **381,0** |
+| Eroberungssiege (`Conquest`) | 0 (0,0 %) | 467 (46,7 %) | **159 (15,9 %)** |
+| Diplomatiesiege (`Diplomatic`) | 915 (91,5 %) | 243 (24,3 %) | **271 (27,1 %)** |
+| Technologiesiege (`Technology`) | 59 (zu früh) | 54 (5,4 %) | **95 (9,5 %)** |
+| Offen / Punktesieg ab R500 | 26 (2,6 %) | 236 (23,6 %) | **475 (47,5 %)** |
+| Ø Kolonien (Spieler-KI) | 3,62 | 4,31 | **8,53** |
+| Ø Punktestand | 1662,6 | 2197,5 | **4225,8** |
+| Ungenutzte Techs (`dead_content_techs`) | 34 | 19 | **15** |
+| Pleite-Quote | 0,0 % | 0,0 % | **0,0 %** |

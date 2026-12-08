@@ -10,8 +10,8 @@ use crate::{
 
 /// Minimale Anzahl an KI-Gegnern (0 = Solo-Sandbox, 1 = 2 Spieler insgesamt).
 pub const MIN_AI_COUNT: usize = 0;
-/// Maximale Anzahl an KI-Gegnern (5 = 6 Spieler insgesamt).
-pub const MAX_AI_COUNT: usize = 5;
+/// Maximale Anzahl an KI-Gegnern (7 = 8 Spieler insgesamt).
+pub const MAX_AI_COUNT: usize = 7;
 /// Standard-Anzahl an KI-Gegnern.
 pub const DEFAULT_AI_COUNT: usize = 1;
 /// Deterministischer Fallback-Seed, falls `GameConfig::seed` `None` ist.
@@ -146,7 +146,7 @@ impl Difficulty {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameConfig {
     pub galaxy_size: GalaxySize,
-    /// Anzahl der KI-Gegner (`0..=5`, Gesamtspieler = `ai_count + 1`).
+    /// Anzahl der KI-Gegner (`0..=7`, Gesamtspieler = `ai_count + 1`).
     pub ai_count: usize,
     pub difficulty: Difficulty,
     /// Optionaler deterministischer Seed (`None` nutzt deterministischen Fallback-Seed).

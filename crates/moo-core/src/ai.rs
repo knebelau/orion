@@ -303,15 +303,23 @@ pub fn generate_ai_commands(
                 });
             }
         } else {
+            // Auf Schwierigkeitsgrad "Leicht" greift die KI den Spieler nicht von alleine an (nur im aktiven Krieg).
+            let easy_passive_vs_player = empire_id != state.empire.id
+                && state.difficulty == crate::config::Difficulty::Easy
+                && !matches!(
+                    state.relation(empire_id).map(|r| r.stance),
+                    Some(crate::diplomacy::DiplomaticStance::War)
+                );
+
             // Kampfschiffe & Truppentransporter im Orbit einer feindlichen Kolonie bombardieren / erobern direkt.
             let has_combat_ships = fleet.ships.iter().any(|s| s.attack >= 4);
             let has_troops = fleet.troop_capacity() > 0;
             if has_combat_ships || has_troops {
-                if let Some(enemy_col) = state
-                    .colonies
-                    .iter()
-                    .find(|c| c.system_id == origin_id && c.owner != empire_id)
-                {
+                if let Some(enemy_col) = state.colonies.iter().find(|c| {
+                    c.system_id == origin_id
+                        && c.owner != empire_id
+                        && !(easy_passive_vs_player && c.owner == state.empire.id)
+                }) {
                     if has_troops && enemy_col.population <= 4 {
                         commands.push(GameCommand::InvadeColony {
                             fleet_id: fleet.id,
@@ -357,6 +365,7 @@ pub fn generate_ai_commands(
                     .iter()
                     .filter(|c| {
                         c.owner != empire_id
+                            && !(easy_passive_vs_player && c.owner == state.empire.id)
                             && c.system_id != origin_id
                             && state.is_system_in_fuel_range(fleet.owner, c.system_id)
                     })
@@ -557,5 +566,70 @@ mod tests {
         let doc2 = analyze_enemy_counter_doctrine(&st, EmpireId(1));
         assert_eq!(doc2, CounterDoctrine::PointDefenseArmor);
         assert!(counter_ship_bonuses(doc2).2 >= 5);
+    }
+
+    #[test]
+    fn easy_difficulty_ai_does_not_attack_player_unprovoked() {
+        use crate::{
+            ai::generate_ai_commands,
+            config::{Difficulty, GalaxySize, GameConfig},
+            diplomacy::DiplomaticStance,
+            fleet::FleetStatus,
+        };
+
+        let cfg = GameConfig {
+            galaxy_size: GalaxySize::Small,
+            ai_count: 1,
+            difficulty: Difficulty::Easy,
+            seed: Some(77),
+            ..GameConfig::default()
+        };
+        let engine = GameEngine::from_config(&cfg).expect("Easy Engine");
+        let mut st = engine.state().clone();
+        st.turn = 150;
+        let player_home_sys = st.colonies[0].system_id;
+        // KI-Kampfflotte direkt in den Spieler-Heimat-Orbit setzen (Frieden/Neutral)
+        if let Some(ai_fleet) = st.fleets.iter_mut().find(|f| f.owner == AI_EMPIRE_ID) {
+            ai_fleet.status = FleetStatus::Orbiting(player_home_sys);
+            for s in &mut ai_fleet.ships {
+                s.attack = 10;
+            }
+        }
+        let cmds_peace = generate_ai_commands(&st, engine.db(), AI_EMPIRE_ID);
+        assert!(
+            !cmds_peace.iter().any(|c| matches!(
+                c,
+                GameCommand::BombardColony { .. } | GameCommand::InvadeColony { .. }
+            )),
+            "Auf Schwierigkeit Leicht darf die KI ohne Krieg nicht bombardieren/invadieren"
+        );
+
+        // Im aktiven Krieg darf die KI sich wehren / bombardieren
+        if let Some(rel) = st.relations.iter_mut().find(|r| r.empire_id == AI_EMPIRE_ID) {
+            rel.stance = DiplomaticStance::War;
+        }
+        let cmds_war = generate_ai_commands(&st, engine.db(), AI_EMPIRE_ID);
+        assert!(
+            cmds_war.iter().any(|c| matches!(
+                c,
+                GameCommand::BombardColony { .. } | GameCommand::InvadeColony { .. }
+            )),
+            "Im aktiven Krieg muss die KI auch auf Leicht reagieren können"
+        );
+    }
+
+    #[test]
+    fn eight_player_setup_spawns_seven_distinct_ai_empires() {
+        use crate::config::{GalaxySize, GameConfig, MAX_AI_COUNT};
+
+        assert_eq!(MAX_AI_COUNT, 7);
+        let cfg = GameConfig {
+            galaxy_size: GalaxySize::Large,
+            ai_count: 7,
+            seed: Some(123),
+            ..GameConfig::default()
+        };
+        let engine = GameEngine::from_config(&cfg).expect("8-Spieler-Galaxie");
+        assert_eq!(engine.state().ai_empires.len(), 7);
     }
 }

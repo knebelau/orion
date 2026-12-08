@@ -31,6 +31,8 @@ const AI_FACTION_NAMES: &[&str] = &[
     "Krell-Imperium",
     "Lyra-Konklave",
     "Draconis-Dominion",
+    "Cygnus-Föderation",
+    "Altair-Hegemonie",
 ];
 
 /// Art des Spielendes (Sieg- oder Niederlage-Bedingung).
