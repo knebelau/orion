@@ -68,18 +68,17 @@ def draw_sun(hot, mid, rim, glow):
                 if b < frac and band < 5:
                     c = color_at(hot, mid, rim, (band + 1) / 6.0)
                 px[x, y] = (*c, 255)
-            elif r <= 22.5:
-                # Harter dunkler Rand
-                px[x, y] = (*rim, 255)
-            elif r <= 40.0:
-                # Glow mit auslaufendem Alpha + Dithering
-                t = (r - 22.5) / 17.5
-                alpha = int(100 * (1.0 - t))
-                if b < (1.0 - t) and alpha > 10:
+            elif r <= 23.5:
+                # Weicher Rand: glatter Übergang Kern-Rand -> Glow
+                t = (r - 19.5) / 4.0
+                c = lerp(rim, glow, t)
+                px[x, y] = (*c, int(255 * (1.0 - t * 0.5)))
+            elif r <= 38.0:
+                # Glow: glattes Alpha-Abklingen (weicher Verlauf)
+                t = (r - 23.5) / 14.5
+                alpha = int(85 * (1.0 - t) * (1.0 - t))
+                if alpha > 6:
                     px[x, y] = (*glow, alpha)
-                elif n > 0.86 and r < 36.0:
-                    # Sparse Corona-Pixel
-                    px[x, y] = (*glow, min(90, alpha + 40))
     return img
 
 

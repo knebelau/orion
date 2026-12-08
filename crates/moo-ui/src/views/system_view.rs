@@ -226,7 +226,7 @@ pub fn draw_system_view(
                 let star_center = Pos2::new(rect.min.x + 76.0, rect.center().y);
                 let s_col = star_color(system.star_type);
                 if let Some(tex) = sprites.sun(system.star_type) {
-                    let r = Rect::from_center_size(star_center, Vec2::splat(150.0));
+                    let r = Rect::from_center_size(star_center, Vec2::splat(116.0));
                     painter.image(
                         tex.id(),
                         r,
