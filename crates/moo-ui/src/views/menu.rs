@@ -433,15 +433,24 @@ pub fn draw_new_game_setup(
                                     setup.emblem.primary_rgb[1],
                                     setup.emblem.primary_rgb[2],
                                 );
-                                ui.colored_label(
+                                let (preview_rect, _) = ui.allocate_exact_size(
+                                    egui::Vec2::splat(30.0),
+                                    egui::Sense::hover(),
+                                );
+                                crate::views::emblem::draw_emblem_icon(
+                                    ui.painter(),
+                                    setup.emblem.icon,
+                                    preview_rect.center(),
+                                    12.0,
                                     pcol,
-                                    RichText::new(setup.emblem.icon.glyph()).size(22.0),
                                 );
                                 for icon in moo_core::EmblemIcon::ALL {
-                                    if ui
-                                        .selectable_label(setup.emblem.icon == icon, icon.glyph())
-                                        .clicked()
-                                    {
+                                    if crate::views::emblem::emblem_icon_button(
+                                        ui,
+                                        icon,
+                                        setup.emblem.icon == icon,
+                                        pcol,
+                                    ) {
                                         setup.emblem.icon = icon;
                                     }
                                 }
