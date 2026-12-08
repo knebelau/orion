@@ -1199,6 +1199,23 @@ impl GameEngine {
                 planet_id,
             } => self.colonize_planet_for(empire_id, fleet_id, planet_id),
             GameCommand::SelectResearch { tech_id } => self.select_research_for(empire_id, tech_id),
+            GameCommand::SetColonyFocus {
+                colony_id,
+                farmers,
+                workers,
+                scientists,
+            } => {
+                if self
+                    .state
+                    .colonies
+                    .iter()
+                    .any(|c| c.id == colony_id && c.owner == empire_id)
+                {
+                    self.set_colony_focus(colony_id, farmers, workers, scientists)
+                } else {
+                    Ok(Vec::new())
+                }
+            }
             GameCommand::BombardColony {
                 fleet_id,
                 colony_id,

@@ -146,9 +146,9 @@ pub fn generate_ai_commands(
     let personality = AiPersonality::for_empire(empire_id, ai_empire.race_id.as_ref());
     let pref_disc = personality.preferred_discipline();
 
-    // 1. Forschung: Bevorzugte Disziplin der Persönlichkeit priorisieren, dann günstigste Tech
-    //    mit deterministischem Tie-Breaker über (Seed, EmpireId, TechId), damit Geschwister-Techs
-    //    über verschiedene Partien und Imperien hinweg ausgewogen genutzt werden.
+    // 1. Forschung: Bevorzugte Disziplin der Persönlichkeit priorisieren, ab Midgame
+    //    Treibstoff-Reichweiten-Techs bevorzugen (verhindert Patt auf großen Galaxien),
+    //    und deterministischer Tie-Breaker über (Seed, EmpireId, TechId) für Tech-Vielfalt.
     if ai_empire.research.active_tech.is_none() {
         let seed_mix = state.seed ^ (u64::from(empire_id.0).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         if let Some(best_tech) = db
@@ -161,11 +161,20 @@ pub fn generate_ai_commands(
                 } else {
                     120
                 };
+                let range_bonus = if state.turn >= 60
+                    && matches!(
+                        t.id.as_str(),
+                        "nuclear_drive" | "fusion_power" | "deuterium_cells" | "iridium_cells"
+                    ) {
+                    250
+                } else {
+                    0
+                };
                 let mut h = seed_mix;
                 for b in t.id.as_str().bytes() {
                     h = h.wrapping_mul(0x1000_0000_01B3) ^ u64::from(b);
                 }
-                (t.cost + disc_penalty, h)
+                ((t.cost + disc_penalty).saturating_sub(range_bonus), h)
             })
         {
             commands.push(GameCommand::SelectResearch {
@@ -181,9 +190,31 @@ pub fn generate_ai_commands(
         .count();
     let ai_fleets_count = state.fleets.iter().filter(|f| f.owner == empire_id).count();
 
-    // 2. Kolonie-Bauqueue: Leere Bauqueues mit Gebäuden oder Schiffen befüllen.
+    // 2. Kolonie-Fokus & Bauqueue: Wissenschaftler ausgewogen zuweisen und leere Bauqueues befüllen.
     let mut queued_ships = 0_usize;
     for colony in state.colonies.iter().filter(|c| c.owner == empire_id) {
+        if colony.population >= 3 {
+            let pop = colony.population;
+            let farmers = (pop / 3).max(1);
+            let rem = pop - farmers;
+            let scientists = if personality == AiPersonality::Technocrat {
+                (rem * 2).div_ceil(3).min(rem)
+            } else {
+                rem.div_ceil(2)
+            };
+            let workers = rem - scientists;
+            if colony.farmers != farmers
+                || colony.workers != workers
+                || colony.scientists != scientists
+            {
+                commands.push(GameCommand::SetColonyFocus {
+                    colony_id: colony.id,
+                    farmers,
+                    workers,
+                    scientists,
+                });
+            }
+        }
         if !colony.build_queue.is_empty() {
             continue;
         }

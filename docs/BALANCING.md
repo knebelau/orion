@@ -37,3 +37,7 @@ cargo run --release -p moo-sim -- --step-json
 | Ø Punktestand | 1662,6 | 2197,5 | **4225,8** |
 | Ungenutzte Techs (`dead_content_techs`) | 34 | 19 | **15** |
 | Pleite-Quote | 0,0 % | 0,0 % | **0,0 %** |
+
+### 8-Spieler-Endlos-Benchmark (`--games 1000 --max-turns 5000 --galaxy large --ai-count 7`)
+- **Abgeschlossene Partien:** **823 / 1000** (622 Eroberung, 154 Diplomatie, 47 Technologie; 177 Patt nach R5000, Ø **993,6 Runden**, 0 Panics/Overflows, 0 % Pleiten).
+- **Ausgeglichene Fraktions-Siege (alle 8 gewinnen regelmäßig):** Xylar `174`, Torvak `127`, Virex `122`, Ätherianer `120`, Umbran `100`, Terraner `82`, Altair `52`, Nyxari `46`.

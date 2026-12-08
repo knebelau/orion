@@ -9,19 +9,19 @@
         id: "aetherians",
         name: "Ätherianisches Konklave",
         description: "Hochintelligente Denker mit überragender Forschung, aber geringer Kampfkraft.",
-        traits: ["creative", "scholarly", "pacifist"],
+        traits: ["creative", "pacifist", "slow_breeders"],
     ),
     (
         id: "torvaks",
         name: "Torvak-Klan",
         description: "Starke Krieger und Baumeister mit hoher Industrie- und Feuerkraft.",
-        traits: ["warlike", "industrious", "uninspired"],
+        traits: ["warlike", "industrious"],
     ),
     (
         id: "virex",
         name: "Virex-Brut",
         description: "Schnell wachsende reptilische Zivilisation mit unterirdischen Megastädten.",
-        traits: ["fertile", "subterranean", "wasteful"],
+        traits: ["fertile", "subterranean"],
     ),
     (
         id: "xylar",
@@ -33,12 +33,12 @@
         id: "umbrans",
         name: "Umbran-Syndikat",
         description: "Meister der Schatten, Spionage und des interstellaren Handels.",
-        traits: ["stealthy", "thrifty", "slow_breeders"],
+        traits: ["stealthy", "thrifty"],
     ),
     (
         id: "nyxari",
         name: "Nyxari-Jägerbund",
         description: "Furchtlose Jäger mit tödlichen Flotten und scharfen Sinnen.",
-        traits: ["warlike", "stealthy", "wasteful"],
+        traits: ["warlike", "scholarly"],
     ),
 ]
