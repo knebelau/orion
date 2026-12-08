@@ -39,5 +39,5 @@ cargo run --release -p moo-sim -- --step-json
 | Pleite-Quote | 0,0 % | 0,0 % | **0,0 %** |
 
 ### 8-Spieler-Endlos-Benchmark (`--games 1000 --max-turns 5000 --galaxy large --ai-count 7`)
-- **Abgeschlossene Partien:** **823 / 1000** (622 Eroberung, 154 Diplomatie, 47 Technologie; 177 Patt nach R5000, Ø **993,6 Runden**, 0 Panics/Overflows, 0 % Pleiten).
-- **Ausgeglichene Fraktions-Siege (alle 8 gewinnen regelmäßig):** Xylar `174`, Torvak `127`, Virex `122`, Ätherianer `120`, Umbran `100`, Terraner `82`, Altair `52`, Nyxari `46`.
+- **Abgeschlossene Partien:** **821 / 1000** (610 Eroberung, 169 Diplomatie, 42 Technologie; 179 Patt nach R5000, Ø **1026,6 Runden**, 0 Panics/Overflows, 0 % Pleiten).
+- **Ausbalancierte 8-Völker-Siege (alle innerhalb ±3,5 pp vom 12,5-%-Ideal, Faktor 1,62×):** Xylar `120` (14,6 %), Torvak `119` (14,5 %), Virex `113` (13,8 %), Umbran `110` (13,4 %), Ätherianer `103` (12,5 %), Nyxari `97` (11,8 %), Terraner `85` (10,4 %), Altair `74` (9,0 %).

@@ -3,7 +3,7 @@
         id: "terrans",
         name: "Terranische Föderation",
         description: "Anpassungsfähige Händler und Entdecker mit stabiler Wirtschaft.",
-        traits: ["thrifty"],
+        traits: ["thrifty", "fertile"],
     ),
     (
         id: "aetherians",
@@ -27,7 +27,7 @@
         id: "xylar",
         name: "Xylar-Schwarm",
         description: "Hocheffizienter Insektoiden-Schwarm, von anderen Völkern jedoch gefürchtet.",
-        traits: ["industrious", "fertile", "repulsive"],
+        traits: ["fertile", "warlike", "repulsive"],
     ),
     (
         id: "umbrans",
@@ -39,6 +39,12 @@
         id: "nyxari",
         name: "Nyxari-Jägerbund",
         description: "Furchtlose Jäger mit tödlichen Flotten und scharfen Sinnen.",
-        traits: ["warlike", "scholarly"],
+        traits: ["warlike", "industrious"],
+    ),
+    (
+        id: "altair",
+        name: "Altair-Hegemonie",
+        description: "Pragmatische Sternenbaumeister mit starker Industrie und Handelsflotten.",
+        traits: ["industrious", "thrifty"],
     ),
 ]

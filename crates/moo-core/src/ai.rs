@@ -30,10 +30,10 @@ impl AiPersonality {
     pub fn for_empire(empire_id: EmpireId, race_id: Option<&RaceId>) -> Self {
         if let Some(rid) = race_id {
             match rid.as_str() {
-                "aetherians" | "nyxari" => return Self::Technocrat,
-                "torvaks" => return Self::Conqueror,
+                "aetherians" => return Self::Technocrat,
+                "torvaks" | "nyxari" => return Self::Conqueror,
                 "virex" => return Self::Expansionist,
-                "xylar" => return Self::MerchantGuild,
+                "xylar" | "altair" => return Self::MerchantGuild,
                 "terrans" | "umbrans" => return Self::Diplomat,
                 _ => {}
             }

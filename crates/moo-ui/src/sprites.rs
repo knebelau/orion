@@ -151,6 +151,7 @@ const RACE_PORTRAITS_EMBEDDED: &[(&str, &[u8])] = &[
     ("xylar", include_bytes!("../../../assets/sprites/races/xylar.png")),
     ("umbrans", include_bytes!("../../../assets/sprites/races/umbrans.png")),
     ("nyxari", include_bytes!("../../../assets/sprites/races/nyxari.png")),
+    ("altair", include_bytes!("../../../assets/sprites/races/altair.png")),
 ];
 
 /// Hält alle dekodierten Pixelart-Texturen mit `TextureOptions::NEAREST` (scharfe Pixel-Skalierung).
