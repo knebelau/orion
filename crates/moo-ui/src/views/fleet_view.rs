@@ -64,6 +64,27 @@ pub fn draw_fleet_view(
     let mut close_clicked = false;
     let mut window_open = true;
     let mut activate_move = false;
+    let mut switch_to_fleet: Option<FleetId> = None;
+
+    let sibling_fleets: Vec<(FleetId, String, usize, bool)> = if is_player {
+        fleet.orbiting_system().map_or_else(Vec::new, |sys_id| {
+            state
+                .fleets
+                .iter()
+                .filter(|f| f.owner == state.empire.id && f.orbiting_system() == Some(sys_id))
+                .map(|f| {
+                    (
+                        f.id,
+                        i18n.display_fleet_name(&f.name),
+                        f.ships.len(),
+                        f.can_colonize(),
+                    )
+                })
+                .collect()
+        })
+    } else {
+        Vec::new()
+    };
 
     let fleet_display = i18n.display_fleet_name(&fleet.name);
     egui::Window::new(i18n.tf("fleet_view.title", &[("name", &fleet_display)]))
@@ -74,8 +95,39 @@ pub fn draw_fleet_view(
         .resizable(false)
         .fixed_size(win_size)
         .show(ctx, |ui| {
-            // Kopfzeile: Status, Gesamtwerte & Aktionen
-            ui.horizontal_wrapped(|ui| {
+            // Flotten-Umschaltleiste, falls mehrere eigene Flotten im selben Orbit stehen (z. B. Aufklärer + Kolonieschiff)
+            if sibling_fleets.len() > 1 {
+                ui.horizontal_wrapped(|ui| {
+                    for (other_id, other_name, count, is_colony) in &sibling_fleets {
+                        let selected = *other_id == fleet_id;
+                        let label = if *is_colony {
+                            format!("{other_name} ({count}) ★")
+                        } else {
+                            format!("{other_name} ({count})")
+                        };
+                        let text_col = if selected {
+                            theme::ACCENT_CYAN
+                        } else if *is_colony {
+                            theme::ACCENT_GREEN
+                        } else {
+                            theme::TEXT_PRIMARY
+                        };
+                        let btn = egui::Button::new(
+                            RichText::new(label).size(12.5).strong().color(text_col),
+                        )
+                        .selected(selected);
+                        if ui.add(btn).clicked() && !selected {
+                            switch_to_fleet = Some(*other_id);
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+                ui.separator();
+                ui.add_space(4.0);
+            }
+
+            // Kopfzeile Zeile 1: Flottenname, Umbenennen & Schließen
+            ui.horizontal(|ui| {
                 let header_col = if is_player {
                     theme::ACCENT_CYAN
                 } else {
@@ -97,8 +149,6 @@ pub fn draw_fleet_view(
                     }
                     ui.ctx().data_mut(|d| d.insert_temp(rename_id, buf));
                 }
-                ui.separator();
-                ui.label(status_text);
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
@@ -107,36 +157,42 @@ pub fn draw_fleet_view(
                     {
                         close_clicked = true;
                     }
-                    if is_player {
-                        let is_auto = state.is_auto_exploring(fleet.id);
-                        let auto_label = if is_auto {
-                            i18n.t("system.fleet.auto_explore_active")
-                        } else {
-                            i18n.t("system.fleet.auto_explore")
-                        };
-                        let auto_btn = if is_auto {
-                            egui::Button::new(
-                                RichText::new(auto_label)
-                                    .size(13.0)
-                                    .strong()
-                                    .color(theme::ACCENT_GREEN),
-                            )
-                        } else {
-                            theme::secondary_button(auto_label, 13.0)
-                        };
-                        if ui.add(auto_btn).clicked() {
-                            command = Some(GameCommand::ToggleAutoExplore { fleet_id: fleet.id });
-                        }
-                    }
-                    if is_player
-                        && is_orbiting
+                });
+            });
+
+            // Kopfzeile Zeile 2: Status & Flottenbefehle (sauber getrennt ohne Überlappung)
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(status_text).color(theme::TEXT_PRIMARY));
+                if is_player {
+                    ui.separator();
+                    if is_orbiting
                         && ui
                             .add(theme::primary_button(i18n.t("fleet_view.btn_move"), 13.0))
                             .clicked()
                     {
                         activate_move = true;
                     }
-                });
+                    let is_auto = state.is_auto_exploring(fleet.id);
+                    let auto_label = if is_auto {
+                        i18n.t("system.fleet.auto_explore_active")
+                    } else {
+                        i18n.t("system.fleet.auto_explore")
+                    };
+                    let auto_btn = if is_auto {
+                        egui::Button::new(
+                            RichText::new(auto_label)
+                                .size(13.0)
+                                .strong()
+                                .color(theme::ACCENT_GREEN),
+                        )
+                    } else {
+                        theme::secondary_button(auto_label, 13.0)
+                    };
+                    if ui.add(auto_btn).clicked() {
+                        command = Some(GameCommand::ToggleAutoExplore { fleet_id: fleet.id });
+                    }
+                }
             });
 
             ui.add_space(4.0);
@@ -313,7 +369,10 @@ pub fn draw_fleet_view(
                 });
         });
 
-    if activate_move {
+    if let Some(next_id) = switch_to_fleet {
+        *open_fleet = Some(next_id);
+        *selected_fleet = Some(next_id);
+    } else if activate_move {
         *selected_fleet = Some(fleet_id);
         *open_fleet = None;
         *open_system_view = None;
