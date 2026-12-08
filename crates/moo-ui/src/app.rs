@@ -433,29 +433,25 @@ impl eframe::App for OrionApp {
                         emblem.primary_rgb[2],
                     );
                     let emblem_tex = self.sprites.emblem(emblem.icon);
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::Vec2::splat(30.0), egui::Sense::hover());
-                    crate::views::emblem::draw_emblem(
-                        ui.painter(),
-                        emblem_tex,
-                        emblem.icon,
-                        rect.center(),
-                        28.0,
-                        emblem_col,
-                    );
                     let race_name = empire
                         .race_id
                         .as_ref()
                         .and_then(|id| self.engine.db().race(id))
                         .map(|r| self.i18n.race_name(r).to_string())
                         .unwrap_or_else(|| self.i18n.t("app.title").to_string());
-                    ui.vertical_centered(|ui| {
-                        ui.label(RichText::new(race_name).strong().size(19.0));
-                        ui.label(
-                            RichText::new(&empire.name)
-                                .color(Color32::from_rgb(170, 190, 215))
-                                .size(11.0),
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::Vec2::splat(24.0), egui::Sense::empty());
+                        crate::views::emblem::draw_emblem(
+                            ui.painter(),
+                            emblem_tex,
+                            emblem.icon,
+                            rect.center(),
+                            22.0,
+                            emblem_col,
                         );
+                        ui.label(RichText::new(race_name).strong().size(14.0));
                     });
                     ui.separator();
                 }
