@@ -30,7 +30,6 @@ pub fn draw_tech_window(
         .id(egui::Id::new("orion_tech_window"))
         .open(open)
         .default_size(size)
-        .max_size(size)
         .resizable(true)
         .show(ctx, |ui| {
             let research_state = &engine.state().empire.research;
