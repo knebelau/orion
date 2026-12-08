@@ -457,6 +457,28 @@ pub fn starter_ship_designs() -> Vec<ShipDesign> {
             troop_capacity: 0,
             weapon_mod: WeaponMod::Standard,
         },
+        ShipDesign {
+            id: ShipDesignId(4),
+            name: "Truppentransporter Mk I".to_string(),
+            hull_id: HullId("scout_hull".to_string()),
+            weapons: vec![WeaponId("laser_cannon".to_string())],
+            systems: Vec::new(),
+            cost: 65,
+            max_hp: 18,
+            attack: 4,
+            shields: 2,
+            armor: 2,
+            hit_chance_bonus: 0,
+            evasion: 0,
+            initiative: 0,
+            fuel_range_bonus: 0.0,
+            space_used: 5,
+            power_used: 4,
+            speed: COLONY_SHIP_SPEED,
+            can_colonize: false,
+            troop_capacity: 4,
+            weapon_mod: WeaponMod::Standard,
+        },
     ]
 }
 

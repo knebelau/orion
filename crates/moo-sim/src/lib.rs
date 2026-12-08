@@ -39,6 +39,7 @@ pub struct SingleGameSummary {
     pub player_score: u32,
     pub bankrupt_turns: u32,
     pub victory_kind: Option<String>,
+    pub winner_name: Option<String>,
     pub unlocked_tech_ids: Vec<String>,
 }
 
@@ -52,6 +53,8 @@ pub struct BalanceReport {
     pub avg_player_score: f64,
     pub bankruptcy_rate_pct: f64,
     pub victory_counts: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub winner_factions: BTreeMap<String, usize>,
     pub dead_content_techs: Vec<String>,
 }
 
@@ -155,6 +158,7 @@ pub fn simulate_single_game(
         VictoryKind::Diplomatic => "Diplomatic".to_string(),
         VictoryKind::Score => "Score".to_string(),
     });
+    let winner_name = st.game_result.as_ref().map(|r| r.winner_name.clone());
 
     Ok(SingleGameSummary {
         seed,
@@ -165,6 +169,7 @@ pub fn simulate_single_game(
         player_score: st.empire_score(player_id),
         bankrupt_turns,
         victory_kind,
+        winner_name,
         unlocked_tech_ids,
     })
 }
@@ -231,10 +236,14 @@ pub fn run_batch_simulation(cfg: &SimConfig) -> Result<BalanceReport, String> {
     let bankruptcy_rate_pct = (bankrupt_games / n) * 100.0;
 
     let mut victory_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut winner_factions: BTreeMap<String, usize> = BTreeMap::new();
     let mut tech_usage: BTreeMap<String, usize> = BTreeMap::new();
     for s in &all_summaries {
         if let Some(ref vk) = s.victory_kind {
             *victory_counts.entry(vk.clone()).or_insert(0) += 1;
+        }
+        if let Some(ref wn) = s.winner_name {
+            *winner_factions.entry(wn.clone()).or_insert(0) += 1;
         }
         for t in &s.unlocked_tech_ids {
             *tech_usage.entry(t.clone()).or_insert(0) += 1;
@@ -258,6 +267,7 @@ pub fn run_batch_simulation(cfg: &SimConfig) -> Result<BalanceReport, String> {
         avg_player_score,
         bankruptcy_rate_pct,
         victory_counts,
+        winner_factions,
         dead_content_techs,
     })
 }

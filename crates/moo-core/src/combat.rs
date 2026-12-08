@@ -434,11 +434,11 @@ mod tests {
 
         assert!(matches!(
             events.as_slice(),
-            [GameEvent::ShipDesignSaved { design_id: ShipDesignId(4), .. }]
+            [GameEvent::ShipDesignSaved { design_id: ShipDesignId(5), .. }]
         ));
         let saved = engine
             .state()
-            .ship_design(ShipDesignId(4))
+            .ship_design(ShipDesignId(5))
             .expect("Gespeichertes Design muss im State existieren");
         assert_eq!(saved.attack, 8);
         assert_eq!(saved.cost, 50);
@@ -619,7 +619,7 @@ mod tests {
             })
             .expect("Subsystem-Design speichern");
 
-        let new_design_id = ShipDesignId(4);
+        let new_design_id = ShipDesignId(5);
         let design = engine.state().ship_design(new_design_id).expect("Design");
         assert_eq!(design.shields, 5);
         assert_eq!(design.armor, 2);

@@ -1199,6 +1199,14 @@ impl GameEngine {
                 planet_id,
             } => self.colonize_planet_for(empire_id, fleet_id, planet_id),
             GameCommand::SelectResearch { tech_id } => self.select_research_for(empire_id, tech_id),
+            GameCommand::BombardColony {
+                fleet_id,
+                colony_id,
+            } => tactical::bombard_colony_for(&mut self.state, empire_id, fleet_id, colony_id),
+            GameCommand::InvadeColony {
+                fleet_id,
+                colony_id,
+            } => tactical::invade_colony_for(&mut self.state, empire_id, fleet_id, colony_id),
             _ => Ok(Vec::new()),
         }
     }

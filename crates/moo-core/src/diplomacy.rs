@@ -16,13 +16,13 @@ pub const PEACE_TREATY_COST: i32 = 30;
 /// Imperiums-ID der außer-galaktischen Endgame-Krise (*Leeren-Nomaden* / *Void Harvesters*).
 pub const CRISIS_EMPIRE_ID: EmpireId = EmpireId(97);
 /// Runde, ab der die galaktische Endgame-Krise ausbricht (M42).
-pub const CRISIS_START_TURN: u32 = 60;
+pub const CRISIS_START_TURN: u32 = 260;
 /// Credits-Belohnung beim vollständigen Sieg über die galaktische Krise.
 pub const CRISIS_REWARD_CREDITS: i32 = 500;
 /// Runde, ab der eine dynamische Mid-Game-Krise ausbricht (M74).
-pub const MIDGAME_CRISIS_START_TURN: u32 = 30;
+pub const MIDGAME_CRISIS_START_TURN: u32 = 120;
 /// Runde, ab der das uralte Vorläufer-Reich erwacht (M74).
-pub const PRECURSOR_AWAKEN_TURN: u32 = 45;
+pub const PRECURSOR_AWAKEN_TURN: u32 = 180;
 /// Imperiums-ID für feindliche Mid-Game-Krisen-Flotten (M74).
 pub const MIDGAME_CRISIS_EMPIRE_ID: EmpireId = EmpireId(96);
 /// Imperiums-ID für das erwachende Vorläufer-Reich (M74).

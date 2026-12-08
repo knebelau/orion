@@ -2,7 +2,7 @@ use rand::{rngs::StdRng, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    colony::ColonyId,
+    colony::{ColonyId, EmpireId},
     combat::{CombatOutcome, CombatReport, CombatReportId, CombatRoundLog, MAX_COMBAT_ROUNDS},
     command::{GameError, GameEvent},
     data::{BuildingId, HullId},
@@ -1385,6 +1385,16 @@ pub fn bombard_colony(
     colony_id: ColonyId,
 ) -> Result<Vec<GameEvent>, GameError> {
     let player_id = state.empire.id;
+    bombard_colony_for(state, player_id, fleet_id, colony_id)
+}
+
+/// Führt ein Orbital-Bombardement für ein beliebiges Imperium (Spieler oder KI) aus.
+pub fn bombard_colony_for(
+    state: &mut GameState,
+    player_id: EmpireId,
+    fleet_id: FleetId,
+    colony_id: ColonyId,
+) -> Result<Vec<GameEvent>, GameError> {
     let Some(fleet_idx) = state.fleets.iter().position(|f| f.id == fleet_id) else {
         return Err(GameError::InvalidCommand(format!(
             "Flotte {:?} existiert nicht.",
@@ -1524,6 +1534,16 @@ pub fn invade_colony(
     colony_id: ColonyId,
 ) -> Result<Vec<GameEvent>, GameError> {
     let player_id = state.empire.id;
+    invade_colony_for(state, player_id, fleet_id, colony_id)
+}
+
+/// Führt eine Bodeninvasion für ein beliebiges Imperium (Spieler oder KI) aus.
+pub fn invade_colony_for(
+    state: &mut GameState,
+    player_id: EmpireId,
+    fleet_id: FleetId,
+    colony_id: ColonyId,
+) -> Result<Vec<GameEvent>, GameError> {
     let Some(fleet_idx) = state.fleets.iter().position(|f| f.id == fleet_id) else {
         return Err(GameError::InvalidCommand(format!(
             "Flotte {:?} existiert nicht.",
@@ -1587,7 +1607,9 @@ pub fn invade_colony(
     let missile_base_id = BuildingId(MISSILE_BASE_BUILDING_ID.to_string());
     let has_missile_base = state.colonies[col_idx].buildings.contains(&missile_base_id);
 
-    let bonus_pct = state.empire.modifiers.combat_attack_bonus_pct;
+    let bonus_pct = state
+        .empire_by_id(player_id)
+        .map_or(0, |e| e.modifiers.combat_attack_bonus_pct);
     let att_factor = (100 + bonus_pct).max(50) as u32;
     let mut att_strength = ((troops * 2 * att_factor) / 100).max(1);
     let mut def_strength = state.colonies[col_idx].population.max(1) * 2

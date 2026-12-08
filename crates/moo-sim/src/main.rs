@@ -61,6 +61,12 @@ fn main() {
                 };
                 i += 2;
             }
+            "--ai-count" if i + 1 < args.len() => {
+                if let Ok(v) = args[i + 1].parse() {
+                    cfg.ai_count = v;
+                }
+                i += 2;
+            }
             _ => i += 1,
         }
     }

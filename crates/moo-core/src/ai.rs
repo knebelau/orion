@@ -209,14 +209,23 @@ pub fn generate_ai_commands(
                 colony_id: colony.id,
                 building_id: building.id.clone(),
             });
-        } else if ai_fleets_count + queued_ships < personality.target_fleet_count() {
+        } else if ai_fleets_count + queued_ships < personality.target_fleet_count() + 4 {
             let colony_target = if personality == AiPersonality::Expansionist {
-                5
+                11
             } else {
-                3
+                8
             };
-            let design_id = if ai_colonies_count < colony_target {
+            let has_transports = state
+                .fleets
+                .iter()
+                .filter(|f| f.owner == empire_id)
+                .any(|f| f.troop_capacity() > 0);
+            let design_id = if ai_colonies_count < colony_target && queued_ships == 0 {
                 ShipDesignId(2)
+            } else if state.turn >= 110
+                && (!has_transports || (ai_fleets_count + queued_ships) % 2 == 1)
+            {
+                ShipDesignId(4)
             } else {
                 ShipDesignId(1)
             };
@@ -231,11 +240,15 @@ pub fn generate_ai_commands(
     }
 
     // 3. Flottenbewegung, Erkundung & Kolonisierung.
-    let explored = state
-        .ai_explored_systems
-        .get(&empire_id)
-        .cloned()
-        .unwrap_or_default();
+    let explored = if empire_id == state.empire.id {
+        state.explored_systems.clone()
+    } else {
+        state
+            .ai_explored_systems
+            .get(&empire_id)
+            .cloned()
+            .unwrap_or_default()
+    };
     let mut claimed_targets: BTreeSet<SystemId> = BTreeSet::new();
     let mut claimed_planets = BTreeSet::new();
 
@@ -290,20 +303,21 @@ pub fn generate_ai_commands(
                 });
             }
         } else {
-            // Kampfschiffe im Orbit einer feindlichen Kolonie bombardieren / erobern direkt.
+            // Kampfschiffe & Truppentransporter im Orbit einer feindlichen Kolonie bombardieren / erobern direkt.
             let has_combat_ships = fleet.ships.iter().any(|s| s.attack >= 4);
-            if has_combat_ships {
+            let has_troops = fleet.troop_capacity() > 0;
+            if has_combat_ships || has_troops {
                 if let Some(enemy_col) = state
                     .colonies
                     .iter()
                     .find(|c| c.system_id == origin_id && c.owner != empire_id)
                 {
-                    if enemy_col.population <= 2 {
+                    if has_troops && enemy_col.population <= 4 {
                         commands.push(GameCommand::InvadeColony {
                             fleet_id: fleet.id,
                             colony_id: enemy_col.id,
                         });
-                    } else {
+                    } else if has_combat_ships {
                         commands.push(GameCommand::BombardColony {
                             fleet_id: fleet.id,
                             colony_id: enemy_col.id,
@@ -336,8 +350,8 @@ pub fn generate_ai_commands(
                     fleet_id: fleet.id,
                     target_system: dest.id,
                 });
-            } else if has_combat_ships && state.turn >= 60 {
-                // Wenn Erkundung abgeschlossen (ab Runde 60): Kampfflotten rücken gegen erreichbare feindliche Kolonien vor.
+            } else if has_combat_ships && state.turn >= 120 {
+                // Wenn Erkundung abgeschlossen (ab Runde 120): Kampfflotten rücken gegen erreichbare feindliche Kolonien vor.
                 let enemy_sys = state
                     .colonies
                     .iter()
