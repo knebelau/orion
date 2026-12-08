@@ -374,6 +374,12 @@ impl eframe::App for OrionApp {
         let layout = UiLayout::from_ctx(ctx);
         layout.apply_style(ctx);
 
+        // Generativen Ambient-Soundtrack weiterplanen (läuft auch ohne Nutzereingaben weiter).
+        if self.audio.ambient_active() {
+            self.audio.tick_ambient();
+            ctx.request_repaint_after(std::time::Duration::from_millis(1000));
+        }
+
         match self.screen {
             AppScreen::MainMenu => {
                 if let Some(action) =

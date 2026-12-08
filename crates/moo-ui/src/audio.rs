@@ -30,8 +30,99 @@ pub struct AudioManager {
     pub master_volume: f32,
     pub current_mood: AmbientMood,
     #[cfg(target_arch = "wasm32")]
-    ambient_ctx: Option<web_sys::AudioContext>,
+    ambient: Option<AmbientEngine>,
 }
+
+/// Akkordfolge, Melodie-Skala und Klangfarbe einer Stimmung (alle Frequenzen in Hz).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+struct MoodSpec {
+    chords: &'static [[f32; 3]],
+    scale: &'static [f32],
+    /// Dauer eines Akkords in Sekunden.
+    chord_len: f64,
+    /// Basis-Grenzfrequenz des Tiefpassfilters.
+    cutoff: f32,
+    /// Anzahl der Glitzer-Töne pro Akkord.
+    sparkles: u32,
+    /// Dezenter rhythmischer Puls (nur Krieg).
+    pulse: bool,
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const PEACE_SPEC: MoodSpec = MoodSpec {
+    chords: &[
+        [220.0, 277.18, 329.63],
+        [196.0, 246.94, 293.66],
+        [174.61, 220.0, 261.63],
+        [164.81, 207.65, 246.94],
+    ],
+    scale: &[440.0, 493.88, 554.37, 659.25, 739.99, 880.0, 987.77, 1108.73],
+    chord_len: 9.0,
+    cutoff: 1300.0,
+    sparkles: 3,
+    pulse: false,
+};
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const EXPLORATION_SPEC: MoodSpec = MoodSpec {
+    chords: &[
+        [146.83, 220.0, 261.63],
+        [130.81, 196.0, 246.94],
+        [174.61, 220.0, 261.63],
+        [196.0, 246.94, 293.66],
+    ],
+    scale: &[587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51],
+    chord_len: 7.5,
+    cutoff: 1700.0,
+    sparkles: 5,
+    pulse: false,
+};
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const WAR_SPEC: MoodSpec = MoodSpec {
+    chords: &[
+        [164.81, 196.0, 246.94],
+        [174.61, 220.0, 261.63],
+        [164.81, 196.0, 246.94],
+        [146.83, 174.61, 220.0],
+    ],
+    scale: &[329.63, 349.23, 392.0, 493.88, 523.25, 659.25],
+    chord_len: 6.0,
+    cutoff: 950.0,
+    sparkles: 2,
+    pulse: true,
+};
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+impl AmbientMood {
+    fn spec(self) -> &'static MoodSpec {
+        match self {
+            Self::Peace => &PEACE_SPEC,
+            Self::Exploration => &EXPLORATION_SPEC,
+            Self::War => &WAR_SPEC,
+        }
+    }
+}
+
+/// Laufender generativer WebAudio-Graph: Stimmen → Bus → (Echo) → Tiefpass → Master → Ausgang.
+#[cfg(target_arch = "wasm32")]
+#[derive(Debug)]
+struct AmbientEngine {
+    ctx: web_sys::AudioContext,
+    master: web_sys::GainNode,
+    bus: web_sys::GainNode,
+    filter: web_sys::BiquadFilterNode,
+    next_time: f64,
+    step: usize,
+    rng: u32,
+}
+
+/// Ambient-Lautstärke relativ zur Master-Lautstärke (Soundtrack bleibt unter den Effekten).
+#[cfg(target_arch = "wasm32")]
+const AMBIENT_LEVEL: f32 = 0.45;
+/// Wie weit im Voraus (Sekunden) Akkorde eingeplant werden.
+#[cfg(target_arch = "wasm32")]
+const AMBIENT_LOOKAHEAD: f64 = 4.0;
 
 impl Default for AudioManager {
     fn default() -> Self {
@@ -41,7 +132,7 @@ impl Default for AudioManager {
             master_volume: 0.7,
             current_mood: AmbientMood::Peace,
             #[cfg(target_arch = "wasm32")]
-            ambient_ctx: None,
+            ambient: None,
         };
         mgr.load_persisted_settings();
         mgr
@@ -87,15 +178,26 @@ impl AudioManager {
         play_platform_sfx(effect);
     }
 
-    /// Aktualisiert die Soundtrack-Stimmung und wechselt bei laufendem Ambient-Synth weich um (M76).
+    /// Aktualisiert die Soundtrack-Stimmung. Der laufende Synth wechselt ab dem nächsten Akkord
+    /// weich in die neue Akkordfolge über (kein harter Neustart).
     pub fn set_mood(&mut self, mood: AmbientMood) {
-        if self.current_mood == mood {
-            return;
-        }
         self.current_mood = mood;
-        if self.ambient_enabled && !self.muted {
-            self.stop_ambient_audio();
-            self.start_ambient_audio();
+    }
+
+    /// `true`, solange der Ambient-Soundtrack aktiv läuft (UI muss dann regelmäßig `tick_ambient` aufrufen).
+    #[must_use]
+    pub fn ambient_active(&self) -> bool {
+        self.ambient_enabled && !self.muted
+    }
+
+    /// Plant die nächsten Akkorde & Melodietöne vor. Wird einmal pro UI-Frame aufgerufen.
+    pub fn tick_ambient(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mood = self.current_mood;
+            if let Some(engine) = self.ambient.as_mut() {
+                engine.schedule_ahead(mood);
+            }
         }
     }
 
@@ -111,6 +213,14 @@ impl AudioManager {
 
     pub fn set_volume(&mut self, volume: f32) {
         self.master_volume = volume.clamp(0.0, 1.0);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(engine) = self.ambient.as_ref() {
+            let now = engine.ctx.current_time();
+            let _ = engine
+                .master
+                .gain()
+                .set_target_at_time(AMBIENT_LEVEL * self.master_volume, now, 0.1);
+        }
         self.persist_settings();
     }
 
@@ -162,63 +272,19 @@ impl AudioManager {
 
     #[cfg(target_arch = "wasm32")]
     fn start_ambient_audio(&mut self) {
-        use web_sys::{AudioContext, OscillatorType};
-
-        if self.ambient_ctx.is_some() {
+        if self.ambient.is_some() {
             return;
         }
-        let Ok(ctx) = AudioContext::new() else {
-            return;
-        };
-        let Ok(master_gain) = ctx.create_gain() else {
-            return;
-        };
-        let now = ctx.current_time();
-        let volume = match self.current_mood {
-            AmbientMood::Peace => 0.020_f32,
-            AmbientMood::Exploration => 0.022_f32,
-            AmbientMood::War => 0.025_f32,
-        };
-        let _ = master_gain.gain().set_value_at_time(volume, now);
-        let _ = master_gain.connect_with_audio_node(&ctx.destination());
-
-        // Stimmungsabhängige prozedurale Sci-Fi-Akkorde (M76)
-        let voices: [(f32, OscillatorType); 4] = match self.current_mood {
-            AmbientMood::Peace => [
-                (55.0_f32, OscillatorType::Sine),
-                (82.41_f32, OscillatorType::Triangle),
-                (110.0_f32, OscillatorType::Sine),
-                (138.59_f32, OscillatorType::Sine),
-            ],
-            AmbientMood::Exploration => [
-                (65.41_f32, OscillatorType::Sine),
-                (98.0_f32, OscillatorType::Triangle),
-                (146.83_f32, OscillatorType::Sine),
-                (196.0_f32, OscillatorType::Sine),
-            ],
-            AmbientMood::War => [
-                (49.0_f32, OscillatorType::Sawtooth),
-                (73.42_f32, OscillatorType::Triangle),
-                (87.31_f32, OscillatorType::Sine),
-                (103.83_f32, OscillatorType::Sine),
-            ],
-        };
-
-        for (freq, wave) in voices {
-            if let Ok(osc) = ctx.create_oscillator() {
-                osc.set_type(wave);
-                let _ = osc.frequency().set_value_at_time(freq, now);
-                let _ = osc.connect_with_audio_node(&master_gain);
-                let _ = osc.start_with_when(now);
-            }
+        if let Some(mut engine) = AmbientEngine::new(self.master_volume) {
+            engine.schedule_ahead(self.current_mood);
+            self.ambient = Some(engine);
         }
-        self.ambient_ctx = Some(ctx);
     }
 
     #[cfg(target_arch = "wasm32")]
     fn stop_ambient_audio(&mut self) {
-        if let Some(ctx) = self.ambient_ctx.take() {
-            let _ = ctx.close();
+        if let Some(engine) = self.ambient.take() {
+            let _ = engine.ctx.close();
         }
     }
 
@@ -227,6 +293,200 @@ impl AudioManager {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn stop_ambient_audio(&mut self) {}
+}
+
+#[cfg(target_arch = "wasm32")]
+impl AmbientEngine {
+    fn new(master_volume: f32) -> Option<Self> {
+        use web_sys::{AudioContext, BiquadFilterType, OscillatorType};
+
+        let ctx = AudioContext::new().ok()?;
+        let now = ctx.current_time();
+
+        let master = ctx.create_gain().ok()?;
+        let _ = master.gain().set_value_at_time(0.0, now);
+        let _ = master
+            .gain()
+            .linear_ramp_to_value_at_time(AMBIENT_LEVEL * master_volume, now + 3.0);
+        master.connect_with_audio_node(&ctx.destination()).ok()?;
+
+        // Warmer Tiefpass, dessen Grenzfrequenz langsam per LFO "atmet".
+        let filter = ctx.create_biquad_filter().ok()?;
+        filter.set_type(BiquadFilterType::Lowpass);
+        let _ = filter.frequency().set_value_at_time(1300.0, now);
+        let _ = filter.q().set_value_at_time(0.7, now);
+        filter.connect_with_audio_node(&master).ok()?;
+
+        if let (Ok(lfo), Ok(lfo_depth)) = (ctx.create_oscillator(), ctx.create_gain()) {
+            lfo.set_type(OscillatorType::Sine);
+            let _ = lfo.frequency().set_value_at_time(0.045, now);
+            let _ = lfo_depth.gain().set_value_at_time(450.0, now);
+            let _ = lfo.connect_with_audio_node(&lfo_depth);
+            let _ = lfo_depth.connect_with_audio_param(&filter.frequency());
+            let _ = lfo.start_with_when(now);
+        }
+
+        // Sammel-Bus aller Stimmen: trocken in den Filter + Rückkopplungs-Echo für Weite.
+        let bus = ctx.create_gain().ok()?;
+        let _ = bus.gain().set_value_at_time(1.0, now);
+        bus.connect_with_audio_node(&filter).ok()?;
+
+        if let (Ok(delay), Ok(feedback), Ok(wet)) = (
+            ctx.create_delay_with_max_delay_time(2.0),
+            ctx.create_gain(),
+            ctx.create_gain(),
+        ) {
+            let _ = delay.delay_time().set_value_at_time(0.62, now);
+            let _ = feedback.gain().set_value_at_time(0.42, now);
+            let _ = wet.gain().set_value_at_time(0.38, now);
+            let _ = bus.connect_with_audio_node(&delay);
+            let _ = delay.connect_with_audio_node(&feedback);
+            let _ = feedback.connect_with_audio_node(&delay);
+            let _ = delay.connect_with_audio_node(&wet);
+            let _ = wet.connect_with_audio_node(&filter);
+        }
+
+        Some(Self {
+            ctx,
+            master,
+            bus,
+            filter,
+            next_time: now + 0.2,
+            step: 0,
+            rng: 0x9E37_79B9,
+        })
+    }
+
+    fn next_rand(&mut self) -> f32 {
+        // xorshift32 – reine Klang-Variation, keine Spiellogik.
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng = x;
+        (x >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    fn schedule_ahead(&mut self, mood: AmbientMood) {
+        let now = self.ctx.current_time();
+        // Nach langer Pause (z. B. Hintergrund-Tab) nicht alles nachholen.
+        if self.next_time < now {
+            self.next_time = now + 0.1;
+        }
+        while self.next_time < now + AMBIENT_LOOKAHEAD {
+            let spec = mood.spec();
+            let t = self.next_time;
+            let chord = spec.chords[self.step % spec.chords.len()];
+            let _ = self
+                .filter
+                .frequency()
+                .set_target_at_time(spec.cutoff, t, 2.0);
+            self.schedule_chord(t, spec, chord);
+            self.schedule_sparkles(t, spec);
+            if spec.pulse {
+                self.schedule_pulse(t, spec, chord[0] * 0.5);
+            }
+            self.next_time += spec.chord_len;
+            self.step += 1;
+        }
+    }
+
+    /// Weicher Pad-Akkord mit langsamem Ein-/Ausblenden und Überlappung zum nächsten Akkord.
+    fn schedule_chord(&mut self, t: f64, spec: &MoodSpec, chord: [f32; 3]) {
+        use web_sys::OscillatorType;
+
+        let attack = spec.chord_len * 0.4;
+        let end = t + spec.chord_len * 1.45;
+        self.envelope_voice(chord[0] * 0.5, OscillatorType::Sine, 0.0, t, attack, end, 0.07);
+        for (i, &freq) in chord.iter().enumerate() {
+            let detune = if i % 2 == 0 { 6.0 } else { -6.0 };
+            self.envelope_voice(freq, OscillatorType::Sine, detune, t, attack, end, 0.035);
+            self.envelope_voice(freq, OscillatorType::Triangle, -detune, t, attack, end, 0.018);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn envelope_voice(
+        &self,
+        freq: f32,
+        wave: web_sys::OscillatorType,
+        detune: f32,
+        start: f64,
+        attack: f64,
+        end: f64,
+        peak: f32,
+    ) {
+        let (Ok(osc), Ok(gain)) = (self.ctx.create_oscillator(), self.ctx.create_gain()) else {
+            return;
+        };
+        osc.set_type(wave);
+        let _ = osc.frequency().set_value_at_time(freq, start);
+        let _ = osc.detune().set_value_at_time(detune, start);
+        let g = gain.gain();
+        let _ = g.set_value_at_time(0.0, start);
+        let _ = g.linear_ramp_to_value_at_time(peak, start + attack);
+        let _ = g.set_value_at_time(peak, end - attack);
+        let _ = g.linear_ramp_to_value_at_time(0.0, end);
+        let _ = osc.connect_with_audio_node(&gain);
+        let _ = gain.connect_with_audio_node(&self.bus);
+        let _ = osc.start_with_when(start);
+        let _ = osc.stop_with_when(end + 0.05);
+    }
+
+    /// Zufällige, glöckchenartige Melodietöne aus der Stimmungs-Skala (mit Echo).
+    fn schedule_sparkles(&mut self, t: f64, spec: &MoodSpec) {
+        use web_sys::OscillatorType;
+
+        for _ in 0..spec.sparkles {
+            let offset = f64::from(self.next_rand()) * spec.chord_len * 0.9;
+            let idx = (self.next_rand() * spec.scale.len() as f32) as usize % spec.scale.len();
+            let freq = spec.scale[idx];
+            let start = t + offset;
+            let decay = 2.2 + f64::from(self.next_rand()) * 1.5;
+            let (Ok(osc), Ok(gain)) = (self.ctx.create_oscillator(), self.ctx.create_gain())
+            else {
+                continue;
+            };
+            osc.set_type(OscillatorType::Sine);
+            let _ = osc.frequency().set_value_at_time(freq, start);
+            let g = gain.gain();
+            let _ = g.set_value_at_time(0.0001, start);
+            let _ = g.exponential_ramp_to_value_at_time(0.045, start + 0.015);
+            let _ = g.exponential_ramp_to_value_at_time(0.0001, start + decay);
+            let _ = osc.connect_with_audio_node(&gain);
+            let _ = gain.connect_with_audio_node(&self.bus);
+            let _ = osc.start_with_when(start);
+            let _ = osc.stop_with_when(start + decay + 0.05);
+        }
+    }
+
+    /// Leiser, tiefer Herzschlag-Puls für Kriegs-Stimmung.
+    fn schedule_pulse(&mut self, t: f64, spec: &MoodSpec, freq: f32) {
+        use web_sys::OscillatorType;
+
+        let beats = (spec.chord_len / 0.75) as u32;
+        for i in 0..beats {
+            let start = t + f64::from(i) * 0.75;
+            let (Ok(osc), Ok(gain)) = (self.ctx.create_oscillator(), self.ctx.create_gain())
+            else {
+                continue;
+            };
+            osc.set_type(OscillatorType::Sine);
+            let _ = osc.frequency().set_value_at_time(freq * 1.6, start);
+            let _ = osc
+                .frequency()
+                .exponential_ramp_to_value_at_time(freq, start + 0.12);
+            let g = gain.gain();
+            let accent = if i % 4 == 0 { 0.09 } else { 0.05 };
+            let _ = g.set_value_at_time(0.0001, start);
+            let _ = g.exponential_ramp_to_value_at_time(accent, start + 0.01);
+            let _ = g.exponential_ramp_to_value_at_time(0.0001, start + 0.35);
+            let _ = osc.connect_with_audio_node(&gain);
+            let _ = gain.connect_with_audio_node(&self.bus);
+            let _ = osc.start_with_when(start);
+            let _ = osc.stop_with_when(start + 0.4);
+        }
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -341,5 +601,27 @@ mod tests {
         audio.toggle_muted();
         assert!(audio.muted);
         audio.play(SoundEffect::Laser);
+    }
+}
+
+#[cfg(test)]
+mod ambient_tests {
+    use super::*;
+
+    #[test]
+    fn every_mood_has_musical_chords_and_scale_above_drone_range() {
+        for mood in [AmbientMood::Peace, AmbientMood::Exploration, AmbientMood::War] {
+            let spec = mood.spec();
+            assert!(spec.chords.len() >= 4, "Akkordfolge braucht Variation");
+            assert!(spec.scale.len() >= 5);
+            assert!(spec.chord_len >= 4.0 && spec.cutoff > 500.0);
+            assert!(spec.sparkles > 0);
+            // Keine reinen Sub-Bass-Brummtöne mehr: Akkordtöne liegen im hörbaren Mitteltonbereich.
+            for chord in spec.chords {
+                assert!(chord.iter().all(|&f| (120.0..=500.0).contains(&f)));
+            }
+            assert!(spec.scale.iter().all(|&f| f >= 300.0));
+        }
+        const { assert!(WAR_SPEC.pulse && !PEACE_SPEC.pulse) };
     }
 }

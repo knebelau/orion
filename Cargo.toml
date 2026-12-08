@@ -22,7 +22,7 @@ egui = "0.31"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["AudioContext", "AudioDestinationNode", "AudioNode", "AudioParam", "Blob", "BlobPropertyBag", "Document", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "GainNode", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "OscillatorNode", "OscillatorType", "Storage", "Url", "Window", "console"] }
+web-sys = { version = "0.3", features = ["AudioContext", "AudioDestinationNode", "AudioNode", "AudioParam", "BiquadFilterNode", "BiquadFilterType", "Blob", "BlobPropertyBag", "DelayNode", "Document", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "GainNode", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "OscillatorNode", "OscillatorType", "Storage", "Url", "Window", "console"] }
 
 [profile.release]
 opt-level = 2
