@@ -58,6 +58,18 @@ impl TurnReportState {
         let state = engine.state();
         let db = engine.db();
 
+        let player_id = state.empire.id;
+        let is_player_colony = |cid: ColonyId| -> bool {
+            state
+                .colonies
+                .iter()
+                .any(|c| c.id == cid && c.owner == player_id)
+        };
+        let is_player_fleet = |fid: FleetId| -> bool {
+            state
+                .fleet(fid)
+                .is_some_and(|f| f.owner == player_id)
+        };
         let colony_name = |cid: ColonyId| -> String {
             state
                 .colonies
@@ -79,6 +91,9 @@ impl TurnReportState {
                     colony_id,
                     building_id,
                 } => {
+                    if !is_player_colony(*colony_id) {
+                        continue;
+                    }
                     let bname = db
                         .building(building_id)
                         .map_or_else(|| building_id.as_str(), |b| i18n.building_name(b));
@@ -99,6 +114,9 @@ impl TurnReportState {
                     fleet_id,
                     ..
                 } => {
+                    if !is_player_colony(*colony_id) {
+                        continue;
+                    }
                     let sname = state
                         .ship_design(*design_id)
                         .map_or_else(|| format!("#{}", design_id.0), |d| i18n.display_ship_name(&d.name));
@@ -130,6 +148,9 @@ impl TurnReportState {
                     new_biome,
                     ..
                 } => {
+                    if !is_player_colony(*colony_id) {
+                        continue;
+                    }
                     self.entries.push(TurnReportEntry {
                         badge: "TER",
                         accent: [130, 235, 130],
@@ -145,6 +166,9 @@ impl TurnReportState {
                     });
                 }
                 GameEvent::ColonyUpgradedToEcopolis { colony_id } => {
+                    if !is_player_colony(*colony_id) {
+                        continue;
+                    }
                     self.entries.push(TurnReportEntry {
                         badge: "ECO",
                         accent: [245, 210, 95],
@@ -174,6 +198,9 @@ impl TurnReportState {
                     });
                 }
                 GameEvent::FreightersBuilt { colony_id, count } => {
+                    if !is_player_colony(*colony_id) {
+                        continue;
+                    }
                     self.entries.push(TurnReportEntry {
                         badge: "FRT",
                         accent: [220, 195, 120],
@@ -192,6 +219,15 @@ impl TurnReportState {
                     fleet_id,
                     system_id,
                 } => {
+                    if !is_player_fleet(*fleet_id) {
+                        continue;
+                    }
+                    // Wenn im selben Zug bereits SystemExplored für dieses System ausgelöst wurde, keinen Doppel-Eintrag anlegen.
+                    if events.iter().any(|e| {
+                        matches!(e, GameEvent::SystemExplored { system_id: sid } if sid == system_id)
+                    }) {
+                        continue;
+                    }
                     self.entries.push(TurnReportEntry {
                         badge: "FLT",
                         accent: [165, 225, 165],

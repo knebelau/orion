@@ -144,14 +144,25 @@ impl EventLog {
                         ],
                     })
                 }
-                GameEvent::FleetArrived { system_id, .. } => {
-                    let sys = galaxy
-                        .system(*system_id)
-                        .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
-                    Some(LogEntry::Keyed {
-                        key: "events.log.fleet_arrived",
-                        args: vec![("turn", turn.to_string()), ("system", sys)],
-                    })
+                GameEvent::FleetArrived {
+                    fleet_id,
+                    system_id,
+                } => {
+                    let is_player = engine
+                        .state()
+                        .fleet(*fleet_id)
+                        .is_some_and(|f| f.owner == engine.state().empire.id);
+                    if !is_player {
+                        None
+                    } else {
+                        let sys = galaxy
+                            .system(*system_id)
+                            .map_or_else(|| format!("System {}", system_id.0), |s| s.name.clone());
+                        Some(LogEntry::Keyed {
+                            key: "events.log.fleet_arrived",
+                            args: vec![("turn", turn.to_string()), ("system", sys)],
+                        })
+                    }
                 }
                 GameEvent::SystemExplored { system_id } => {
                     let sys = galaxy
