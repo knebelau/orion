@@ -304,7 +304,7 @@ impl HullDef {
         use HullSlotKind::{Armor, Computer, Drive, FuelCell, Shield, Special, Weapon};
         let s = |x: f32, y: f32, kind: HullSlotKind| HullBlueprintSlot { x, y, kind };
         match self.id.as_str() {
-            "scout_hull" => vec![
+            "scout_hull" | "corvette_hull" => vec![
                 s(0.18, 0.50, Drive),
                 s(0.35, 0.50, FuelCell),
                 s(0.54, 0.50, Computer),

@@ -1268,8 +1268,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M116: Waffen-, Modifikator- & Schiffsmodul-Arsenal
-**Status:** Offen
+## [x] M116: Waffen-, Modifikator- & Schiffsmodul-Arsenal
+**Status:** Erledigt
 **Ziel:** Massiver Ausbau des Schiffsdesigners (M11) und Taktikkampfs (M16/M17) durch Waffen-Modifikationen, neue Waffengattungen, Träger-Hangars und Großkampfschiffe.
 
 - **Data (`assets/data/weapons.json` & `assets/data/ship_modules.json`):**

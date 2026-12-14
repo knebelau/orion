@@ -1303,5 +1303,21 @@
   "tech.stellar_biosphere_engine.name": "Stellare Biosphären-Maschine",
   "tech.stellar_biosphere_engine.desc": "Formt ganze Sternensysteme in blühende, selbstregulierende Paradiese um.",
   "tech.cosmic_harmonization.name": "Kosmische Harmonisierung",
-  "tech.cosmic_harmonization.desc": "Krönung galaktischer Zivilisation: maximale Moral, Forschung und Harmonie im gesamten Reich."
+  "tech.cosmic_harmonization.desc": "Krönung galaktischer Zivilisation: maximale Moral, Forschung und Harmonie im gesamten Reich.",
+  "designer.weapon_mod.point_defense": "Punktverteidigung",
+  "designer.weapon_mod.continuous": "Kontin. Strahl",
+  "designer.weapon_mod.label": "Waffen-Modifikation:",
+  "designer.titan_limit": "Titan-Limit: {cur}/{max}",
+  "weapon.kinetic_railgun.name": "Kinetische Railgun",
+  "weapon.tachyon_lance.name": "Tachyon-Lanze",
+  "weapon.swarm_missiles.name": "Schwarm-Raketen",
+  "weapon.space_mine_launcher.name": "Raumminen-Werfer",
+  "weapon.boarding_pods.name": "Enter-Kapseln",
+  "system.carrier_hangar.name": "Träger-Hangar",
+  "system.carrier_hangar.desc": "Startet Jäger- und Bomber-Staffeln für massiven Zusatzschaden im Gefecht.",
+  "system.fleet_command_core.name": "Flotten-Kommandokern",
+  "system.fleet_command_core.desc": "Taktischer Gefechtskern mit +15 % Angriffs-Aura für alle Schiffe der Flotte.",
+  "system.nanite_repair_bay.name": "Reparatur-Naniten-Bucht",
+  "system.nanite_repair_bay.desc": "Hochleistungs-Naniten reparieren Hülle und Schilde laufend im Gefecht.",
+  "hull.corvette_hull.name": "Korvette"
 }

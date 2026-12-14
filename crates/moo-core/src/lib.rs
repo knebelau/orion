@@ -69,7 +69,8 @@ pub use events::{
     EventId, EventTrigger,
 };
 pub use fleet::{
-    apply_weapon_mod_to_preview, calculate_refit_cost, calculate_travel_turns,
+    apply_weapon_mod_to_preview, calculate_refit_cost, calculate_travel_turns, can_board_target,
+    carrier_hangar_strike_bonus, fleet_command_aura_bonus_pct, max_titans_for_empire,
     miniaturization_discount_pct, Fleet, FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId,
     ShipDesignPreview, ShipId, ShipRank, WeaponMod, BASE_FUEL_RANGE, COLONY_SHIP_SPEED,
     FUSION_POWER_RANGE_BONUS, NUCLEAR_DRIVE_RANGE_BONUS, SCOUT_SPEED,
@@ -1404,11 +1405,60 @@ impl GameEngine {
         colony_id: ColonyId,
         design_id: ShipDesignId,
     ) -> Result<Vec<GameEvent>, GameError> {
-        if self.state.ship_design(design_id).is_none() {
+        let Some(design_hull) = self
+            .state
+            .ship_design(design_id)
+            .map(|d| d.hull_id.clone())
+        else {
             return Err(GameError::InvalidCommand(format!(
                 "Schiffsdesign {:?} existiert nicht.",
                 design_id
             )));
+        };
+
+        // M116: Titan-Limit pro Imperium (1 Titan je 3 Kolonien, mind. 1)
+        if design_hull.as_str() == "titan_hull" {
+            let colony_count = self
+                .state
+                .colonies
+                .iter()
+                .filter(|c| c.owner == empire_id)
+                .count();
+            let limit = fleet::max_titans_for_empire(colony_count);
+            let existing_titans = self
+                .state
+                .fleets
+                .iter()
+                .filter(|f| f.owner == empire_id)
+                .flat_map(|f| f.ships.iter())
+                .filter(|s| {
+                    s.design_id.is_some_and(|did| {
+                        self.state
+                            .ship_design(did)
+                            .is_some_and(|d| d.hull_id.as_str() == "titan_hull")
+                    })
+                })
+                .count();
+            let queued_titans = self
+                .state
+                .colonies
+                .iter()
+                .filter(|c| c.owner == empire_id)
+                .flat_map(|c| c.build_queue.iter())
+                .filter(|q| {
+                    matches!(&q.target, BuildTarget::Ship(did) if self
+                        .state
+                        .ship_design(*did)
+                        .is_some_and(|d| d.hull_id.as_str() == "titan_hull"))
+                })
+                .count();
+            if existing_titans + queued_titans >= limit {
+                return Err(GameError::InvalidCommand(format!(
+                    "Titan-Limit erreicht ({}/{}). Gründe mehr Kolonien für weitere Titanen.",
+                    existing_titans + queued_titans,
+                    limit
+                )));
+            }
         }
 
         let Some(colony) = self

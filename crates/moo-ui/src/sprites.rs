@@ -40,6 +40,7 @@ const SHIP_DOOM_STAR: &[u8] = include_bytes!("../../../assets/sprites/ships/doom
 const SHIP_TRANSPORT: &[u8] = include_bytes!("../../../assets/sprites/ships/transport.png");
 const SHIP_SCIENCE_VESSEL: &[u8] =
     include_bytes!("../../../assets/sprites/ships/science_vessel.png");
+const SHIP_CORVETTE: &[u8] = include_bytes!("../../../assets/sprites/ships/corvette.png");
 
 // 1:1 Koloniegebäude-Sprites (64x64 isometrische Pixelart PNGs mit transparentem Hintergrund, M51)
 const BUILDING_SPRITES_EMBEDDED: &[(&str, &[u8])] = &[
@@ -379,6 +380,7 @@ pub struct SpriteAtlas {
     ship_doom_star: Option<TextureHandle>,
     ship_transport: Option<TextureHandle>,
     ship_science_vessel: Option<TextureHandle>,
+    ship_corvette: Option<TextureHandle>,
     buildings: BTreeMap<String, TextureHandle>,
     race_portraits: BTreeMap<String, TextureHandle>,
     emblems: BTreeMap<String, TextureHandle>,
@@ -464,6 +466,7 @@ impl SpriteAtlas {
             ship_doom_star: load_png_texture(ctx, "ship_doom_star", SHIP_DOOM_STAR),
             ship_transport: load_png_texture(ctx, "ship_transport", SHIP_TRANSPORT),
             ship_science_vessel: load_png_texture(ctx, "ship_science_vessel", SHIP_SCIENCE_VESSEL),
+            ship_corvette: load_png_texture(ctx, "ship_corvette", SHIP_CORVETTE),
             buildings,
             race_portraits,
             emblems,
@@ -521,6 +524,7 @@ impl SpriteAtlas {
             return self.ship_pirate.as_ref();
         }
         match hull_id.as_str() {
+            "corvette_hull" => self.ship_corvette.as_ref(),
             "colony_hull" => self.ship_colony.as_ref(),
             "frigate_hull" => self.ship_frigate.as_ref(),
             "cruiser_hull" => self.ship_cruiser.as_ref(),
@@ -695,6 +699,7 @@ mod tests {
             SHIP_DOOM_STAR,
             SHIP_TRANSPORT,
             SHIP_SCIENCE_VESSEL,
+            SHIP_CORVETTE,
         ];
         for bytes in ships {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)

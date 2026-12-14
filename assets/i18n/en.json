@@ -1303,5 +1303,21 @@
   "tech.stellar_biosphere_engine.name": "Stellar Biosphere Engine",
   "tech.stellar_biosphere_engine.desc": "Reshapes entire star systems into thriving self-regulating paradises.",
   "tech.cosmic_harmonization.name": "Cosmic Harmonization",
-  "tech.cosmic_harmonization.desc": "Pinnacle of galactic civilization: peak morale, research, and harmony empire-wide."
+  "tech.cosmic_harmonization.desc": "Pinnacle of galactic civilization: peak morale, research, and harmony empire-wide.",
+  "designer.weapon_mod.point_defense": "Point Defense",
+  "designer.weapon_mod.continuous": "Continuous Beam",
+  "designer.weapon_mod.label": "Weapon Mod:",
+  "designer.titan_limit": "Titan Limit: {cur}/{max}",
+  "weapon.kinetic_railgun.name": "Kinetic Railgun",
+  "weapon.tachyon_lance.name": "Tachyon Lance",
+  "weapon.swarm_missiles.name": "Swarm Missiles",
+  "weapon.space_mine_launcher.name": "Space Mine Launcher",
+  "weapon.boarding_pods.name": "Boarding Pods",
+  "system.carrier_hangar.name": "Carrier Hangar",
+  "system.carrier_hangar.desc": "Launches fighter and bomber squadrons for heavy bonus strike damage.",
+  "system.fleet_command_core.name": "Fleet Command Core",
+  "system.fleet_command_core.desc": "Tactical command nexus granting a +15% attack aura to all ships in the fleet.",
+  "system.nanite_repair_bay.name": "Nanite Repair Bay",
+  "system.nanite_repair_bay.desc": "High-throughput nanites continuously repair hull and shields during battle.",
+  "hull.corvette_hull.name": "Corvette"
 }

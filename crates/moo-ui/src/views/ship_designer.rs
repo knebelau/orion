@@ -865,6 +865,12 @@ pub fn draw_ship_designer_window(
                                 moo_core::WeaponMod::ShieldPiercing => {
                                     "designer.weapon_mod.shield_piercing"
                                 }
+                                moo_core::WeaponMod::PointDefense => {
+                                    "designer.weapon_mod.point_defense"
+                                }
+                                moo_core::WeaponMod::ContinuousBeam => {
+                                    "designer.weapon_mod.continuous"
+                                }
                             };
                             egui::ComboBox::from_id_salt(("design_wmod", design.id.0))
                                 .selected_text(i18n.t(mod_key(selected_mod)))

@@ -110,4 +110,17 @@
         can_colonize: false,
         required_tech: None,
     ),
+
+    // M116: Komplette Rumpf-Leiter
+    (
+        id: "corvette_hull",
+        name: "Korvette",
+        space: 34,
+        power: 20,
+        hit_points: 20,
+        speed: 140.0,
+        cost: 45,
+        can_colonize: false,
+        required_tech: None,
+    ),
 ]

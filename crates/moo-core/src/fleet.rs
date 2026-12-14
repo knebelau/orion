@@ -33,29 +33,87 @@ pub struct ShipId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ShipDesignId(pub u32);
 
-/// Waffen-Modifikation für Schiffsdesigns (M81: MoO2-inspiriert).
+/// Waffen-Modifikation für Schiffsdesigns (M81/M116: MoO2-inspiriert).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum WeaponMod {
     #[default]
     Standard,
-    /// Schwer (+40 % Schaden, +30 % Kosten).
+    /// Schwerer Lauf (+40 % Schaden, +30 % Kosten).
     Heavy,
-    /// Schnellfeuer (+25 % Schaden, +10 Trefferchance, +20 % Kosten).
+    /// Autofeuer / Schnellfeuer (+25 % Schaden, +10 Trefferchance, +20 % Kosten).
     RapidFire,
-    /// Schildbrechend (+15 % Schaden, +15 Trefferchance, +25 % Kosten).
+    /// Schilddurchdringend (+15 % Schaden, +15 Trefferchance, +25 % Kosten).
     ShieldPiercing,
+    /// Punktverteidigung (-20 % Schaden, +25 Trefferchance, +10 Ausweichen, -15 % Kosten, M116).
+    PointDefense,
+    /// Kontinuierlicher Strahl (+30 % Schaden, +15 Trefferchance, +35 % Kosten, M116).
+    ContinuousBeam,
 }
 
 impl WeaponMod {
     #[must_use]
-    pub const fn all() -> [Self; 4] {
+    pub const fn all() -> [Self; 6] {
         [
             Self::Standard,
             Self::Heavy,
             Self::RapidFire,
             Self::ShieldPiercing,
+            Self::PointDefense,
+            Self::ContinuousBeam,
         ]
     }
+}
+
+/// Maximale Anzahl an Titanen pro Imperium (1 Titan je 3 Kolonien, mind. 1, M116).
+#[must_use]
+pub const fn max_titans_for_empire(colony_count: usize) -> usize {
+    let scaled = colony_count / 3;
+    if scaled < 1 {
+        1
+    } else {
+        scaled
+    }
+}
+
+/// Liefert den Flotten-Angriffs-Aurabonus in % (+15 %), falls ein Schiff der Flotte
+/// einen `fleet_command_core` trägt (M116).
+#[must_use]
+pub fn fleet_command_aura_bonus_pct(fleet: &Fleet, designs: &[ShipDesign]) -> u32 {
+    let has_core = fleet.ships.iter().any(|ship| {
+        ship.design_id.is_some_and(|did| {
+            designs
+                .iter()
+                .find(|d| d.id == did)
+                .is_some_and(|d| d.systems.iter().any(|s| s.as_str() == "fleet_command_core"))
+        })
+    });
+    if has_core {
+        15
+    } else {
+        0
+    }
+}
+
+/// Berechnet den Jäger-/Bomber-Staffel-Zusatzschaden (+20 %) für Schiffe mit `carrier_hangar` (M116).
+#[must_use]
+pub fn carrier_hangar_strike_bonus(design: &ShipDesign) -> u32 {
+    if design.systems.iter().any(|s| s.as_str() == "carrier_hangar") {
+        (design.attack * 20) / 100
+    } else {
+        0
+    }
+}
+
+/// Prüft, ob ein Angreifer mit `boarding_pods` ein geschwächtes Zielschiff (<= 25 % HP) kapern kann (M116).
+#[must_use]
+pub fn can_board_target(attacker_design: &ShipDesign, target_hp: u32, target_max_hp: u32) -> bool {
+    target_hp > 0
+        && target_max_hp > 0
+        && target_hp.saturating_mul(4) <= target_max_hp
+        && attacker_design
+            .weapons
+            .iter()
+            .any(|w| w.as_str() == "boarding_pods")
 }
 
 /// Berechnet den Miniaturisierungs-Rabatt (in %, 0..=60) für eine Waffe oder ein Subsystem (M81).
@@ -89,7 +147,7 @@ fn scale_miniaturized(value: u32, discount_pct: u32) -> u32 {
     ((value * (100 - discount_pct.min(60))) / 100).max(1)
 }
 
-/// Wendet eine Waffen-Modifikation auf die Werte einer Design-Vorschau an (M81).
+/// Wendet eine Waffen-Modifikation auf die Werte einer Design-Vorschau an (M81/M116).
 pub fn apply_weapon_mod_to_preview(preview: &mut ShipDesignPreview, weapon_mod: WeaponMod) {
     match weapon_mod {
         WeaponMod::Standard => {}
@@ -106,6 +164,17 @@ pub fn apply_weapon_mod_to_preview(preview: &mut ShipDesignPreview, weapon_mod: 
             preview.attack = (preview.attack * 115) / 100;
             preview.hit_chance_bonus += 15;
             preview.cost = (preview.cost * 125) / 100;
+        }
+        WeaponMod::PointDefense => {
+            preview.attack = ((preview.attack * 80) / 100).max(1);
+            preview.hit_chance_bonus += 25;
+            preview.evasion += 10;
+            preview.cost = ((preview.cost * 85) / 100).max(1);
+        }
+        WeaponMod::ContinuousBeam => {
+            preview.attack = (preview.attack * 130) / 100;
+            preview.hit_chance_bonus += 15;
+            preview.cost = (preview.cost * 135) / 100;
         }
     }
 }
@@ -1135,5 +1204,94 @@ mod tests {
             .expect("build outpost");
         assert!(engine.state().outposts.contains(&far_sys));
         assert!(engine.is_system_in_player_fuel_range(far_sys));
+    }
+
+    #[test]
+    fn m116_weapon_mods_boarding_hangar_aura_and_titan_limit_work() {
+        use super::{
+            apply_weapon_mod_to_preview, can_board_target, carrier_hangar_strike_bonus,
+            fleet_command_aura_bonus_pct, max_titans_for_empire, preview_ship_design, Fleet,
+            FleetId, FleetStatus, Ship, ShipDesign, ShipDesignId, ShipId, WeaponMod,
+        };
+        use crate::{EmpireId, GameDatabase, HullId, ShipSystemId, SystemId, WeaponId};
+
+        let db = GameDatabase::load_embedded().expect("embedded db");
+        assert!(db.weapons.len() >= 16, "M116: erwartete mind. 16 Waffen");
+        assert!(db.hull(&HullId("corvette_hull".to_string())).is_some());
+
+        // 1. Modifikator-Mathematik für PointDefense & ContinuousBeam
+        let mut research = crate::tech::ResearchState::default();
+        for t in &db.techs {
+            research.unlocked_techs.insert(t.id.clone());
+        }
+        let base = preview_ship_design(
+            "Test-Fregatte",
+            &HullId("frigate_hull".to_string()),
+            &[WeaponId("kinetic_railgun".to_string())],
+            &[],
+            &research,
+            &db,
+        )
+        .expect("preview");
+        let mut pd = base.clone();
+        apply_weapon_mod_to_preview(&mut pd, WeaponMod::PointDefense);
+        assert!(pd.hit_chance_bonus > base.hit_chance_bonus);
+        assert!(pd.evasion > base.evasion);
+        assert!(pd.cost < base.cost);
+
+        let mut cont = base.clone();
+        apply_weapon_mod_to_preview(&mut cont, WeaponMod::ContinuousBeam);
+        assert!(cont.attack > base.attack);
+        assert!(cont.cost > base.cost);
+
+        // 2. Kaper-Bedingung (Enter-Kapseln + Ziel <= 25 % HP)
+        let mut boarder = ShipDesign {
+            id: ShipDesignId(100),
+            name: "Enter-Kreuzer".to_string(),
+            hull_id: HullId("cruiser_hull".to_string()),
+            weapons: vec![WeaponId("boarding_pods".to_string())],
+            systems: vec![
+                ShipSystemId("carrier_hangar".to_string()),
+                ShipSystemId("fleet_command_core".to_string()),
+            ],
+            cost: 150,
+            max_hp: 60,
+            attack: 30,
+            shields: 10,
+            armor: 4,
+            hit_chance_bonus: 10,
+            evasion: 10,
+            initiative: 10,
+            fuel_range_bonus: 0.0,
+            speed: 115.0,
+            can_colonize: false,
+            troop_capacity: 0,
+            space_used: 40,
+            power_used: 24,
+            weapon_mod: WeaponMod::Standard,
+        };
+        assert!(can_board_target(&boarder, 20, 100));
+        assert!(!can_board_target(&boarder, 50, 100));
+        assert!(!can_board_target(&boarder, 0, 100));
+
+        // 3. Hangar-Staffeln & Flotten-Kommandokern Aura
+        assert_eq!(carrier_hangar_strike_bonus(&boarder), 6);
+        let fleet = Fleet {
+            id: FleetId(1),
+            name: "Flaggschiff".to_string(),
+            owner: EmpireId(0),
+            ships: vec![Ship::from_design(ShipId(1), &boarder)],
+            status: FleetStatus::Orbiting(SystemId(0)),
+        };
+        assert_eq!(fleet_command_aura_bonus_pct(&fleet, &[boarder.clone()]), 15);
+        boarder.systems.clear();
+        assert_eq!(carrier_hangar_strike_bonus(&boarder), 0);
+        assert_eq!(fleet_command_aura_bonus_pct(&fleet, &[boarder]), 0);
+
+        // 4. Titan-Limit (1 pro 3 Kolonien, mind. 1)
+        assert_eq!(max_titans_for_empire(1), 1);
+        assert_eq!(max_titans_for_empire(5), 1);
+        assert_eq!(max_titans_for_empire(6), 2);
+        assert_eq!(max_titans_for_empire(9), 3);
     }
 }
