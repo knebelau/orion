@@ -104,6 +104,8 @@ pub enum GameCommand {
     },
     /// Verschrotter ein Schiff aus einer eigenen Flotte im Orbit gegen Credits.
     ScrapShip { fleet_id: FleetId, ship_id: ShipId },
+    /// Verschrottet mehrere ausgewählte Schiffe atomar gegen Credits (M119).
+    ScrapShips { ships: Vec<(FleetId, ShipId)> },
     /// Kolonisiert einen unbewohnten Planeten mithilfe einer Flotte mit Kolonieschiff im selben System.
     ColonizePlanet {
         fleet_id: FleetId,

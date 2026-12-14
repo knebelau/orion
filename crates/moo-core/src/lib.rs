@@ -579,6 +579,7 @@ impl GameEngine {
                 target_fleet,
             } => self.merge_fleets(source_fleet, target_fleet),
             GameCommand::ScrapShip { fleet_id, ship_id } => self.scrap_ship(fleet_id, ship_id),
+            GameCommand::ScrapShips { ships } => self.scrap_ships(ships),
             GameCommand::ColonizePlanet {
                 fleet_id,
                 planet_id,
@@ -2612,6 +2613,48 @@ impl GameEngine {
             ship_id,
             credits_gained,
         }])
+    }
+
+    fn scrap_ships(&mut self, ships: Vec<(FleetId, ShipId)>) -> Result<Vec<GameEvent>, GameError> {
+        if ships.is_empty() {
+            return Err(GameError::InvalidCommand(
+                "Keine Schiffe zum Verschrotten ausgewählt.".to_string(),
+            ));
+        }
+        let player_id = self.state.empire.id;
+        // Vorab atomar validieren, damit bei ungültigem Eintrag kein Teilzustand entsteht.
+        for &(fleet_id, ship_id) in &ships {
+            let Some(fleet) = self
+                .state
+                .fleets
+                .iter()
+                .find(|f| f.id == fleet_id && f.owner == player_id)
+            else {
+                return Err(GameError::InvalidCommand(format!(
+                    "Flotte {:?} nicht gefunden.",
+                    fleet_id
+                )));
+            };
+            if fleet.orbiting_system().is_none() {
+                return Err(GameError::InvalidCommand(
+                    "Schiffe im Transit können nicht verschrottet werden.".to_string(),
+                ));
+            }
+            if !fleet.ships.iter().any(|s| s.id == ship_id) {
+                return Err(GameError::InvalidCommand(format!(
+                    "Schiff {:?} nicht in Flotte {:?}.",
+                    ship_id, fleet_id
+                )));
+            }
+        }
+        let mut all_events = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for (fleet_id, ship_id) in ships {
+            if seen.insert((fleet_id.0, ship_id.0)) {
+                all_events.extend(self.scrap_ship(fleet_id, ship_id)?);
+            }
+        }
+        Ok(all_events)
     }
 
     fn colonize_planet_for(

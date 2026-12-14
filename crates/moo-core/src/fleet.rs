@@ -1294,4 +1294,66 @@ mod tests {
         assert_eq!(max_titans_for_empire(6), 2);
         assert_eq!(max_titans_for_empire(9), 3);
     }
+
+    #[test]
+    fn m119_scrap_ships_batch_and_split_merge_same_system_validation() {
+        let mut engine = GameEngine::new(119).expect("engine");
+        let player_id = engine.state().empire.id;
+        let player_fleets: Vec<_> = engine
+            .state()
+            .fleets
+            .iter()
+            .filter(|f| f.owner == player_id)
+            .map(|f| (f.id, f.ships[0].id))
+            .collect();
+        assert!(player_fleets.len() >= 2, "Startspiel hat mind. 2 Flotten im Heimatsystem");
+
+        // 1. Merge im selben System klappt, anschließend Split wieder möglich
+        let (f0, _s0) = player_fleets[0];
+        let (f1, s1) = player_fleets[1];
+        engine
+            .execute(GameCommand::MergeFleets {
+                source_fleet: f1,
+                target_fleet: f0,
+            })
+            .expect("Merge im selben System");
+        assert_eq!(engine.state().fleet(f0).expect("f0").ships.len(), 2);
+
+        engine
+            .execute(GameCommand::SplitFleet {
+                fleet_id: f0,
+                ship_id: s1,
+            })
+            .expect("Split nach Merge");
+        assert_eq!(engine.state().fleet(f0).expect("f0").ships.len(), 1);
+
+        // 2. Mehrfach-Verschrottung (ScrapShips) über zwei Flotten + serde-Roundtrip
+        let to_scrap: Vec<_> = engine
+            .state()
+            .fleets
+            .iter()
+            .filter(|f| f.owner == player_id)
+            .map(|f| (f.id, f.ships[0].id))
+            .take(2)
+            .collect();
+        let credits_before = engine.state().empire.credits;
+        let evs = engine
+            .execute(GameCommand::ScrapShips { ships: to_scrap })
+            .expect("Batch-Verschrottung");
+        assert_eq!(evs.len(), 2);
+        assert!(engine.state().empire.credits > credits_before);
+
+        // Leere Liste wird abgelehnt
+        assert!(engine
+            .execute(GameCommand::ScrapShips { ships: Vec::new() })
+            .is_err());
+
+        // Serde-Konsistenz nach Flotten-Manipulation
+        let json = engine.state().to_json().expect("json");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: json,
+            })
+            .expect("reload");
+    }
 }

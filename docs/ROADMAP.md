@@ -1316,8 +1316,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M119: Flotten- & Schiffsübersicht als Grid View (MoO2-Stil)
-**Status:** Offen
+## [x] M119: Flotten- & Schiffsübersicht als Grid View (MoO2-Stil)
+**Status:** Erledigt
 **Ziel:** Die bisherige Tab-Leiste pro Flotte/Schiff im Flotten-Inspektor durch eine übersichtliche, skalierbare Kachel-Ansicht (Grid View) ersetzen, die auch bei großen Flotten (20+ Schiffe) komfortabel bedienbar bleibt.
 
 - **Core (`crates/moo-core` – nur falls noch nicht vorhanden):**
