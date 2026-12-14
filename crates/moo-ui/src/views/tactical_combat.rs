@@ -4,7 +4,15 @@ use moo_core::{
     TACTICAL_GRID_W,
 };
 
-use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
+use crate::{
+    i18n::I18n,
+    responsive::UiLayout,
+    sprites::SpriteAtlas,
+    views::tactical_vfx::{
+        compute_hit_shake, draw_damaged_ship_fires, draw_flying_projectiles_vfx,
+        draw_weapon_shot_vfx,
+    },
+};
 
 /// UI-lokaler Auswahl- und VFX-Zustand für die 2D-Taktik-Kampfarena (M44/M120).
 #[derive(Debug)]
@@ -251,16 +259,28 @@ pub fn draw_tactical_combat_modal(
                 ui_state.vfx_start_time = now_sec;
             }
             let vfx_duration = match ui_state.anim_speed {
-                1 => 0.32_f32,
+                1 => 0.38_f32,
                 2 => 0.0_f32,
-                _ => 0.65_f32,
+                _ => 0.85_f32,
             };
             let vfx_elapsed = (now_sec - ui_state.vfx_start_time).max(0.0) as f32;
             let vfx_active =
                 !battle.last_shots.is_empty() && vfx_duration > 0.0 && vfx_elapsed < vfx_duration;
-            if vfx_active {
+            let has_ambient_vfx = ui_state.anim_speed != 2
+                && (!battle.projectiles.is_empty()
+                    || battle.units.iter().any(|u| {
+                        u.is_active() && (u.current_hp as f32 / u.max_hp.max(1) as f32) < 0.65
+                    }));
+            if vfx_active || has_ambient_vfx {
                 ctx.request_repaint();
             }
+            let anim_t = if vfx_duration > 0.0 {
+                (vfx_elapsed / vfx_duration).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let shake = compute_hit_shake(battle, anim_t, vfx_active);
+            let fx_rect = rect.translate(shake);
 
             let selected_unit = ui_state
                 .selected_unit_id
@@ -368,119 +388,8 @@ pub fn draw_tactical_combat_modal(
                 }
             }
 
-            // Animierte Schuss-Effekte (Laser-Glow, Projektil, Schild-Flash & Pixel-Explosion, M44)
-            let anim_t = (vfx_elapsed / 0.55).clamp(0.0, 1.0);
-            for (s_idx, shot) in battle.last_shots.iter().enumerate() {
-                let p1 = Pos2::new(
-                    rect.min.x + (shot.from_x as f32 + 0.5) * cell_size,
-                    rect.min.y + (shot.from_y as f32 + 0.5) * cell_size,
-                );
-                let p2 = Pos2::new(
-                    rect.min.x + (shot.to_x as f32 + 0.5) * cell_size,
-                    rect.min.y + (shot.to_y as f32 + 0.5) * cell_size,
-                );
-                let base_col = if shot.is_attacker {
-                    Color32::from_rgb(90, 245, 160)
-                } else {
-                    Color32::from_rgb(255, 95, 95)
-                };
-                let alpha = if shot.hit { 220 } else { 95 };
-                let glow_col = Color32::from_rgba_unmultiplied(
-                    base_col.r(),
-                    base_col.g(),
-                    base_col.b(),
-                    alpha / 3,
-                );
-                let beam_col = Color32::from_rgba_unmultiplied(
-                    base_col.r(),
-                    base_col.g(),
-                    base_col.b(),
-                    alpha,
-                );
-
-                // Äußerer Beam-Glow + heller Kern
-                painter.line_segment([p1, p2], Stroke::new(5.0_f32, glow_col));
-                painter.line_segment([p1, p2], Stroke::new(2.0_f32, beam_col));
-
-                // Fliegendes Projektil entlang p1 -> p2
-                if vfx_active {
-                    let bolt = Pos2::new(
-                        p1.x + (p2.x - p1.x) * anim_t,
-                        p1.y + (p2.y - p1.y) * anim_t,
-                    );
-                    painter.circle_filled(bolt, 3.6_f32, Color32::WHITE);
-                    painter.circle_filled(bolt, 2.2_f32, base_col);
-                }
-
-                // Treffer-Funken, Schild-Aufleuchten & Pixel-Explosion am Ziel
-                if shot.hit {
-                    let target_unit = battle
-                        .units
-                        .iter()
-                        .find(|u| u.x == shot.to_x && u.y == shot.to_y);
-                    let had_shields = target_unit.is_some_and(|u| u.max_shields > 0);
-                    let destroyed = target_unit.is_some_and(|u| !u.is_active());
-
-                    if had_shields {
-                        let sh_r = cell_size * (0.34 + 0.14 * anim_t);
-                        painter.circle_stroke(
-                            p2,
-                            sh_r,
-                            Stroke::new(
-                                2.4_f32,
-                                Color32::from_rgba_unmultiplied(95, 215, 255, 195),
-                            ),
-                        );
-                    }
-
-                    // Pixel-Funken / Explosionspartikel
-                    let spark_count = if destroyed { 8 } else { 5 };
-                    let spark_spread = cell_size * (if destroyed { 0.42 } else { 0.26 }) * (0.4 + anim_t * 0.6);
-                    for k in 0..spark_count {
-                        let angle = (k as f32 / spark_count as f32) * std::f32::consts::TAU
-                            + s_idx as f32 * 0.7;
-                        let sp = Pos2::new(
-                            p2.x + angle.cos() * spark_spread,
-                            p2.y + angle.sin() * spark_spread,
-                        );
-                        let spark_col = if k % 2 == 0 {
-                            Color32::from_rgb(255, 225, 95)
-                        } else {
-                            Color32::from_rgb(255, 130, 55)
-                        };
-                        painter.rect_filled(
-                            Rect::from_center_size(sp, Vec2::splat(if destroyed { 5.0 } else { 3.5 })),
-                            0.0,
-                            spark_col,
-                        );
-                    }
-                    // M120: Aufsteigende Schadenszahl über dem Ziel
-                    if vfx_active {
-                        let rise = anim_t * 18.0;
-                        let txt = if shot.damage > 0 {
-                            format!("-{}", shot.damage)
-                        } else {
-                            "0".to_string()
-                        };
-                        painter.text(
-                            Pos2::new(p2.x, p2.y - 10.0 - rise),
-                            egui::Align2::CENTER_BOTTOM,
-                            txt,
-                            egui::FontId::proportional(13.0),
-                            Color32::from_rgb(255, 235, 110),
-                        );
-                    }
-                } else if vfx_active {
-                    let rise = anim_t * 14.0;
-                    painter.text(
-                        Pos2::new(p2.x, p2.y - 8.0 - rise),
-                        egui::Align2::CENTER_BOTTOM,
-                        "MISS",
-                        egui::FontId::proportional(11.0),
-                        Color32::from_rgb(175, 185, 205),
-                    );
-                }
-            }
+            // Fliegende Raketen/Torpedos mit Triebwerksfeuer & Rauchspur (M133)
+            draw_flying_projectiles_vfx(&painter, &battle.projectiles, fx_rect, cell_size, now_sec);
 
             // Einheiten zeichnen (Sprites, Auswahlrahmen, HP-/Schildbalken)
             for unit in battle.units.iter().filter(|u| u.is_active()) {
@@ -550,6 +459,9 @@ pub fn draw_tactical_combat_modal(
                     painter.circle_filled(cell_rect.center(), cell_size * 0.28, col);
                 }
 
+                // M133: Brennendes Feuer, Rauch & Funken auf beschädigten Schiffen
+                draw_damaged_ship_fires(&painter, unit, cell_rect.center(), cell_size, now_sec);
+
                 // HP-Balken (unten) & Schild-Balken (darüber)
                 let bar_w = cell_size - 6.0;
                 let hp_ratio = (unit.current_hp as f32 / unit.max_hp.max(1) as f32).clamp(0.0, 1.0);
@@ -580,6 +492,20 @@ pub fn draw_tactical_combat_modal(
                     painter.rect_filled(sh_bg, 1.0, Color32::from_rgb(20, 35, 65));
                     painter.rect_filled(sh_fg, 1.0, Color32::from_rgb(90, 195, 255));
                 }
+            }
+
+            // M133: Waffeneffekte, gerichtete Schildblitze, Explosionen & Schadenszahlen über den Schiffen
+            for (s_idx, shot) in battle.last_shots.iter().enumerate() {
+                draw_weapon_shot_vfx(
+                    &painter,
+                    shot,
+                    s_idx,
+                    battle,
+                    fx_rect,
+                    cell_size,
+                    anim_t,
+                    vfx_active,
+                );
             }
 
             // Klick-Interaktion auf dem 2D-Gitter

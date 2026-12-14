@@ -1583,3 +1583,24 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - `cargo fmt --all -- --check` ist grün.
   - **Verhaltens-Garantie:** Alle bestehenden Unit-Tests (`cargo test --workspace`) sowie ein bestehender Savegame-Load-Test laufen unverändert grün; `cargo check --target wasm32-unknown-unknown` und `trunk build --release` bauen fehlerfrei.
   - Keine einzelne `.rs`-Datei im Workspace überschreitet ohne triftigen Grund ~600–800 Zeilen.
+
+---
+
+## [x] M133: 2D-Taktikkampf Visual-FX-Upgrade (Waffeneffekte, Feuer, Explosionen & Treffer-Feedback)
+**Status:** Erledigt
+**Ziel:** Der interaktive 2D-Raumkampf fühlt sich durch echte, visuell unterscheidbare Waffeneffekte, Schild-Aufblitzen, brennende/beschädigte Schiffe, Partikel-Explosionen und Screen-Juice spürbar lebendig und wuchtig an (100 % WASM-sicher über `egui`-Frame-Zeit).
+
+- **Core (`crates/moo-core` – minimale Event-Metadaten für VFX):**
+  - `TacticalShot` um Waffentyp-Kategorie (`Beam`, `Plasma`, `Railgun`, `Missile`, `Torpedo`, `PointDefense`, `Emp`), Treffer-Quadrant (`ShieldArc`), Schild-/Hüllenschaden und `destroyed: bool` anreichern (falls noch nicht vorhanden), damit das UI jede Waffe optisch exakt darstellen kann.
+- **UI (`crates/moo-ui` – `tactical_combat.rs` & neues VFX-Submodul `tactical_vfx.rs`):**
+  - **Waffenspezifische Effekte:**
+    - *Strahlenwaffen (Laser / Phaser / Tachyon-Lanze):* Mehrschichtiger Core- + Glow-Strahl mit Mündungsblitz (Muzzle Flash) und kurzem Nachglühen am Einschlagpunkt.
+    - *Plasma / Partikel:* Fliegende leuchtende Energie-Kugeln mit Funken-Schweif und Plasma-Splash beim Einschlag.
+    - *Railguns / Kinetik:* Hochgeschwindigkeits-Tracer mit hellen Metall-Funken beim Panzerungstreffer.
+    - *Raketen & Torpedos:* Animierte Flugbahn mit pulsierendem Triebwerksfeuer, Rauchspur und Abfang-Blitzen der Punktverteidigung.
+  - **Schild- & Hüllen-Feedback:**
+    - Gerichteter, aufblitzender Schildbogen genau auf dem getroffenen Quadranten (Front / Heck / Backbord / Steuerbord) mit Ripple-Welle.
+    - **Feuer, Rauch & Hüllenschäden:** Stark beschädigte Schiffe (< 50 % HP) zeigen animierte Funken, flackernde Brände und Rauchfahnen direkt am Schiff; bei Zerstörung mehrstufige **Pixel-/Partikel-Explosion** mit Schockwellen-Ring und umherfliegenden Trümmern.
+    - Aufsteigende, farbcodierte Schadenszahlen (Cyan = Schild, Orange/Rot = Hülle, `KRIT!` / `ABGEFANGEN`) sowie dezenter, optionaler Hit-Shake.
+  - **Geschwindigkeit & Performance:** Respektiert `1x / 2x / Instant`-Toggle, fordert `ctx.request_repaint()` nur solange aktive Partikel/Effekte laufen (keine unnötige CPU-Last im Ruhezustand).
+- **Akzeptanzkriterium:** Jeder Waffentyp ist in der 2D-Arena optisch sofort erkennbar; Treffer erzeugen gerichtete Schildblitze, beschädigte Schiffe brennen/funken sichtbar, Zerstörungen explodieren mit Schockwelle und Trümmern (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` & `cargo clippy --workspace --all-targets -- -D warnings` grün).

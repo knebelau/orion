@@ -477,3 +477,109 @@ fn m120_pathfinding_around_asteroids_fire_preview_and_serde_roundtrip() {
     let restored: TacticalBattle = serde_json::from_str(&json).expect("deserialize battle");
     assert_eq!(restored, battle);
 }
+
+#[test]
+fn m133_tactical_shot_records_weapon_vfx_and_emp_metadata() {
+    use super::*;
+    use crate::{GameCommand, GameEngine, HullId};
+
+    let mut engine = GameEngine::new(42).expect("engine");
+    engine
+        .execute(GameCommand::SetTacticalCombatMode { enabled: true })
+        .expect("enable tactical");
+    let sys_id = engine.state().galaxy.systems[0].id;
+    let battle = TacticalBattle {
+        system_id: sys_id,
+        system_name: "VFX Test".to_string(),
+        attacker_name: "Terraner".to_string(),
+        defender_name: "Gegner".to_string(),
+        round: 1,
+        rng_seed: 99,
+        rng_step: 0,
+        units: vec![
+            TacticalUnit {
+                unit_id: 1,
+                source_fleet_id: None,
+                source_ship_id: None,
+                source_colony_id: None,
+                hull_id: HullId("cruiser_hull".to_string()),
+                name: "Kreuzer".to_string(),
+                is_attacker: true,
+                is_starbase: false,
+                x: 2,
+                y: 3,
+                max_hp: 60,
+                current_hp: 60,
+                max_shields: 20,
+                current_shields: 20,
+                armor: 2,
+                attack: 25,
+                weapon_range: 5,
+                max_move_points: 4,
+                move_points: 4,
+                hit_chance_bonus: 30,
+                evasion: 0,
+                initiative: 10,
+                has_fired: false,
+                retreated: false,
+                facing: TacticalFacing::East,
+                shield_quadrants: ShieldQuadrants::from_total(20),
+                point_defense: 1,
+                ability_cooldown: 0,
+                emp_stunned_turns: 0,
+            },
+            TacticalUnit {
+                unit_id: 2,
+                source_fleet_id: None,
+                source_ship_id: None,
+                source_colony_id: None,
+                hull_id: HullId("frigate_hull".to_string()),
+                name: "Fregatte".to_string(),
+                is_attacker: false,
+                is_starbase: false,
+                x: 5,
+                y: 3,
+                max_hp: 30,
+                current_hp: 30,
+                max_shields: 16,
+                current_shields: 16,
+                armor: 1,
+                attack: 10,
+                weapon_range: 4,
+                max_move_points: 3,
+                move_points: 3,
+                hit_chance_bonus: 0,
+                evasion: 0,
+                initiative: 5,
+                has_fired: false,
+                retreated: false,
+                facing: TacticalFacing::West,
+                shield_quadrants: ShieldQuadrants::from_total(16),
+                point_defense: 0,
+                ability_cooldown: 0,
+                emp_stunned_turns: 0,
+            },
+        ],
+        last_shots: Vec::new(),
+        rounds_log: Vec::new(),
+        current_round_att_dmg: 0,
+        current_round_def_dmg: 0,
+        current_round_att_losses: 0,
+        current_round_def_losses: 0,
+        attacker_ships_lost: Vec::new(),
+        defender_ships_lost: Vec::new(),
+        asteroids: Vec::new(),
+        projectiles: Vec::new(),
+        next_projectile_id: 1,
+    };
+    let mut state = engine.state().clone();
+    state.active_tactical_combat = Some(battle);
+
+    // EMP-Impuls erzeugt TacticalShot mit WeaponVfxKind::Emp & Schildschaden
+    tactical_use_ability(&mut state, 1, TacticalAbility::EmpPulse, Some(2), None).expect("emp");
+    let shots = &state.active_tactical_combat.as_ref().expect("b").last_shots;
+    assert_eq!(shots.len(), 1);
+    assert_eq!(shots[0].weapon_kind, WeaponVfxKind::Emp);
+    assert_eq!(shots[0].shield_damage, 8);
+    assert_eq!(shots[0].hull_damage, 0);
+}

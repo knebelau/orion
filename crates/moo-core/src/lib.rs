@@ -125,8 +125,8 @@ pub use state::{
 pub use tactical::{
     degrade_biome_on_bombardment, determine_hit_arc, estimate_invasion_chance, ShieldArc,
     ShieldQuadrants, TacticalAbility, TacticalBattle, TacticalFacing, TacticalProjectile,
-    TacticalShot, TacticalUnit, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID, TACTICAL_GRID_H,
-    TACTICAL_GRID_W,
+    TacticalShot, TacticalUnit, WeaponVfxKind, MISSILE_BASE_BUILDING_ID, STAR_BASE_BUILDING_ID,
+    TACTICAL_GRID_H, TACTICAL_GRID_W,
 };
 pub use tech::{
     compute_tech_path, RepeatableTech, ResearchBreakthrough, ResearchDiscipline, ResearchState,

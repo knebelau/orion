@@ -26,7 +26,19 @@ pub const TACTICAL_GRID_H: i32 = 8;
 pub const STAR_BASE_BUILDING_ID: &str = "star_base";
 pub const MISSILE_BASE_BUILDING_ID: &str = "missile_base";
 
-/// Ein abgefeuerter Schuss zur visuellen Darstellung (Laser/Raketen-Linien) im UI.
+/// Visueller Waffentyp für 2D-Taktikkampf-VFX (M133).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum WeaponVfxKind {
+    #[default]
+    Beam,
+    Plasma,
+    Railgun,
+    Missile,
+    Emp,
+    PointDefense,
+}
+
+/// Ein abgefeuerter Schuss zur visuellen Darstellung (Waffenstrahlen, Projektile, Treffer-VFX) im UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TacticalShot {
     pub from_x: i32,
@@ -36,6 +48,18 @@ pub struct TacticalShot {
     pub hit: bool,
     pub damage: u32,
     pub is_attacker: bool,
+    #[serde(default)]
+    pub weapon_kind: WeaponVfxKind,
+    #[serde(default)]
+    pub shield_damage: u32,
+    #[serde(default)]
+    pub hull_damage: u32,
+    #[serde(default)]
+    pub hit_arc: Option<ShieldArc>,
+    #[serde(default)]
+    pub destroyed: bool,
+    #[serde(default)]
+    pub is_crit: bool,
 }
 
 /// Ausrichtung eines Schiffs auf dem 2D-Taktikfeld (M97).
@@ -49,7 +73,7 @@ pub enum TacticalFacing {
 }
 
 /// Treffer-Bogen relativ zur Ausrichtung des Zielschiffs (M97).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShieldArc {
     Front,
     Rear,

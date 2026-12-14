@@ -17,5 +17,6 @@ pub mod starmap;
 pub mod system_panel;
 pub mod system_view;
 pub mod tactical_combat;
+pub mod tactical_vfx;
 pub mod tech;
 pub mod turn_report;

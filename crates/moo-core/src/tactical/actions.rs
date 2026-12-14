@@ -190,12 +190,33 @@ pub fn tactical_use_ability(
                     "Ziel-Einheit nicht aktiv.".to_string(),
                 ));
             };
+            let sh_before = battle.units[tidx].current_shields;
+            let from_x = battle.units[idx].x;
+            let from_y = battle.units[idx].y;
+            let to_x = battle.units[tidx].x;
+            let to_y = battle.units[tidx].y;
             battle.units[tidx].current_shields /= 2;
+            let sh_drained = sh_before.saturating_sub(battle.units[tidx].current_shields);
             battle.units[tidx].shield_quadrants =
                 ShieldQuadrants::from_total(battle.units[tidx].current_shields);
             battle.units[tidx].emp_stunned_turns = 1;
             battle.units[idx].has_fired = true;
             battle.units[idx].ability_cooldown = 3;
+            battle.last_shots.push(TacticalShot {
+                from_x,
+                from_y,
+                to_x,
+                to_y,
+                hit: true,
+                damage: sh_drained,
+                is_attacker: true,
+                weapon_kind: WeaponVfxKind::Emp,
+                shield_damage: sh_drained,
+                hull_damage: 0,
+                hit_arc: Some(ShieldArc::Front),
+                destroyed: false,
+                is_crit: false,
+            });
         }
         TacticalAbility::ShieldOvercharge => {
             let add = (battle.units[idx].max_shields / 2).max(4);
@@ -404,16 +425,48 @@ pub fn tactical_end_round(state: &mut GameState) -> Result<Vec<GameEvent>, GameE
                     let hull_dmg = bleed.saturating_sub(battle.units[tidx].armor);
                     battle.units[tidx].current_hp =
                         battle.units[tidx].current_hp.saturating_sub(hull_dmg);
+                    let destroyed = battle.units[tidx].current_hp == 0;
                     if proj.is_attacker {
                         battle.current_round_att_dmg =
                             battle.current_round_att_dmg.saturating_add(abs + hull_dmg);
-                        if battle.units[tidx].current_hp == 0 {
+                        if destroyed {
                             battle.current_round_def_losses += 1;
                             battle
                                 .defender_ships_lost
                                 .push(battle.units[tidx].name.clone());
                         }
                     }
+                    battle.last_shots.push(TacticalShot {
+                        from_x: proj.x,
+                        from_y: proj.y,
+                        to_x: tx,
+                        to_y: ty,
+                        hit: true,
+                        damage: abs + hull_dmg,
+                        is_attacker: proj.is_attacker,
+                        weapon_kind: WeaponVfxKind::Missile,
+                        shield_damage: abs,
+                        hull_damage: hull_dmg,
+                        hit_arc: Some(ShieldArc::Front),
+                        destroyed,
+                        is_crit: false,
+                    });
+                } else {
+                    battle.last_shots.push(TacticalShot {
+                        from_x: tx,
+                        from_y: ty,
+                        to_x: proj.x,
+                        to_y: proj.y,
+                        hit: false,
+                        damage: 0,
+                        is_attacker: !proj.is_attacker,
+                        weapon_kind: WeaponVfxKind::PointDefense,
+                        shield_damage: 0,
+                        hull_damage: 0,
+                        hit_arc: None,
+                        destroyed: false,
+                        is_crit: false,
+                    });
                 }
             } else {
                 surviving_projectiles.push(proj);
@@ -583,6 +636,21 @@ fn resolve_single_shot(
     let roll = rng.gen_range(0..100_u32);
     battle.units[att_idx].has_fired = true;
 
+    let weapon_kind = if battle.units[att_idx].is_starbase
+        || matches!(
+            battle.units[att_idx].hull_id.as_str(),
+            "titan_hull" | "doom_star_hull" | "cruiser_hull"
+        ) {
+        WeaponVfxKind::Plasma
+    } else if matches!(
+        battle.units[att_idx].hull_id.as_str(),
+        "destroyer_hull" | "battleship_hull"
+    ) {
+        WeaponVfxKind::Railgun
+    } else {
+        WeaponVfxKind::Beam
+    };
+
     if roll >= hit_chance {
         battle.last_shots.push(TacticalShot {
             from_x,
@@ -592,6 +660,12 @@ fn resolve_single_shot(
             hit: false,
             damage: 0,
             is_attacker,
+            weapon_kind,
+            shield_damage: 0,
+            hull_damage: 0,
+            hit_arc: None,
+            destroyed: false,
+            is_crit: false,
         });
         return;
     }
@@ -648,6 +722,7 @@ fn resolve_single_shot(
         }
     }
 
+    let destroyed = battle.units[tgt_idx].current_hp == 0;
     battle.last_shots.push(TacticalShot {
         from_x,
         from_y,
@@ -656,6 +731,12 @@ fn resolve_single_shot(
         hit: true,
         damage: total_dmg,
         is_attacker,
+        weapon_kind,
+        shield_damage: absorbed,
+        hull_damage: hull_dmg,
+        hit_arc: Some(hit_arc),
+        destroyed,
+        is_crit: hit_arc == ShieldArc::Rear,
     });
 }
 
