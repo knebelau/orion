@@ -54,7 +54,11 @@ pub(super) fn draw_built_structures_card(
                                     });
                                 })
                                 .response
-                                .on_hover_text(i18n.building_desc(def));
+                                .on_hover_ui(|ui| {
+                                    crate::views::tooltips::draw_building_tooltip(
+                                        ui, def, None, &tip, i18n,
+                                    );
+                                });
                         }
                     }
                 });
@@ -399,13 +403,17 @@ pub(super) fn draw_building_menu_modal(
                     }
                     shown += 1;
 
-                    let turns_text = match engine.estimated_turns_to_build(colony.id, def.cost) {
+                    let est_turns = engine.estimated_turns_to_build(colony.id, def.cost);
+                    let turns_text = match est_turns {
                         Some(turns) => {
                             i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())])
                         }
                         None => "∞".to_string(),
                     };
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                    let effects = building_bonus_summary(def, i18n);
+                    let info_id = egui::Id::new(("m136_bldg_info", &def.id));
+                    let mut show_info = ui.ctx().data(|d| d.get_temp::<bool>(info_id)).unwrap_or(false);
+                    let card_resp = egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             if let Some(tex) = sprites.building(&def.id) {
@@ -438,12 +446,18 @@ pub(super) fn draw_building_menu_modal(
                                 });
                                 ui.small(i18n.building_desc(def));
                                 ui.label(
-                                    RichText::new(building_bonus_summary(def, i18n))
+                                    RichText::new(&effects)
                                         .small()
                                         .color(Color32::from_rgb(135, 210, 175)),
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if layout.is_mobile
+                                    && ui.selectable_label(show_info, RichText::new("i").strong()).clicked()
+                                {
+                                    show_info = !show_info;
+                                    ui.ctx().data_mut(|d| d.insert_temp(info_id, show_info));
+                                }
                                 if is_built {
                                     ui.colored_label(
                                         Color32::from_rgb(120, 225, 150),
@@ -468,6 +482,17 @@ pub(super) fn draw_building_menu_modal(
                                 ));
                             });
                         });
+                        if layout.is_mobile && show_info {
+                            ui.separator();
+                            crate::views::tooltips::draw_building_tooltip(
+                                ui, def, est_turns, &effects, i18n,
+                            );
+                        }
+                    });
+                    card_resp.response.on_hover_ui(|ui| {
+                        crate::views::tooltips::draw_building_tooltip(
+                            ui, def, est_turns, &effects, i18n,
+                        );
                     });
                     ui.add_space(3.0);
                 }
@@ -550,19 +575,23 @@ pub(super) fn draw_ship_menu_modal(
                     if !ship_filter_matches(&design.hull_id, filter) {
                         continue;
                     }
-                    let turns_text = match engine.estimated_turns_to_build(colony.id, design.cost) {
+                    let est_turns = engine.estimated_turns_to_build(colony.id, design.cost);
+                    let turns_text = match est_turns {
                         Some(turns) => {
                             i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())])
                         }
                         None => "∞".to_string(),
                     };
-                    let hull_name = engine.db().hull(&design.hull_id).map_or_else(
+                    let hull_def = engine.db().hull(&design.hull_id);
+                    let hull_name = hull_def.map_or_else(
                         || design.hull_id.as_str().to_string(),
                         |h| i18n.hull_name(h).to_string(),
                     );
                     let speed_str = format!("{:.0}", design.speed);
+                    let info_id = egui::Id::new(("m136_ship_info", design.id.0));
+                    let mut show_info = ui.ctx().data(|d| d.get_temp::<bool>(info_id)).unwrap_or(false);
 
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                    let ship_resp = egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             if let Some(tex) = sprites.ship(&design.hull_id, false) {
@@ -588,6 +617,12 @@ pub(super) fn draw_ship_menu_modal(
                                 ));
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if layout.is_mobile
+                                    && ui.selectable_label(show_info, RichText::new("i").strong()).clicked()
+                                {
+                                    show_info = !show_info;
+                                    ui.ctx().data_mut(|d| d.insert_temp(info_id, show_info));
+                                }
                                 if ui.button("+5").clicked() {
                                     cmd = Some(GameCommand::QueueShipBatch {
                                         colony_id: colony.id,
@@ -607,6 +642,17 @@ pub(super) fn draw_ship_menu_modal(
                                 ));
                             });
                         });
+                        if layout.is_mobile && show_info {
+                            ui.separator();
+                            crate::views::tooltips::draw_ship_tooltip(
+                                ui, design, hull_def, est_turns, i18n,
+                            );
+                        }
+                    });
+                    ship_resp.response.on_hover_ui(|ui| {
+                        crate::views::tooltips::draw_ship_tooltip(
+                            ui, design, hull_def, est_turns, i18n,
+                        );
                     });
                     ui.add_space(3.0);
                 }

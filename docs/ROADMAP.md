@@ -1636,8 +1636,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M136: Aufgeschlüsselte Tooltips & System-Hover-Vorschau
-**Status:** Offen
+## [x] M136: Aufgeschlüsselte Tooltips & System-Hover-Vorschau
+**Status:** Erledigt
 **Ziel:** Jede wichtige Zahl im Spiel ist per Hover sofort nachvollziehbar, und Systeme lassen sich auf der Sternenkarte ohne unnötiges Hineinklicken bewerten.
 
 - **Core (`crates/moo-core` – reine Read-Only-Helper):**

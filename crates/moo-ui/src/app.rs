@@ -554,13 +554,22 @@ impl eframe::App for OrionApp {
                 ui.separator();
 
                 let cr_delta = format!("{:+}", income.credits_per_turn);
-                ui.colored_label(
+                let credits_resp = ui.colored_label(
                     Color32::from_rgb(255, 215, 95),
                     self.i18n.tf(
                         "app.credits",
                         &[("credits", &credits.to_string()), ("delta", &cr_delta)],
                     ),
                 );
+                credits_resp.on_hover_ui(|ui| {
+                    let bd = self.engine.empire_breakdown();
+                    crate::views::tooltips::draw_breakdown_tooltip(
+                        ui,
+                        self.i18n.t("breakdown.title.credits"),
+                        &bd.credits,
+                        &self.i18n,
+                    );
+                });
                 ui.separator();
 
                 let has_blocking = self.engine.has_blocking_events()
@@ -658,15 +667,22 @@ impl eframe::App for OrionApp {
                         ),
                         None => self.i18n.tf("app.research_none", &[("delta", &rp_delta)]),
                     };
-                    if ui
-                        .selectable_label(
-                            self.show_tech_window,
-                            RichText::new(tech_btn_text).color(Color32::from_rgb(110, 200, 255)),
-                        )
-                        .clicked()
-                    {
+                    let tech_resp = ui.selectable_label(
+                        self.show_tech_window,
+                        RichText::new(tech_btn_text).color(Color32::from_rgb(110, 200, 255)),
+                    );
+                    if tech_resp.clicked() {
                         self.show_tech_window = !self.show_tech_window;
                     }
+                    tech_resp.on_hover_ui(|ui| {
+                        let bd = self.engine.empire_breakdown();
+                        crate::views::tooltips::draw_breakdown_tooltip(
+                            ui,
+                            self.i18n.t("breakdown.title.research"),
+                            &bd.research,
+                            &self.i18n,
+                        );
+                    });
 
                     ui.separator();
                     ui.label(self.i18n.tf("app.tax", &[("rate", &tax_rate.to_string())]));

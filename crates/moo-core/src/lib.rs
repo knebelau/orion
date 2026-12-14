@@ -1,6 +1,7 @@
 pub mod achievements;
 pub mod ai;
 pub mod archaeology;
+pub mod breakdown;
 pub mod colony;
 pub mod combat;
 pub mod command;
@@ -32,6 +33,10 @@ pub use archaeology::{
     player_has_science_vessel_in_system, DebrisField, ExcavationSite, OwnedRelic, RelicId,
     DEBRIS_FIELD_DURATION_TURNS, MAX_EXCAVATION_CHAPTERS, RELIC_ACTIVATION_COST,
     RELIC_COOLDOWN_TURNS, SCIENCE_VESSEL_HULL_ID,
+};
+pub use breakdown::{
+    compute_colony_breakdown, compute_empire_breakdown, BreakdownEntry, BreakdownLabel,
+    ColonyBreakdown, EmpireBreakdown, ResourceBreakdown,
 };
 pub use colony::{
     next_terraform_biome, pollution_limit_for_size, BuildQueueItem, BuildTarget, CitizenTier,

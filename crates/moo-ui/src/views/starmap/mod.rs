@@ -815,6 +815,21 @@ pub fn draw_starmap(
     // M130: Umschaltbare Karten-Linsen-Toolbar (1-5) + Legende am unteren Rand
     draw_lens_toolbar(ui.ctx(), camera, i18n, layout.is_mobile);
 
+    // M136: System-Hover-Vorschaukarte für bekannte Systeme (respektiert Fog of War)
+    if !response.dragged() {
+        if let (Some(hov_sys), Some(ptr_pos)) = (hovered_system, hovered_pos) {
+            crate::views::tooltips::draw_system_hover_card(
+                ui.ctx(),
+                engine,
+                sprites,
+                i18n,
+                hov_sys,
+                ptr_pos,
+                rect,
+            );
+        }
+    }
+
     pending_cmd
 }
 

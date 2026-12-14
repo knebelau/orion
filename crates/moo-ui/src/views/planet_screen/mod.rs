@@ -63,7 +63,12 @@ fn modern_card_frame() -> egui::Frame {
         .inner_margin(egui::Margin::same(10))
 }
 
-fn draw_kpi_pill(ui: &mut egui::Ui, text: &str, color: Color32, tooltip: Option<&str>) {
+fn draw_kpi_pill(
+    ui: &mut egui::Ui,
+    text: &str,
+    color: Color32,
+    tooltip: Option<&str>,
+) -> egui::Response {
     let resp = egui::Frame::NONE
         .fill(Color32::from_rgb(20, 29, 48))
         .stroke(egui::Stroke::new(
@@ -77,8 +82,9 @@ fn draw_kpi_pill(ui: &mut egui::Ui, text: &str, color: Color32, tooltip: Option<
         })
         .response;
     if let Some(tip) = tooltip {
-        resp.on_hover_text(tip);
+        resp.clone().on_hover_text(tip);
     }
+    resp
 }
 
 /// Zeichnet den dedizierten Planeten-Screen (Vollbild-Modal über der Galaxie)
@@ -220,30 +226,71 @@ pub fn draw_planet_screen(
                     };
                     let food_str = format!("{:+}", yields.food_net);
                     let cr_str = format!("{:+}", yields.credits);
-                    draw_kpi_pill(
+                    let breakdown = engine.colony_breakdown(colony_id);
+                    let food_resp = draw_kpi_pill(
                         ui,
                         &i18n.tf("colony.yield.food", &[("val", &food_str)]),
                         food_color,
                         None,
                     );
-                    draw_kpi_pill(
+                    if let Some(ref bd) = breakdown {
+                        food_resp.on_hover_ui(|ui| {
+                            crate::views::tooltips::draw_breakdown_tooltip(
+                                ui,
+                                i18n.t("breakdown.title.food"),
+                                &bd.food,
+                                i18n,
+                            );
+                        });
+                    }
+                    let prod_resp = draw_kpi_pill(
                         ui,
                         &i18n.tf("colony.yield.prod", &[("val", &yields.production.to_string())]),
                         Color32::from_rgb(240, 190, 115),
                         None,
                     );
-                    draw_kpi_pill(
+                    if let Some(ref bd) = breakdown {
+                        prod_resp.on_hover_ui(|ui| {
+                            crate::views::tooltips::draw_breakdown_tooltip(
+                                ui,
+                                i18n.t("breakdown.title.production"),
+                                &bd.production,
+                                i18n,
+                            );
+                        });
+                    }
+                    let res_resp = draw_kpi_pill(
                         ui,
                         &i18n.tf("colony.yield.research", &[("val", &yields.research.to_string())]),
                         Color32::from_rgb(125, 200, 255),
                         None,
                     );
-                    draw_kpi_pill(
+                    if let Some(ref bd) = breakdown {
+                        res_resp.on_hover_ui(|ui| {
+                            crate::views::tooltips::draw_breakdown_tooltip(
+                                ui,
+                                i18n.t("breakdown.title.research"),
+                                &bd.research,
+                                i18n,
+                            );
+                        });
+                    }
+                    let cred_resp = draw_kpi_pill(
                         ui,
                         &i18n.tf("colony.yield.credits", &[("val", &cr_str)]),
                         Color32::from_rgb(255, 215, 95),
                         None,
                     );
+                    if let Some(ref bd) = breakdown {
+                        cred_resp.on_hover_ui(|ui| {
+                            crate::views::tooltips::draw_breakdown_tooltip(
+                                ui,
+                                i18n.t("breakdown.title.credits"),
+                                &bd.credits,
+                                i18n,
+                            );
+                        });
+                    }
                     if yields.maintenance > 0 {
                         draw_kpi_pill(
                             ui,

@@ -19,4 +19,5 @@ pub mod system_view;
 pub mod tactical_combat;
 pub mod tactical_vfx;
 pub mod tech;
+pub mod tooltips;
 pub mod turn_report;

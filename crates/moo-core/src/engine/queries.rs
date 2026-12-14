@@ -7,6 +7,18 @@ impl GameEngine {
         self.state.colony_yields(colony_id, &self.db)
     }
 
+    /// Liefert die aufgeschlüsselte Ressourcen-Bilanz einer Kolonie (M136).
+    #[must_use]
+    pub fn colony_breakdown(&self, colony_id: ColonyId) -> Option<ColonyBreakdown> {
+        compute_colony_breakdown(&self.state, colony_id, &self.db)
+    }
+
+    /// Liefert die aufgeschlüsselte Ressourcen-Bilanz des Spieler-Imperiums (M136).
+    #[must_use]
+    pub fn empire_breakdown(&self) -> EmpireBreakdown {
+        compute_empire_breakdown(&self.state, &self.db)
+    }
+
     /// Liefert alle Kolonie-IDs des Spieler-Imperiums in stabiler Reihenfolge.
     #[must_use]
     pub fn player_colony_ids(&self) -> Vec<ColonyId> {
