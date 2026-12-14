@@ -52,7 +52,7 @@ pub fn emblem_icon_button(
     selected: bool,
     icon_color: Color32,
 ) -> bool {
-    let size = Vec2::splat(30.0);
+    let size = Vec2::splat(44.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     let painter = ui.painter();
 
@@ -63,17 +63,17 @@ pub fn emblem_icon_button(
     } else {
         theme::BG_BUTTON
     };
-    painter.rect_filled(rect, 6.0, fill);
+    painter.rect_filled(rect, 8.0, fill);
 
     let border = if selected { theme::ACCENT_CYAN } else { theme::BORDER_SUBTLE };
     painter.rect_stroke(
         rect,
-        6.0,
-        Stroke::new(if selected { 1.5_f32 } else { 1.0_f32 }, border),
+        8.0,
+        Stroke::new(if selected { 1.8_f32 } else { 1.0_f32 }, border),
         StrokeKind::Inside,
     );
 
-    draw_emblem(painter, texture, icon, rect.center(), 22.0, icon_color);
+    draw_emblem(painter, texture, icon, rect.center(), 34.0, icon_color);
     response.clicked()
 }
 

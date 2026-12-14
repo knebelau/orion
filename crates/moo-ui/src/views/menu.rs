@@ -435,15 +435,27 @@ pub fn draw_new_game_setup(
 
                             ui.add_space(10.0);
                             ui.label(RichText::new(i18n.t("setup.emblem")).strong());
+                            ui.add_space(4.0);
+                            let pcol = Color32::from_rgb(
+                                setup.emblem.primary_rgb[0],
+                                setup.emblem.primary_rgb[1],
+                                setup.emblem.primary_rgb[2],
+                            );
                             ui.horizontal_wrapped(|ui| {
-                                let pcol = Color32::from_rgb(
-                                    setup.emblem.primary_rgb[0],
-                                    setup.emblem.primary_rgb[1],
-                                    setup.emblem.primary_rgb[2],
-                                );
                                 let (preview_rect, _) = ui.allocate_exact_size(
-                                    egui::Vec2::splat(30.0),
+                                    egui::Vec2::splat(52.0),
                                     egui::Sense::hover(),
+                                );
+                                ui.painter().rect_filled(
+                                    preview_rect,
+                                    8.0,
+                                    Color32::from_rgb(16, 24, 42),
+                                );
+                                ui.painter().rect_stroke(
+                                    preview_rect,
+                                    8.0,
+                                    egui::Stroke::new(1.5_f32, pcol),
+                                    egui::StrokeKind::Inside,
                                 );
                                 let preview_tex = sprites.emblem(setup.emblem.icon);
                                 crate::views::emblem::draw_emblem(
@@ -451,9 +463,10 @@ pub fn draw_new_game_setup(
                                     preview_tex,
                                     setup.emblem.icon,
                                     preview_rect.center(),
-                                    26.0,
+                                    42.0,
                                     pcol,
                                 );
+                                ui.add_space(6.0);
                                 for icon in moo_core::EmblemIcon::ALL {
                                     let tex = sprites.emblem(icon);
                                     if crate::views::emblem::emblem_icon_button(
@@ -466,7 +479,9 @@ pub fn draw_new_game_setup(
                                         setup.emblem.icon = icon;
                                     }
                                 }
-                                ui.separator();
+                            });
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
                                 for (rgb, label) in [
                                     ([80, 195, 255], "Cyan"),
                                     ([245, 195, 75], "Gold"),

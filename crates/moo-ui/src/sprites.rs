@@ -316,7 +316,7 @@ const EVENT_TRADE: &[u8] = include_bytes!("../../../assets/sprites/events/trade.
 const MENU_GALAXY_BG: &[u8] = include_bytes!("../../../assets/sprites/menu/galaxy_bg.png");
 const MENU_HERO_PLANET: &[u8] = include_bytes!("../../../assets/sprites/menu/hero_planet.png");
 
-// Wappen-Icons (32x32 Pixelart PNGs, 1:1 zu EmblemIcon, M94)
+// Wappen-Icons (64x64 Pixelart PNGs, 1:1 zu EmblemIcon, M94/modernisiert)
 const EMBLEM_ICONS_EMBEDDED: &[(&str, &[u8])] = &[
     ("star", include_bytes!("../../../assets/sprites/emblems/star.png")),
     ("shield", include_bytes!("../../../assets/sprites/emblems/shield.png")),
@@ -767,11 +767,11 @@ mod tests {
             assert_eq!((img.width(), img.height()), (128, 128), "Sonne '{id}' muss 128x128 sein");
         }
 
-        // 100%-Abdeckung: Alle 6 Wappen-Icons sind 32x32 Pixelart-PNGs (M94)!
+        // 100%-Abdeckung: Alle 6 Wappen-Icons sind 64x64 Pixelart-PNGs!
         for &(id, bytes) in EMBLEM_ICONS_EMBEDDED {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
                 .expect("Wappen-PNG muss dekodierbar sein");
-            assert_eq!((img.width(), img.height()), (32, 32), "Wappen '{id}' muss 32x32 sein");
+            assert_eq!((img.width(), img.height()), (64, 64), "Wappen '{id}' muss 64x64 sein");
         }
 
         let events = [EVENT_ANOMALY, EVENT_RUINS, EVENT_DISCOVERY, EVENT_TRADE];
