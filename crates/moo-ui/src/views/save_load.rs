@@ -373,7 +373,7 @@ pub fn draw_save_load_window(
 }
 
 #[cfg(target_arch = "wasm32")]
-fn trigger_browser_json_download(filename: &str, json: &str) -> Result<(), String> {
+pub fn trigger_browser_json_download(filename: &str, json: &str) -> Result<(), String> {
     use wasm_bindgen::JsCast;
 
     let window = web_sys::window().ok_or_else(|| "No browser window".to_string())?;
@@ -400,6 +400,11 @@ fn trigger_browser_json_download(filename: &str, json: &str) -> Result<(), Strin
     anchor.set_download(filename);
     anchor.click();
     let _ = web_sys::Url::revoke_object_url(&url);
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn trigger_browser_json_download(_filename: &str, _json: &str) -> Result<(), String> {
     Ok(())
 }
 

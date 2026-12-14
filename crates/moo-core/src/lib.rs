@@ -16,6 +16,7 @@ pub mod market;
 pub mod megastructures;
 pub mod politics;
 pub mod race;
+pub mod reminders;
 pub mod save;
 pub mod state;
 pub mod tactical;
@@ -108,7 +109,14 @@ pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
     CUSTOM_RACE_POINT_BUDGET,
 };
-pub use save::{SaveFile, CURRENT_SAVE_VERSION};
+pub use reminders::{
+    classify_turn_events, collect_turn_reminders, TurnLogCategory, TurnLogEvent, TurnLogTarget,
+    TurnReminder, TurnReminderKind,
+};
+pub use save::{
+    migrate_save_json, migrate_save_json_with_meta, MigratedSave, SaveError, SaveFile,
+    CURRENT_SAVE_SCHEMA_VERSION, CURRENT_SAVE_VERSION,
+};
 pub use state::{
     ChronicleEntry, EmpireTurnMetrics, ExplorationState, GameResult, GameState, TurnSnapshot,
     VictoryKind, AI_EMPIRE_ID, BASE_DETECTION_RADIUS, BASE_SENSOR_RANGE, MIN_DETECTED_NEIGHBORS,
@@ -213,6 +221,12 @@ impl GameEngine {
     #[must_use]
     pub fn empire_income(&self) -> EmpireIncome {
         self.state.empire_income(&self.db)
+    }
+
+    /// Liefert alle offenen Pflicht- und Hinweis-Aktionen für den Spieler (M129).
+    #[must_use]
+    pub fn turn_reminders(&self) -> Vec<TurnReminder> {
+        collect_turn_reminders(&self.state, &self.db, self.state.empire.id)
     }
 
     /// Erzeugt einen Read-Only-Snapshot aller eigenen Kolonien samt Gesamtsummen für das Empire Ledger (M128).

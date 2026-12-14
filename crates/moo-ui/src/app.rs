@@ -1,7 +1,7 @@
 use egui::{Color32, RichText};
 use moo_core::{
-    ColonyId, CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, PlanetId,
-    SystemId, MAX_TAX_RATE,
+    ColonyId, CombatReportId, DataError, FleetId, GameCommand, GameEngine, GameEvent, GameState,
+    PlanetId, SystemId, TurnLogTarget, TurnReminder, TurnReminderKind, MAX_TAX_RATE,
 };
 
 use crate::{
@@ -18,6 +18,7 @@ use crate::{
         combat_report::draw_combat_report_modal,
         empire_ledger::{draw_empire_ledger_window, EmpireLedgerState, LedgerAction},
         empire_screens::{draw_empire_screens_window, EmpireScreensState},
+        event_ticker::{draw_event_ticker, EventTickerState},
         events::{draw_event_modal, EventLog},
         factions::{draw_factions_window, draw_game_over_modal},
         fleet_view::draw_fleet_view,
@@ -28,7 +29,7 @@ use crate::{
             NewGameSetupState,
         },
         planet_screen::{draw_planet_screen, open_planet_build_modal},
-        save_load::{draw_save_load_window, SaveLoadState},
+        save_load::{draw_save_load_window, trigger_browser_json_download, SaveLoadState},
         ship_designer::{draw_ship_designer_window, ShipDesignerState},
         starmap::{draw_starmap, StarmapCamera},
         system_panel::draw_system_panel,
@@ -118,9 +119,13 @@ pub struct OrionApp {
     active_combat_report: Option<CombatReportId>,
     show_event_log: bool,
     event_log: EventLog,
+    event_ticker: EventTickerState,
+    reminder_cursor: usize,
     turn_report: TurnReportState,
     status_notice: Option<String>,
     status_error: Option<String>,
+    migration_toast: Option<String>,
+    save_error_dialog: Option<(String, String)>,
 }
 
 impl OrionApp {
@@ -129,8 +134,34 @@ impl OrionApp {
         theme::apply_dark_theme(&cc.egui_ctx);
         let mut engine = GameEngine::new(DEFAULT_SEED)?;
         let mut has_started_game = false;
+        let mut migration_toast: Option<String> = None;
+        let mut save_error_dialog: Option<(String, String)> = None;
+        let initial_lang = load_persisted_language(cc.storage);
+        let i18n = I18n::load_embedded(initial_lang);
         if let Some(raw_save) = load_autosave_json(cc.storage) {
-            if engine
+            if raw_save.trim_start().starts_with('{') {
+                match GameState::from_json_with_migration(&raw_save) {
+                    Ok(migrated) => {
+                        if migrated.was_migrated() {
+                            migration_toast = Some(i18n.tf(
+                                "save.migration.toast",
+                                &[("version", &migrated.migrated_to_version.to_string())],
+                            ));
+                        }
+                        if engine
+                            .execute(GameCommand::LoadGame {
+                                serialized_state: raw_save,
+                            })
+                            .is_ok()
+                        {
+                            has_started_game = true;
+                        }
+                    }
+                    Err(err) => {
+                        save_error_dialog = Some((err.to_string(), raw_save));
+                    }
+                }
+            } else if engine
                 .execute(GameCommand::LoadGame {
                     serialized_state: raw_save,
                 })
@@ -140,8 +171,6 @@ impl OrionApp {
             }
         }
         let sprites = SpriteAtlas::load(&cc.egui_ctx);
-        let initial_lang = load_persisted_language(cc.storage);
-        let i18n = I18n::load_embedded(initial_lang);
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
         let mut event_log = EventLog::default();
         event_log.push_game_started(engine.state().seed, engine.state().galaxy.systems.len());
@@ -183,9 +212,13 @@ impl OrionApp {
             active_combat_report: None,
             show_event_log: true,
             event_log,
+            event_ticker: EventTickerState::default(),
+            reminder_cursor: 0,
             turn_report: TurnReportState::default(),
             status_notice: None,
             status_error: None,
+            migration_toast,
+            save_error_dialog,
         })
     }
 
@@ -195,6 +228,26 @@ impl OrionApp {
             GameCommand::NewGame { .. } | GameCommand::NewGameWithConfig { .. }
         );
         let is_load_game = matches!(cmd, GameCommand::LoadGame { .. });
+        if let GameCommand::LoadGame {
+            ref serialized_state,
+        } = cmd
+        {
+            if serialized_state.trim_start().starts_with('{') {
+                match GameState::from_json_with_migration(serialized_state) {
+                    Ok(migrated) if migrated.was_migrated() => {
+                        self.migration_toast = Some(self.i18n.tf(
+                            "save.migration.toast",
+                            &[("version", &migrated.migrated_to_version.to_string())],
+                        ));
+                    }
+                    Err(err) => {
+                        self.save_error_dialog =
+                            Some((err.to_string(), serialized_state.clone()));
+                    }
+                    _ => {}
+                }
+            }
+        }
         let is_end_turn = matches!(cmd, GameCommand::EndTurn);
         let is_tactical_fire = matches!(cmd, GameCommand::TacticalFire { .. });
         let is_torpedo = matches!(
@@ -246,6 +299,8 @@ impl OrionApp {
                     self.active_combat_report = None;
                     self.turn_report.open = false;
                     self.turn_report.entries.clear();
+                    self.event_ticker.clear();
+                    self.reminder_cursor = 0;
                     if is_new_game {
                         self.event_log.clear();
                     }
@@ -253,6 +308,8 @@ impl OrionApp {
                 if is_end_turn {
                     self.turn_report
                         .populate_from_events(&events, &self.engine, &self.i18n);
+                    self.event_ticker.populate(&events, &self.engine);
+                    self.reminder_cursor = 0;
                 }
                 self.event_log.record_events(&events, &self.engine);
                 for event in events {
@@ -431,6 +488,7 @@ impl eframe::App for OrionApp {
 
         let mut open_new_game_setup = false;
         let mut end_turn_clicked = false;
+        let mut jump_to_reminder: Option<TurnReminderKind> = None;
         let mut new_tax_rate: Option<u8> = None;
         let mut toggle_tactical: Option<bool> = None;
         let mut new_language: Option<Language> = None;
@@ -501,19 +559,77 @@ impl eframe::App for OrionApp {
                     || self.engine.state().game_result.is_some()
                     || self.engine.state().active_tactical_combat.is_some()
                     || self.engine.state().active_council.is_some();
-                let end_turn_resp = ui.add_enabled(
-                    !has_blocking,
-                    egui::Button::new(RichText::new(self.i18n.t("app.end_turn")).strong()),
-                );
+                let reminders = self.engine.turn_reminders();
+                let non_blocking_reminders: Vec<&TurnReminder> =
+                    reminders.iter().filter(|r| !r.blocking).collect();
+                if self.reminder_cursor >= non_blocking_reminders.len() {
+                    self.reminder_cursor = 0;
+                }
+                let active_reminder = non_blocking_reminders.get(self.reminder_cursor).copied();
+
                 if has_blocking {
+                    let end_turn_resp = ui.add_enabled(
+                        false,
+                        egui::Button::new(RichText::new(self.i18n.t("app.end_turn")).strong()),
+                    );
                     let reason = if self.engine.state().game_result.is_some() {
                         self.i18n.t("app.end_turn_blocked_game_over")
                     } else {
                         self.i18n.t("app.end_turn_blocked_event")
                     };
                     end_turn_resp.on_disabled_hover_text(reason);
-                } else if end_turn_resp.clicked() {
-                    end_turn_clicked = true;
+                } else if let Some(rem) = active_reminder {
+                    let idle_colonies = non_blocking_reminders
+                        .iter()
+                        .filter(|r| matches!(r.kind, TurnReminderKind::IdleColony { .. }))
+                        .count();
+                    let idle_fleets = non_blocking_reminders
+                        .iter()
+                        .filter(|r| matches!(r.kind, TurnReminderKind::IdleFleet { .. }))
+                        .count();
+                    let label = match &rem.kind {
+                        TurnReminderKind::NoActiveResearch => {
+                            self.i18n.t("reminder.choose_research").to_string()
+                        }
+                        TurnReminderKind::IdleColony { .. } => self.i18n.tf(
+                            "reminder.idle_colony",
+                            &[("count", &idle_colonies.to_string())],
+                        ),
+                        TurnReminderKind::IdleFleet { .. } => self.i18n.tf(
+                            "reminder.idle_fleet",
+                            &[("count", &idle_fleets.to_string())],
+                        ),
+                        TurnReminderKind::BlockingEvent => self.i18n.t("app.end_turn").to_string(),
+                    };
+                    let smart_btn = egui::Button::new(
+                        RichText::new(label)
+                            .strong()
+                            .color(Color32::from_rgb(255, 220, 120)),
+                    )
+                    .fill(Color32::from_rgb(46, 56, 86));
+                    if ui
+                        .add(smart_btn)
+                        .on_hover_text(self.i18n.t("reminder.smart_tooltip"))
+                        .clicked()
+                    {
+                        jump_to_reminder = Some(rem.kind.clone());
+                    }
+                    if ui
+                        .button(RichText::new("⏭").strong())
+                        .on_hover_text(self.i18n.t("reminder.force_end_turn"))
+                        .clicked()
+                    {
+                        end_turn_clicked = true;
+                    }
+                } else {
+                    let end_turn_resp = ui.button(
+                        RichText::new(self.i18n.t("app.end_turn"))
+                            .strong()
+                            .color(Color32::from_rgb(130, 235, 170)),
+                    );
+                    if end_turn_resp.clicked() {
+                        end_turn_clicked = true;
+                    }
                 }
 
                 if layout.is_mobile {
@@ -846,15 +962,35 @@ impl eframe::App for OrionApp {
             self.execute_command(GameCommand::SetTacticalCombatMode { enabled });
         }
 
-        // Tastenkürzel (M21): Space/Enter = Runde beenden, T/D/E/L/F = Fenster umschalten
+        // Tastenkürzel (M21/M129): Shift+Enter = sofort Runde beenden, Enter/Space = nächste Aktion oder Runde, Tab = Reminder wechseln
         if !ctx.wants_keyboard_input() {
             let blocked = self.engine.has_blocking_events()
                 || self.engine.state().game_result.is_some()
                 || self.engine.state().active_tactical_combat.is_some()
                 || self.engine.state().active_council.is_some();
+            let reminders = self.engine.turn_reminders();
+            let non_blocking: Vec<TurnReminderKind> = reminders
+                .into_iter()
+                .filter(|r| !r.blocking)
+                .map(|r| r.kind)
+                .collect();
             ctx.input(|i| {
-                if !blocked && (i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter)) {
+                if !blocked && i.key_pressed(egui::Key::Tab) && !non_blocking.is_empty() {
+                    self.reminder_cursor = (self.reminder_cursor + 1) % non_blocking.len();
+                }
+                if !blocked && i.modifiers.shift && i.key_pressed(egui::Key::Enter) {
                     end_turn_clicked = true;
+                } else if !blocked
+                    && (i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter))
+                {
+                    if let Some(rem) = non_blocking
+                        .get(self.reminder_cursor)
+                        .or_else(|| non_blocking.first())
+                    {
+                        jump_to_reminder = Some(rem.clone());
+                    } else {
+                        end_turn_clicked = true;
+                    }
                 }
                 if i.key_pressed(egui::Key::T) {
                     self.show_tech_window = !self.show_tech_window;
@@ -880,6 +1016,31 @@ impl eframe::App for OrionApp {
             });
         }
 
+        if let Some(rem_kind) = jump_to_reminder {
+            match rem_kind {
+                TurnReminderKind::NoActiveResearch => {
+                    self.show_tech_window = true;
+                }
+                TurnReminderKind::IdleColony {
+                    colony_id,
+                    system_id,
+                    ..
+                } => {
+                    self.selected_system = Some(system_id);
+                    self.open_colony = Some(colony_id);
+                }
+                TurnReminderKind::IdleFleet {
+                    fleet_id,
+                    system_id,
+                    ..
+                } => {
+                    self.selected_system = Some(system_id);
+                    self.selected_fleet = Some(fleet_id);
+                    self.open_fleet_view = Some(fleet_id);
+                }
+                TurnReminderKind::BlockingEvent => {}
+            }
+        }
         if end_turn_clicked {
             self.execute_command(GameCommand::EndTurn);
         }
@@ -1186,6 +1347,33 @@ impl eframe::App for OrionApp {
 
         draw_combat_report_modal(ctx, &self.engine, &self.i18n, &mut self.active_combat_report);
 
+        if let Some(target) =
+            draw_event_ticker(ctx, &self.engine, &self.i18n, &mut self.event_ticker)
+        {
+            match target {
+                TurnLogTarget::Colony(cid) => {
+                    if let Some(col) = self.engine.state().colonies.iter().find(|c| c.id == cid) {
+                        self.selected_system = Some(col.system_id);
+                    }
+                    self.open_colony = Some(cid);
+                }
+                TurnLogTarget::System(sid) => {
+                    self.selected_system = Some(sid);
+                    self.open_system_view = Some(sid);
+                }
+                TurnLogTarget::Fleet(fid) => {
+                    self.selected_fleet = Some(fid);
+                    self.open_fleet_view = Some(fid);
+                }
+                TurnLogTarget::Tech => {
+                    self.show_tech_window = true;
+                }
+                TurnLogTarget::Diplomacy => {
+                    self.show_factions = true;
+                }
+            }
+        }
+
         if let Some(target) = draw_turn_report_modal(ctx, &self.i18n, &mut self.turn_report) {
             match target {
                 TurnReportTarget::Colony(cid) => {
@@ -1210,6 +1398,63 @@ impl eframe::App for OrionApp {
 
         if let Some(event_cmd) = draw_event_modal(ctx, &self.engine, &self.sprites, &self.i18n) {
             self.execute_command(event_cmd);
+        }
+
+        // M131: Dezenter Migrations-Toast & Fehler-Dialog mit Roh-Save-Export
+        if let Some(toast) = self.migration_toast.clone() {
+            let mut dismiss = false;
+            egui::Area::new(egui::Id::new("orion_save_migration_toast"))
+                .anchor(egui::Align2::CENTER_TOP, [0.0, 44.0])
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    egui::Frame::NONE
+                        .fill(Color32::from_rgba_unmultiplied(18, 42, 34, 240))
+                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(80, 220, 150)))
+                        .corner_radius(8.0)
+                        .inner_margin(egui::Margin::symmetric(12, 6))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.colored_label(Color32::from_rgb(130, 245, 180), &toast);
+                                if ui.small_button("×").clicked() {
+                                    dismiss = true;
+                                }
+                            });
+                        });
+                });
+            if dismiss {
+                self.migration_toast = None;
+            }
+        }
+
+        if let Some((err_msg, raw_backup)) = self.save_error_dialog.clone() {
+            let mut close_dialog = false;
+            egui::Window::new(self.i18n.t("save.error.title"))
+                .id(egui::Id::new("orion_save_error_dialog"))
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .collapsible(false)
+                .resizable(false)
+                .max_width(480.0)
+                .show(ctx, |ui| {
+                    ui.colored_label(Color32::from_rgb(255, 130, 120), &err_msg);
+                    ui.add_space(6.0);
+                    ui.weak(self.i18n.t("save.error.backup_hint"));
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button(self.i18n.t("save.error.export_raw")).clicked() {
+                            ctx.copy_text(raw_backup.clone());
+                            let _ = trigger_browser_json_download(
+                                "orion4x-corrupt-backup.json",
+                                &raw_backup,
+                            );
+                        }
+                        if ui.button(self.i18n.t("save.error.close")).clicked() {
+                            close_dialog = true;
+                        }
+                    });
+                });
+            if close_dialog {
+                self.save_error_dialog = None;
+            }
         }
 
         if let Some(game_over_cmd) = draw_game_over_modal(ctx, &self.engine, &self.i18n) {

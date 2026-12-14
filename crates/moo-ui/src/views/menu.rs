@@ -446,6 +446,7 @@ fn setup_option_divider(ui: &mut egui::Ui) {
 
 fn draw_galaxy_settings_card(
     ui: &mut egui::Ui,
+    sprites: &SpriteAtlas,
     i18n: &I18n,
     setup: &mut NewGameSetupState,
     ui_time: f64,
@@ -479,14 +480,47 @@ fn draw_galaxy_settings_card(
 
         setup_option_divider(ui);
         ui.label(RichText::new(i18n.t("setup.galaxy_shape")).strong());
-        ui.add_space(4.0);
+        ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
             for shape in moo_core::GalaxyShape::all() {
                 let key = format!("setup.shape.{}", shape.key());
-                if ui
-                    .selectable_label(setup.galaxy_shape == shape, i18n.t(&key))
-                    .clicked()
-                {
+                let selected = setup.galaxy_shape == shape;
+                let border = if selected {
+                    egui::Stroke::new(2.0_f32, Color32::from_rgb(105, 215, 255))
+                } else {
+                    egui::Stroke::new(1.0_f32, Color32::from_rgb(48, 66, 98))
+                };
+                let fill = if selected {
+                    Color32::from_rgb(24, 44, 72)
+                } else {
+                    Color32::from_rgb(14, 21, 35)
+                };
+                let resp = egui::Frame::NONE
+                    .fill(fill)
+                    .stroke(border)
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(6, 5))
+                    .show(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            if let Some(tex) = sprites.galaxy_shape(shape) {
+                                ui.add(egui::Image::new((tex.id(), egui::vec2(48.0, 48.0))));
+                            }
+                            ui.add_space(2.0);
+                            ui.label(
+                                RichText::new(i18n.t(&key))
+                                    .small()
+                                    .color(if selected {
+                                        Color32::from_rgb(225, 245, 255)
+                                    } else {
+                                        Color32::from_rgb(175, 195, 220)
+                                    }),
+                            );
+                        });
+                    })
+                    .response
+                    .interact(egui::Sense::click());
+                if resp.clicked() {
                     setup.galaxy_shape = shape;
                 }
             }
@@ -973,6 +1007,7 @@ pub fn draw_new_game_setup(
                                     ui.columns(2, |cols| {
                                         draw_galaxy_settings_card(
                                             &mut cols[0],
+                                            sprites,
                                             i18n,
                                             setup,
                                             ui_time,
@@ -988,7 +1023,7 @@ pub fn draw_new_game_setup(
                                 } else {
                                     draw_empire_settings_card(ui, db, sprites, i18n, setup);
                                     ui.add_space(10.0);
-                                    draw_galaxy_settings_card(ui, i18n, setup, ui_time);
+                                    draw_galaxy_settings_card(ui, sprites, i18n, setup, ui_time);
                                 }
 
                                 if let Some(err) = &setup.seed_error {

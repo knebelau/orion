@@ -326,6 +326,30 @@ const EMBLEM_ICONS_EMBEDDED: &[(&str, &[u8])] = &[
     ("gear", include_bytes!("../../../assets/sprites/emblems/gear.png")),
 ];
 
+// Galaxie-Form-Icons (48x48 Pixelart PNGs, 1:1 zu GalaxyShape)
+const GALAXY_SHAPES_EMBEDDED: &[(&str, &[u8])] = &[
+    (
+        "elliptical",
+        include_bytes!("../../../assets/sprites/shapes/elliptical.png"),
+    ),
+    (
+        "spiral2",
+        include_bytes!("../../../assets/sprites/shapes/spiral2.png"),
+    ),
+    (
+        "spiral4",
+        include_bytes!("../../../assets/sprites/shapes/spiral4.png"),
+    ),
+    (
+        "ring",
+        include_bytes!("../../../assets/sprites/shapes/ring.png"),
+    ),
+    (
+        "cluster",
+        include_bytes!("../../../assets/sprites/shapes/cluster.png"),
+    ),
+];
+
 // Sonnen-Sprites (128x128 Pixelart PNGs, 1:1 zu StarType, M95)
 const SUN_SPRITES_EMBEDDED: &[(&str, &[u8])] = &[
     ("blue", include_bytes!("../../../assets/sprites/suns/blue.png")),
@@ -384,6 +408,7 @@ pub struct SpriteAtlas {
     buildings: BTreeMap<String, TextureHandle>,
     race_portraits: BTreeMap<String, TextureHandle>,
     emblems: BTreeMap<String, TextureHandle>,
+    galaxy_shapes: BTreeMap<String, TextureHandle>,
     suns: BTreeMap<String, TextureHandle>,
     nebulae: Vec<TextureHandle>,
     mega_dyson_sphere: Option<TextureHandle>,
@@ -416,6 +441,12 @@ impl SpriteAtlas {
         for &(id, bytes) in EMBLEM_ICONS_EMBEDDED {
             if let Some(tex) = load_png_texture(ctx, &format!("emblem_{id}"), bytes) {
                 emblems.insert(id.to_string(), tex);
+            }
+        }
+        let mut galaxy_shapes = BTreeMap::new();
+        for &(id, bytes) in GALAXY_SHAPES_EMBEDDED {
+            if let Some(tex) = load_png_texture(ctx, &format!("shape_{id}"), bytes) {
+                galaxy_shapes.insert(id.to_string(), tex);
             }
         }
         let mut suns = BTreeMap::new();
@@ -470,6 +501,7 @@ impl SpriteAtlas {
             buildings,
             race_portraits,
             emblems,
+            galaxy_shapes,
             suns,
             nebulae,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
@@ -577,6 +609,12 @@ impl SpriteAtlas {
             moo_core::EmblemIcon::Gear => "gear",
         };
         self.emblems.get(key)
+    }
+
+    /// Liefert das 48x48-Pixelart-Vorschaubild für eine `GalaxyShape`.
+    #[must_use]
+    pub fn galaxy_shape(&self, shape: moo_core::GalaxyShape) -> Option<&TextureHandle> {
+        self.galaxy_shapes.get(shape.key())
     }
 
     /// Liefert eine gecachte organische Nebel-Wolken-Textur (LINEAR, M50).
@@ -772,6 +810,22 @@ mod tests {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
                 .expect("Wappen-PNG muss dekodierbar sein");
             assert_eq!((img.width(), img.height()), (64, 64), "Wappen '{id}' muss 64x64 sein");
+        }
+
+        // 100%-Abdeckung: Alle 5 Galaxie-Formen sind 48x48 Pixelart-PNGs!
+        for shape in moo_core::GalaxyShape::all() {
+            let found = GALAXY_SHAPES_EMBEDDED
+                .iter()
+                .find(|&&(id, _)| id == shape.key())
+                .unwrap_or_else(|| panic!("Fehlendes Galaxie-Form-PNG für '{}'", shape.key()));
+            let img = image::load_from_memory_with_format(found.1, image::ImageFormat::Png)
+                .expect("Galaxie-Form-PNG muss dekodierbar sein");
+            assert_eq!(
+                (img.width(), img.height()),
+                (48, 48),
+                "Galaxie-Form '{}' muss 48x48 sein",
+                shape.key()
+            );
         }
 
         let events = [EVENT_ANOMALY, EVENT_RUINS, EVENT_DISCOVERY, EVENT_TRADE];

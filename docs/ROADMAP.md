@@ -1517,8 +1517,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M129: Intelligenter „Nächste Runde“-Button & Runden-Event-Ticker
-**Status:** Offen
+## [x] M129: Intelligenter „Nächste Runde“-Button & Runden-Event-Ticker
+**Status:** Erledigt
 **Ziel:** Verhindert versehentlich verschenkte Züge und bündelt alle Ereignisse des Rundenwechsels in einer schnellen, anklickbaren Übersicht.
 
 - **Core (`crates/moo-core`):**
@@ -1533,8 +1533,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M130: Politische Grenzen & Karten-Linsen (Map Overlays)
-**Status:** Offen
+## [x] M130: Politische Grenzen & Karten-Linsen (Map Overlays)
+**Status:** Erledigt
 **Ziel:** Macht Territorien, Konfliktzonen und Wirtschaftsströme auf der Sternenkarte auf einen Blick erfassbar.
 
 - **UI (`crates/moo-ui` – Erweiterung Galaxiekarte, kein Umbau in `moo-core`):**
@@ -1550,8 +1550,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M131: Savegame-Schema-Versionierung & Automatische Migration
-**Status:** Offen
+## [x] M131: Savegame-Schema-Versionierung & Automatische Migration
+**Status:** Erledigt
 **Ziel:** Bestehende Spielstände im `localStorage` sowie exportierte JSON-Saves bleiben auch nach neuen Meilensteinen und Datenmodell-Erweiterungen sauber ladbar.
 
 - **Core (`crates/moo-core`):**
@@ -1562,3 +1562,24 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 - **UI (`crates/moo-ui`):**
   - Beim Laden aus `localStorage` oder JSON-Import wird automatisch `migrate_save_json` durchlaufen; bei erfolgreicher Migration erscheint ein dezenter Hinweis-Toast (*„Spielstand auf Version X aktualisiert“*), bei Fehler ein sauberer Dialog mit Export-Option des Roh-Saves zur Sicherung.
 - **Akzeptanzkriterium:** Alte Test-Spielstände aus früheren Schema-Versionen laden ohne Panic ins aktuelle Spiel; `cargo test --workspace` prüft alle Migrationspfade automatisch.
+
+---
+
+## [ ] M132: Architektur-Refactoring & Code-Hygiene (Kein Feature-Change)
+**Status:** Offen
+**Ziel:** Gewachsene Dateien in klare, kleine Module aufteilen, versehentlich ins UI gerutschte Spiellogik zurück nach `moo-core` ziehen und die Codebasis für die kommenden großen Systeme wartbar und agentenfreundlich halten. **Keine neuen Features, 100 % unverändertes Spielverhalten.**
+
+- **Core (`crates/moo-core`):**
+  - **Modularisierung großer Dateien:** Dateien über ~600–800 Zeilen (z. B. `lib.rs`, `state.rs`, `command.rs`, `colony.rs`, `tactical.rs`) in fokussierte Untermodule aufsplitten (`systems/economy.rs`, `systems/research.rs`, `systems/fleet.rs`, `systems/combat.rs`, `commands/`).
+  - **Command-Handler entzerren:** Große `match`-Blöcke in `execute` an dedizierte Sub-Handler pro Domäne delegieren, sodass neue Commands nur noch an einer Stelle ergänzt werden müssen.
+  - **Logik aus dem UI zurückholen:** Alle Berechnungen für Bauzeiten, Netto-Erträge, Unterhalt, Reichweiten oder Kampf-Vorschauen als reine Read-Only-Helper in `moo-core` bereitstellen (wichtig für `moo-sim`).
+  - **Daten-Hygiene:** Eventuelle hardcoded IDs, Gebäudewerte, Tech-Namen oder Balance-Konstanten im Rust-Code identifizieren und sauber in `assets/data/*.ron` / `*.json` auslagern.
+- **UI (`crates/moo-ui`):**
+  - **Views sauber trennen:** Große UI-Dateien (z. B. `app.rs`, `planet_screen.rs`) in schlanke View-Module (`views/galaxy.rs`, `views/system.rs`, `views/colony.rs`, `views/fleet.rs`, `views/combat.rs`, `views/menu.rs`) und wiederverwendbare Widgets (`widgets/`) aufteilen.
+  - **Strikte Trennung:** `moo-ui` liest nur noch State/View-Models aus `moo-core` und feuert `GameCommand`s – keinerlei eigene Regel- oder Wirtschaftsmathematik mehr im UI.
+  - **Asset- & i18n-Check:** Verwaiste UI-Strings, ungenutzte `i18n`-Keys oder doppelte Sprite-Ladelogik bereinigen.
+- **Qualitätssicherung & Akzeptanzkriterium:**
+  - `cargo clippy --workspace --all-targets -- -D warnings` läuft ohne eine einzige Warnung durch.
+  - `cargo fmt --all -- --check` ist grün.
+  - **Verhaltens-Garantie:** Alle bestehenden Unit-Tests (`cargo test --workspace`) sowie ein bestehender Savegame-Load-Test laufen unverändert grün; `cargo check --target wasm32-unknown-unknown` und `trunk build --release` bauen fehlerfrei.
+  - Keine einzelne `.rs`-Datei im Workspace überschreitet ohne triftigen Grund ~600–800 Zeilen.
