@@ -1528,5 +1528,22 @@
   "tooltip.cost": "Custo",
   "tooltip.build_time": "Tempo",
   "tooltip.upkeep": "Manutenção",
-  "tooltip.effects": "Efeitos"
+  "tooltip.effects": "Efeitos",
+  "shortcuts.btn_tooltip": "Atalhos de teclado e mouse (F1)",
+  "shortcuts.title": "Atalhos de teclado e mouse",
+  "shortcuts.section.general": "Geral e navegação",
+  "shortcuts.section.map": "Mapa estelar e câmera",
+  "shortcuts.section.mouse": "Controles do mouse",
+  "shortcuts.enter_space": "Próxima ação / Encerrar turno",
+  "shortcuts.shift_enter": "Encerrar turno imediatamente",
+  "shortcuts.tab": "Alternar entre lembretes abertos",
+  "shortcuts.esc": "Fechar janela superior / voltar um nível",
+  "shortcuts.num_1_5": "Telas: Galáxia, Colônias, Frotas, Pesquisa, Diplomacia",
+  "shortcuts.alt_1_5": "Alternar lentes do mapa",
+  "shortcuts.f1": "Abrir/fechar esta ajuda de atalhos",
+  "shortcuts.wasd": "Mover o mapa galáctico",
+  "shortcuts.zoom": "Aproximar / afastar",
+  "shortcuts.home": "Centralizar câmera no planeta natal",
+  "shortcuts.double_click": "Abrir sistema (ou colônia única)",
+  "shortcuts.right_click": "Cancelar modo ativo / limpar seleção"
 }

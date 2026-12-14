@@ -1652,8 +1652,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M137: Tastatur-Shortcuts, Maus-Komfort & UX-Feinschliff
-**Status:** Offen
+## [x] M137: Tastatur-Shortcuts, Maus-Komfort & UX-Feinschliff
+**Status:** Erledigt
 **Ziel:** Deutlich schnellere und flüssigere Bedienung für Desktop- und Power-User bei gleichzeitig sauberem Touch-Fallback.
 
 - **UI (`crates/moo-ui`):**

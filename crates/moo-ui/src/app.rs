@@ -107,6 +107,8 @@ pub struct OrionApp {
     show_factions: bool,
     show_save_load: bool,
     show_codex: bool,
+    show_shortcuts_help: bool,
+    last_end_turn_hotkey_time: f64,
     tutorial_dismissed: bool,
     codex_state: CodexState,
     show_mobile_menu: bool,
@@ -203,6 +205,8 @@ impl OrionApp {
             show_factions: false,
             show_save_load: false,
             show_codex: false,
+            show_shortcuts_help: false,
+            last_end_turn_hotkey_time: -10.0,
             tutorial_dismissed: false,
             codex_state: CodexState::default(),
             show_mobile_menu: false,
@@ -223,6 +227,103 @@ impl OrionApp {
             migration_toast,
             save_error_dialog,
         })
+    }
+
+    /// Prüft, ob aktuell ein Modal, Overlay oder eine Unteransicht über der Galaxiekarte offen ist (M137).
+    fn has_open_modal_or_subview(&self) -> bool {
+        self.show_shortcuts_help
+            || self.pending_colonize.is_some()
+            || self.active_combat_report.is_some()
+            || self.turn_report.open
+            || self.show_codex
+            || self.show_save_load
+            || self.show_ship_designer
+            || self.show_leaders
+            || self.show_market
+            || self.show_factions
+            || self.show_tech_window
+            || self.show_empire_ledger
+            || self.show_empire_screens
+            || self.open_fleet_view.is_some()
+            || self.open_colony.is_some()
+            || self.open_system_view.is_some()
+    }
+
+    /// Schließt alle Haupt-Screen-Overlays (für Schnellwechsel `1`-`5`, M137).
+    fn close_all_main_screens(&mut self) {
+        self.show_shortcuts_help = false;
+        self.show_codex = false;
+        self.show_save_load = false;
+        self.show_ship_designer = false;
+        self.show_leaders = false;
+        self.show_market = false;
+        self.show_factions = false;
+        self.show_tech_window = false;
+        self.show_empire_ledger = false;
+        self.show_empire_screens = false;
+        self.open_fleet_view = None;
+        self.open_colony = None;
+        self.open_system_view = None;
+    }
+
+    /// Schließt genau die oberste geöffnete Ebene (Build-Modal -> Planet -> System -> Galaxie) (M137).
+    fn close_topmost_overlay(&mut self, ctx: &egui::Context) -> bool {
+        if self.show_shortcuts_help {
+            self.show_shortcuts_help = false;
+            return true;
+        }
+        if self.pending_colonize.is_some() {
+            self.pending_colonize = None;
+            return true;
+        }
+        if self.active_combat_report.is_some() {
+            self.active_combat_report = None;
+            return true;
+        }
+        if self.turn_report.open {
+            self.turn_report.open = false;
+            return true;
+        }
+        for flag in [
+            &mut self.show_codex,
+            &mut self.show_save_load,
+            &mut self.show_ship_designer,
+            &mut self.show_leaders,
+            &mut self.show_market,
+            &mut self.show_factions,
+            &mut self.show_tech_window,
+            &mut self.show_empire_ledger,
+            &mut self.show_empire_screens,
+        ] {
+            if *flag {
+                *flag = false;
+                return true;
+            }
+        }
+        if self.open_fleet_view.is_some() {
+            self.open_fleet_view = None;
+            return true;
+        }
+        if self.open_colony.is_some() {
+            if crate::views::planet_screen::close_planet_build_modal(ctx) {
+                return true;
+            }
+            self.open_colony = None;
+            return true;
+        }
+        if self.open_system_view.is_some() {
+            self.open_system_view = None;
+            return true;
+        }
+        if self.selected_fleet.is_some() {
+            self.selected_fleet = None;
+            return true;
+        }
+        if self.selected_system.is_some() {
+            self.selected_system = None;
+            return true;
+        }
+        false
     }
 
     fn execute_command(&mut self, cmd: GameCommand) {
@@ -782,6 +883,17 @@ impl eframe::App for OrionApp {
                         self.camera.reset();
                     }
 
+                    if ui
+                        .selectable_label(
+                            self.show_shortcuts_help,
+                            RichText::new("?").strong(),
+                        )
+                        .on_hover_text(self.i18n.t("shortcuts.btn_tooltip"))
+                        .clicked()
+                    {
+                        self.show_shortcuts_help = !self.show_shortcuts_help;
+                    }
+
                     ui.separator();
                     let audio_label = if self.audio.muted {
                         self.i18n.t("app.audio.off")
@@ -928,6 +1040,14 @@ impl eframe::App for OrionApp {
                         self.show_codex = !self.show_codex;
                         self.show_mobile_menu = false;
                     }
+                    if ui
+                        .selectable_label(self.show_shortcuts_help, "?")
+                        .on_hover_text(self.i18n.t("shortcuts.btn_tooltip"))
+                        .clicked()
+                    {
+                        self.show_shortcuts_help = !self.show_shortcuts_help;
+                        self.show_mobile_menu = false;
+                    }
                     if ui.button(self.i18n.t("app.new_game")).clicked() {
                         open_new_game_setup = true;
                         self.show_mobile_menu = false;
@@ -993,7 +1113,7 @@ impl eframe::App for OrionApp {
             self.execute_command(GameCommand::SetTacticalCombatMode { enabled });
         }
 
-        // Tastenkürzel (M21/M129): Shift+Enter = sofort Runde beenden, Enter/Space = nächste Aktion oder Runde, Tab = Reminder wechseln
+        // Globale Tastenkürzel (M21/M129/M137) — automatisch deaktiviert während Texteingabe aktiv ist.
         if !ctx.wants_keyboard_input() {
             let blocked = self.engine.has_blocking_events()
                 || self.engine.state().game_result.is_some()
@@ -1005,14 +1125,64 @@ impl eframe::App for OrionApp {
                 .filter(|r| !r.blocking)
                 .map(|r| r.kind)
                 .collect();
+
+            let mut esc_pressed = false;
+            let mut f1_pressed = false;
+            let mut screen_hotkey: Option<u8> = None;
+
             ctx.input(|i| {
+                let now = i.time;
+                // Frische, nicht-wiederholte Tastenanschläge für Rundenwechsel (Schutz vor Doppel-Trigger, M137)
+                let fresh_key = |target: egui::Key| -> bool {
+                    i.events.iter().any(|ev| {
+                        matches!(
+                            ev,
+                            egui::Event::Key {
+                                key,
+                                pressed: true,
+                                repeat: false,
+                                ..
+                            } if *key == target
+                        )
+                    })
+                };
+                let end_turn_cooldown_ok = (now - self.last_end_turn_hotkey_time) >= 0.35;
+
+                if i.key_pressed(egui::Key::F1) {
+                    f1_pressed = true;
+                }
+                if i.key_pressed(egui::Key::Escape) {
+                    esc_pressed = true;
+                }
+
+                // 1-5 (ohne Alt): Haupt-Screens (Galaxie, Kolonien, Flotten, Forschung, Diplomatie) (M137)
+                if !i.modifiers.alt && !i.modifiers.ctrl && !i.modifiers.command {
+                    if i.key_pressed(egui::Key::Num1) {
+                        screen_hotkey = Some(1);
+                    } else if i.key_pressed(egui::Key::Num2) {
+                        screen_hotkey = Some(2);
+                    } else if i.key_pressed(egui::Key::Num3) {
+                        screen_hotkey = Some(3);
+                    } else if i.key_pressed(egui::Key::Num4) {
+                        screen_hotkey = Some(4);
+                    } else if i.key_pressed(egui::Key::Num5) {
+                        screen_hotkey = Some(5);
+                    }
+                }
+
                 if !blocked && i.key_pressed(egui::Key::Tab) && !non_blocking.is_empty() {
                     self.reminder_cursor = (self.reminder_cursor + 1) % non_blocking.len();
                 }
-                if !blocked && i.modifiers.shift && i.key_pressed(egui::Key::Enter) {
+                if !blocked
+                    && end_turn_cooldown_ok
+                    && i.modifiers.shift
+                    && fresh_key(egui::Key::Enter)
+                {
                     end_turn_clicked = true;
+                    self.last_end_turn_hotkey_time = now;
                 } else if !blocked
-                    && (i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter))
+                    && end_turn_cooldown_ok
+                    && (fresh_key(egui::Key::Space) || fresh_key(egui::Key::Enter))
                 {
                     if let Some(rem) = non_blocking
                         .get(self.reminder_cursor)
@@ -1022,11 +1192,12 @@ impl eframe::App for OrionApp {
                     } else {
                         end_turn_clicked = true;
                     }
+                    self.last_end_turn_hotkey_time = now;
                 }
                 if i.key_pressed(egui::Key::T) {
                     self.show_tech_window = !self.show_tech_window;
                 }
-                if i.key_pressed(egui::Key::D) {
+                if i.key_pressed(egui::Key::B) {
                     self.show_ship_designer = !self.show_ship_designer;
                 }
                 if i.key_pressed(egui::Key::E) {
@@ -1045,6 +1216,28 @@ impl eframe::App for OrionApp {
                     self.show_codex = !self.show_codex;
                 }
             });
+
+            if f1_pressed {
+                self.show_shortcuts_help = !self.show_shortcuts_help;
+            }
+            if esc_pressed {
+                self.close_topmost_overlay(ctx);
+            }
+            if let Some(slot) = screen_hotkey {
+                self.close_all_main_screens();
+                match slot {
+                    1 => {} // Galaxie (alle Overlays geschlossen)
+                    2 => self.show_empire_ledger = true,
+                    3 => {
+                        self.empire_screens.active_tab =
+                            crate::views::empire_screens::EmpireTab::Fleets;
+                        self.show_empire_screens = true;
+                    }
+                    4 => self.show_tech_window = true,
+                    5 => self.show_factions = true,
+                    _ => {}
+                }
+            }
         }
 
         if let Some(rem_kind) = jump_to_reminder {
@@ -1191,6 +1384,7 @@ impl eframe::App for OrionApp {
         }
 
         let prev_selected = self.selected_system;
+        let map_hotkeys_enabled = !self.has_open_modal_or_subview();
         let mut map_cmd = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -1204,7 +1398,9 @@ impl eframe::App for OrionApp {
                     &mut self.selected_system,
                     &mut self.selected_fleet,
                     &mut self.open_system_view,
+                    &mut self.open_colony,
                     &mut self.open_fleet_view,
+                    map_hotkeys_enabled,
                 );
             });
 
@@ -1556,6 +1752,12 @@ impl eframe::App for OrionApp {
             &self.i18n,
             &mut self.codex_state,
             &mut self.show_codex,
+        );
+
+        crate::views::shortcuts_help::draw_shortcuts_help_modal(
+            ctx,
+            &self.i18n,
+            &mut self.show_shortcuts_help,
         );
     }
 }

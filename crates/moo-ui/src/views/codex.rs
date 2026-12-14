@@ -132,11 +132,6 @@ pub fn draw_codex_window(
         return;
     }
 
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *open = false;
-        return;
-    }
-
     let layout = UiLayout::from_ctx(ctx);
     let win_size = layout.modal_size(840.0, 600.0);
 

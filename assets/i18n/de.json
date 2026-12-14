@@ -1528,5 +1528,22 @@
   "tooltip.cost": "Kosten",
   "tooltip.build_time": "Bauzeit",
   "tooltip.upkeep": "Unterhalt",
-  "tooltip.effects": "Effekte"
+  "tooltip.effects": "Effekte",
+  "shortcuts.btn_tooltip": "Tastatur- & Maus-Shortcuts (F1)",
+  "shortcuts.title": "Tastatur- & Maus-Shortcuts",
+  "shortcuts.section.general": "Allgemein & Navigation",
+  "shortcuts.section.map": "Sternenkarte & Kamera",
+  "shortcuts.section.mouse": "Maus-Bedienung",
+  "shortcuts.enter_space": "Nächste Aktion / Nächste Runde",
+  "shortcuts.shift_enter": "Runde sofort beenden",
+  "shortcuts.tab": "Durch offene Hinweise schalten",
+  "shortcuts.esc": "Oberstes Fenster schließen / Ebene zurück",
+  "shortcuts.num_1_5": "Haupt-Screens: Galaxie, Kolonien, Flotten, Forschung, Diplomatie",
+  "shortcuts.alt_1_5": "Karten-Linsen umschalten (Standard bis Sensoren)",
+  "shortcuts.f1": "Diese Shortcut-Hilfe öffnen/schließen",
+  "shortcuts.wasd": "Galaxiekarte verschieben",
+  "shortcuts.zoom": "Hinein- / Herauszoomen",
+  "shortcuts.home": "Kamera sanft auf Heimatwelt zentrieren",
+  "shortcuts.double_click": "System-Ansicht (oder einzige Kolonie) direkt öffnen",
+  "shortcuts.right_click": "Aktiven Modus abbrechen / Auswahl aufheben"
 }

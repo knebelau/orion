@@ -49,11 +49,6 @@ pub fn draw_fleet_view(
 ) -> Option<GameCommand> {
     let focus_fleet_id = (*open_fleet)?;
 
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *open_fleet = None;
-        return None;
-    }
-
     let state = engine.state();
     let Some(focus_fleet) = state.fleet(focus_fleet_id) else {
         *open_fleet = None;

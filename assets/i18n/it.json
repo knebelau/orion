@@ -1528,5 +1528,22 @@
   "tooltip.cost": "Costo",
   "tooltip.build_time": "Tempo",
   "tooltip.upkeep": "Manutenzione",
-  "tooltip.effects": "Effetti"
+  "tooltip.effects": "Effetti",
+  "shortcuts.btn_tooltip": "Scorciatoie tastiera e mouse (F1)",
+  "shortcuts.title": "Scorciatoie tastiera e mouse",
+  "shortcuts.section.general": "Generale e navigazione",
+  "shortcuts.section.map": "Mappa stellare e telecamera",
+  "shortcuts.section.mouse": "Controlli del mouse",
+  "shortcuts.enter_space": "Prossima azione / Fine turno",
+  "shortcuts.shift_enter": "Termina turno immediatamente",
+  "shortcuts.tab": "Scorri gli avvisi aperti",
+  "shortcuts.esc": "Chiudi finestra superiore / torna indietro",
+  "shortcuts.num_1_5": "Schermate: Galassia, Colonie, Flotte, Ricerca, Diplomazia",
+  "shortcuts.alt_1_5": "Cambia lenti della mappa",
+  "shortcuts.f1": "Apri/chiudi questa guida scorciatoie",
+  "shortcuts.wasd": "Sposta la mappa galattica",
+  "shortcuts.zoom": "Ingrandisci / rimpicciolisci",
+  "shortcuts.home": "Centra telecamera sul pianeta natale",
+  "shortcuts.double_click": "Apri vista sistema (o colonia unica)",
+  "shortcuts.right_click": "Annulla modalità attiva / deseleziona"
 }

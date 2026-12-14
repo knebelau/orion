@@ -1528,5 +1528,22 @@
   "tooltip.cost": "Coût",
   "tooltip.build_time": "Durée",
   "tooltip.upkeep": "Entretien",
-  "tooltip.effects": "Effets"
+  "tooltip.effects": "Effets",
+  "shortcuts.btn_tooltip": "Raccourcis clavier et souris (F1)",
+  "shortcuts.title": "Raccourcis clavier et souris",
+  "shortcuts.section.general": "Général et navigation",
+  "shortcuts.section.map": "Carte stellaire et caméra",
+  "shortcuts.section.mouse": "Commandes souris",
+  "shortcuts.enter_space": "Action suivante / Fin de tour",
+  "shortcuts.shift_enter": "Terminer le tour immédiatement",
+  "shortcuts.tab": "Parcourir les rappels ouverts",
+  "shortcuts.esc": "Fermer la fenêtre active / revenir en arrière",
+  "shortcuts.num_1_5": "Écrans : Galaxie, Colonies, Flottes, Recherche, Diplomatie",
+  "shortcuts.alt_1_5": "Changer de filtre de carte",
+  "shortcuts.f1": "Afficher/masquer cette aide",
+  "shortcuts.wasd": "Déplacer la carte galactique",
+  "shortcuts.zoom": "Zoomer / dézoomer",
+  "shortcuts.home": "Centrer la caméra sur le monde natal",
+  "shortcuts.double_click": "Ouvrir le système (ou colonie unique)",
+  "shortcuts.right_click": "Annuler le mode actif / désélectionner"
 }

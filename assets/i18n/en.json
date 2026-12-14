@@ -1528,5 +1528,22 @@
   "tooltip.cost": "Cost",
   "tooltip.build_time": "Build Time",
   "tooltip.upkeep": "Upkeep",
-  "tooltip.effects": "Effects"
+  "tooltip.effects": "Effects",
+  "shortcuts.btn_tooltip": "Keyboard & Mouse Shortcuts (F1)",
+  "shortcuts.title": "Keyboard & Mouse Shortcuts",
+  "shortcuts.section.general": "General & Navigation",
+  "shortcuts.section.map": "Starmap & Camera",
+  "shortcuts.section.mouse": "Mouse Controls",
+  "shortcuts.enter_space": "Next action / End turn",
+  "shortcuts.shift_enter": "Force end turn immediately",
+  "shortcuts.tab": "Cycle through open reminders",
+  "shortcuts.esc": "Close topmost modal / go back one level",
+  "shortcuts.num_1_5": "Main screens: Galaxy, Colonies, Fleets, Research, Diplomacy",
+  "shortcuts.alt_1_5": "Switch map lenses (Standard to Sensors)",
+  "shortcuts.f1": "Toggle this shortcut help overlay",
+  "shortcuts.wasd": "Pan galaxy map",
+  "shortcuts.zoom": "Zoom in / out",
+  "shortcuts.home": "Smoothly center camera on homeworld",
+  "shortcuts.double_click": "Open system view (or single colony directly)",
+  "shortcuts.right_click": "Cancel active mode / clear selection"
 }

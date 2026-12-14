@@ -17,11 +17,6 @@ pub fn draw_tech_window(
         return None;
     }
 
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *open = false;
-        return None;
-    }
-
     let mut command = None;
     let layout = UiLayout::from_ctx(ctx);
     let size = layout.modal_size(920.0, 620.0);

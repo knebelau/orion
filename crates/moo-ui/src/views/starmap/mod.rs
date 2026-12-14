@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use moo_core::{
-    Biome, DiplomaticStance, EmpireId, ExplorationState, FleetId, FleetStatus, GameCommand,
-    GameEngine, GameState, ResourceDeposit, StarType, SystemId, BASE_SENSOR_RANGE, JUMP_GATE_ID,
+    Biome, ColonyId, DiplomaticStance, EmpireId, ExplorationState, FleetId, FleetStatus,
+    GameCommand, GameEngine, GameState, ResourceDeposit, StarType, SystemId, BASE_SENSOR_RANGE,
+    JUMP_GATE_ID,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
@@ -31,7 +32,9 @@ pub fn draw_starmap(
     selected: &mut Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
     open_system_view: &mut Option<SystemId>,
+    open_colony: &mut Option<ColonyId>,
     open_fleet_view: &mut Option<FleetId>,
+    map_hotkeys_enabled: bool,
 ) -> Option<GameCommand> {
     let mut pending_cmd = None;
     let state = engine.state();
@@ -57,22 +60,42 @@ pub fn draw_starmap(
         }
     }
 
-    // Escape bricht aktive Flotten-Zielwahl ab; Hotkeys 1-5 schalten Karten-Linsen um (M130); H/Home zentriert Heimatwelt (M135).
-    if selected_fleet.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *selected_fleet = None;
-    }
-    if !ui.ctx().wants_keyboard_input() {
+    // M137: Tastatur-Steuerung auf der Galaxiekarte (WASD/Pfeiltasten Pan, +/- Zoom, H/Pos1 Heimatwelt, Alt+1-5 Linsen).
+    if map_hotkeys_enabled && !ui.ctx().wants_keyboard_input() {
+        let mut pan_dir = Vec2::ZERO;
+        let mut zoom_in = false;
+        let mut zoom_out = false;
         ui.input(|i| {
-            if i.key_pressed(egui::Key::Num1) {
-                camera.lens = MapLens::Standard;
-            } else if i.key_pressed(egui::Key::Num2) {
-                camera.lens = MapLens::Diplomacy;
-            } else if i.key_pressed(egui::Key::Num3) {
-                camera.lens = MapLens::TradePiracy;
-            } else if i.key_pressed(egui::Key::Num4) {
-                camera.lens = MapLens::Resources;
-            } else if i.key_pressed(egui::Key::Num5) {
-                camera.lens = MapLens::RangeSensors;
+            if i.modifiers.alt {
+                if i.key_pressed(egui::Key::Num1) {
+                    camera.lens = MapLens::Standard;
+                } else if i.key_pressed(egui::Key::Num2) {
+                    camera.lens = MapLens::Diplomacy;
+                } else if i.key_pressed(egui::Key::Num3) {
+                    camera.lens = MapLens::TradePiracy;
+                } else if i.key_pressed(egui::Key::Num4) {
+                    camera.lens = MapLens::Resources;
+                } else if i.key_pressed(egui::Key::Num5) {
+                    camera.lens = MapLens::RangeSensors;
+                }
+            }
+            if i.key_down(egui::Key::W) || i.key_down(egui::Key::ArrowUp) {
+                pan_dir.y -= 1.0;
+            }
+            if i.key_down(egui::Key::S) || i.key_down(egui::Key::ArrowDown) {
+                pan_dir.y += 1.0;
+            }
+            if i.key_down(egui::Key::A) || i.key_down(egui::Key::ArrowLeft) {
+                pan_dir.x -= 1.0;
+            }
+            if i.key_down(egui::Key::D) || i.key_down(egui::Key::ArrowRight) {
+                pan_dir.x += 1.0;
+            }
+            if i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals) {
+                zoom_in = true;
+            }
+            if i.key_pressed(egui::Key::Minus) {
+                zoom_out = true;
             }
             if i.key_pressed(egui::Key::H) || i.key_pressed(egui::Key::Home) {
                 if let Some(home_col) = state.colonies.iter().find(|c| c.owner == state.empire.id) {
@@ -81,6 +104,19 @@ pub fn draw_starmap(
                 }
             }
         });
+        if pan_dir != Vec2::ZERO {
+            let pan_speed_px = 460.0_f32;
+            let step = pan_dir.normalized() * (pan_speed_px * dt.clamp(0.0, 0.05) / camera.zoom);
+            camera.cancel_animation();
+            camera.center += step;
+            ui.ctx().request_repaint();
+        }
+        if zoom_in {
+            camera.smooth_zoom_by(1.18, galaxy, rect);
+        }
+        if zoom_out {
+            camera.smooth_zoom_by(0.84, galaxy, rect);
+        }
     }
 
     // Pan per Maus-Drag (bricht laufende Kamera-Animation sofort ab).
@@ -144,8 +180,27 @@ pub fn draw_starmap(
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
 
-    // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst Flotten-Icon oder System anklicken.
-    if response.clicked() {
+    // Doppelklick auf einen erkundeten Stern öffnet direkt System-Ansicht (bei genau einer eigenen Kolonie direkt Planeten-Screen) (M137).
+    if response.double_clicked() && selected_fleet.is_none() {
+        if let Some(click_pos) = response.interact_pointer_pos() {
+            if let Some(sys_id) = pick_system(state, camera, rect, click_pos, click_radius) {
+                *selected = Some(sys_id);
+                if state.is_explored(sys_id) {
+                    *open_system_view = Some(sys_id);
+                    let player_cols: Vec<ColonyId> = state
+                        .colonies
+                        .iter()
+                        .filter(|c| c.system_id == sys_id && c.owner == state.empire.id)
+                        .map(|c| c.id)
+                        .collect();
+                    if player_cols.len() == 1 {
+                        *open_colony = Some(player_cols[0]);
+                    }
+                }
+            }
+        }
+    } else if response.clicked() {
+        // Einfachklick: im Zielwahl-Modus Flotte schicken, sonst Flotten-Icon öffnen oder Stern selektieren.
         if let Some(click_pos) = response.interact_pointer_pos() {
             if let Some(fleet_id) = *selected_fleet {
                 let clicked_sys = pick_system(state, camera, rect, click_pos, click_radius);
@@ -165,27 +220,16 @@ pub fn draw_starmap(
             } else {
                 let clicked_sys = pick_system(state, camera, rect, click_pos, click_radius);
                 *selected = clicked_sys;
-                if let Some(sys_id) = clicked_sys {
-                    if state.is_explored(sys_id) {
-                        *open_system_view = Some(sys_id);
-                    }
-                }
             }
         }
     }
 
-    // Rechtsklick mit aktiver Flotte schickt sie ebenfalls direkt zum angeklickten System.
+    // M137: Rechtsklick bricht aktive Modi ab (Flotten-Bewegungsmodus) oder hebt die aktuelle Auswahl auf.
     if response.secondary_clicked() {
-        if let (Some(fleet_id), Some(click_pos)) = (*selected_fleet, response.interact_pointer_pos())
-        {
-            if let Some(target_system) = pick_system(state, camera, rect, click_pos, click_radius)
-            {
-                pending_cmd = Some(GameCommand::MoveFleet {
-                    fleet_id,
-                    target_system,
-                });
-                *selected_fleet = None;
-            }
+        if selected_fleet.is_some() {
+            *selected_fleet = None;
+        } else {
+            *selected = None;
         }
     }
 

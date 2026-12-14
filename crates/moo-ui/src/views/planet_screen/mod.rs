@@ -87,6 +87,20 @@ fn draw_kpi_pill(
     resp
 }
 
+/// Schließt ein offenes Gebäude-/Schiffs-Baumenü im Planeten-Screen (M137 Esc-Hierarchie).
+pub fn close_planet_build_modal(ctx: &egui::Context) -> bool {
+    let modal_id = egui::Id::new("planet_screen_active_build_modal");
+    let active: PlanetBuildModal = ctx
+        .data(|d| d.get_temp::<PlanetBuildModal>(modal_id))
+        .unwrap_or(PlanetBuildModal::None);
+    if active != PlanetBuildModal::None {
+        ctx.data_mut(|d| d.insert_temp(modal_id, PlanetBuildModal::None));
+        true
+    } else {
+        false
+    }
+}
+
 /// Zeichnet den dedizierten Planeten-Screen (Vollbild-Modal über der Galaxie)
 /// für eine eigene Kolonie. Enthält keine Spiellogik – sendet `GameCommand`s zurück.
 pub fn draw_planet_screen(
@@ -102,16 +116,6 @@ pub fn draw_planet_screen(
     let mut active_modal: PlanetBuildModal = ctx
         .data(|d| d.get_temp::<PlanetBuildModal>(modal_id))
         .unwrap_or(PlanetBuildModal::None);
-
-    // Escape schließt zuerst ein offenes Baumenü-Overlay, sonst den Planeten-Screen.
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        if active_modal != PlanetBuildModal::None {
-            ctx.data_mut(|d| d.insert_temp(modal_id, PlanetBuildModal::None));
-            return None;
-        }
-        *open_colony = None;
-        return None;
-    }
 
     let Some(colony) = engine.state().colonies.iter().find(|c| c.id == colony_id) else {
         *open_colony = None;

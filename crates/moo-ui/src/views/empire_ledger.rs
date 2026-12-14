@@ -104,11 +104,6 @@ pub fn draw_empire_ledger_window(
         return None;
     }
 
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *open = false;
-        return None;
-    }
-
     let layout = UiLayout::from_ctx(ctx);
     let modal_size = layout.modal_size(1140.0, 680.0);
 

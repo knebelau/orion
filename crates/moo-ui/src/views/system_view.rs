@@ -29,11 +29,6 @@ pub fn draw_system_view(
         return None;
     }
 
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *open_system = None;
-        return None;
-    }
-
     let state = engine.state();
     let Some(system) = state.galaxy.system(system_id) else {
         *open_system = None;
@@ -485,11 +480,6 @@ pub fn draw_colonize_confirm_modal(
     pending: &mut Option<(FleetId, moo_core::PlanetId)>,
 ) -> Option<GameCommand> {
     let (fleet_id, planet_id) = (*pending)?;
-
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *pending = None;
-        return None;
-    }
 
     let state = engine.state();
     let Some(planet) = state.galaxy.planet(planet_id) else {

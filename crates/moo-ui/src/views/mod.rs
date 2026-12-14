@@ -13,6 +13,7 @@ pub mod menu;
 pub mod planet_screen;
 pub mod save_load;
 pub mod ship_designer;
+pub mod shortcuts_help;
 pub mod starmap;
 pub mod system_panel;
 pub mod system_view;

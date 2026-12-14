@@ -301,11 +301,6 @@ pub fn draw_turn_report_modal(
         return None;
     }
 
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        state.open = false;
-        return None;
-    }
-
     let layout = UiLayout::from_ctx(ctx);
     let size = layout.modal_size(520.0, 400.0);
     let mut jump_target = None;
