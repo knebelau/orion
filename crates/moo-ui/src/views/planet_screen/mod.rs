@@ -148,8 +148,8 @@ pub fn draw_planet_screen(
     .resizable(false)
     .fixed_size(modal_size)
     .show(ctx, |ui| {
-        // Kopfzeile: Planetensprite, Name, System, Werte & Navigation
-        ui.horizontal_wrapped(|ui| {
+        // Kopfzeile: Planetensprite, Name, System, Werte & Navigation (ohne Wrapping-Sprung des Schließen-Buttons)
+        ui.horizontal(|ui| {
             let sprite_px = if layout.is_mobile { 40.0 } else { 56.0 };
             if let Some(tex) = sprites.planet(overview.biome) {
                 egui::Frame::group(ui.style()).show(ui, |ui| {

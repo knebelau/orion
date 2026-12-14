@@ -413,7 +413,7 @@ pub(super) fn pick_orbiting_fleet(
             (4.2 * camera.zoom.sqrt()).clamp(2.8, 7.0)
         };
         let pos = camera.world_to_screen(Pos2::new(system.x, system.y), rect);
-        let marker_pos = pos + Vec2::new(core_radius + 11.0, -core_radius - 5.0);
+        let marker_pos = pos + Vec2::new(core_radius + 15.0, -core_radius - 7.0);
         if marker_pos.distance(pointer_pos) <= hit_r {
             return Some((lead_fleet.id, system.id));
         }

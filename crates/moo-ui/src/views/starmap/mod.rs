@@ -498,28 +498,39 @@ pub fn draw_starmap(
         let is_selected = *selected == Some(system.id);
         let is_hovered = hovered_system == Some(system.id);
 
-        // Äußerer Schein — mehrstufiger Verlauf statt Flachfüllung (M95).
-        let glow_alpha = if explored { 45 } else { 20 };
-        for (mult, alpha_scale) in [(3.6_f32, 0.35_f32), (2.8, 0.55), (2.1, 1.0)] {
-            let alpha = (glow_alpha as f32 * alpha_scale) as u8;
-            painter.circle_filled(
-                pos,
-                core_radius * mult,
-                Color32::from_rgba_unmultiplied(
-                    base_color.r(),
-                    base_color.g(),
-                    base_color.b(),
-                    alpha,
-                ),
-            );
-        }
+        // Weiche, nahtlose Stern-Corona mit zarten 4-Punkt-Beugungsspitzen + weißglühendem Kern (kein Bullseye-Ring).
+        let uv_full = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        let glow_tex = sprites.star_glow();
+        let shimmer = if explored {
+            1.0 + ((time as f32) * 1.45 + (system.id.0 as f32) * 1.73).sin() * 0.045
+        } else {
+            1.0
+        };
+        let corona_size = core_radius * (if explored { 7.4 } else { 4.8 }) * shimmer;
+        let corona_tint = if explored {
+            Color32::from_rgba_unmultiplied(base_color.r(), base_color.g(), base_color.b(), 235)
+        } else {
+            Color32::from_rgba_unmultiplied(115, 132, 165, 145)
+        };
+        painter.image(
+            glow_tex.id(),
+            Rect::from_center_size(pos, Vec2::splat(corona_size)),
+            uv_full,
+            corona_tint,
+        );
 
-        // Sternkern + heißer Hot-Center.
-        painter.circle_filled(pos, core_radius, base_color);
-        painter.circle_filled(
-            pos,
-            (core_radius * 0.45).max(1.2),
-            Color32::from_rgba_unmultiplied(255, 255, 255, if explored { 235 } else { 140 }),
+        // Heißer Photosphären-Kern (nahtloser Übergang in weißes Zentrum)
+        let inner_size = core_radius * (if explored { 3.1 } else { 2.2 });
+        let core_tint = if explored {
+            Color32::from_rgba_unmultiplied(255, 252, 245, 245)
+        } else {
+            Color32::from_rgba_unmultiplied(195, 210, 235, 175)
+        };
+        painter.image(
+            glow_tex.id(),
+            Rect::from_center_size(pos, Vec2::splat(inner_size)),
+            uv_full,
+            core_tint,
         );
 
         // M92: Visuelle Ringe/Effekte für besondere Sternentypen & Gefahren-Systeme.
@@ -630,49 +641,30 @@ pub fn draw_starmap(
             );
         }
 
-        // M135: Dezenter Lichtkranz um besiedelte Systeme (Spieler & bekannte KI-Kolonien).
+        // M135: Weicher Lichtkranz & sauber abgesetzter Kolonie-Ring um besiedelte Systeme.
         if explored {
             if let Some(col) = state.colonies.iter().find(|c| c.system_id == system.id) {
                 let halo_col = empire_border_color(state, col.owner, MapLens::Standard);
-                painter.circle_filled(
-                    pos,
-                    core_radius + 11.0,
-                    Color32::from_rgba_unmultiplied(halo_col.r(), halo_col.g(), halo_col.b(), 16),
+                painter.image(
+                    glow_tex.id(),
+                    Rect::from_center_size(pos, Vec2::splat((core_radius + 14.0) * 2.2)),
+                    uv_full,
+                    Color32::from_rgba_unmultiplied(halo_col.r(), halo_col.g(), halo_col.b(), 55),
                 );
-                painter.circle_filled(
-                    pos,
-                    core_radius + 6.5,
-                    Color32::from_rgba_unmultiplied(halo_col.r(), halo_col.g(), halo_col.b(), 26),
-                );
-                if col.owner == state.empire.id {
-                    painter.circle_stroke(
-                        pos,
-                        core_radius + 3.0,
-                        Stroke::new(1.6_f32, Color32::from_rgb(80, 225, 145)),
-                    );
+                let ring_col = if col.owner == state.empire.id {
+                    Color32::from_rgba_unmultiplied(80, 230, 150, 210)
                 } else {
-                    painter.circle_stroke(
-                        pos,
-                        core_radius + 3.0,
-                        Stroke::new(
-                            1.4_f32,
-                            Color32::from_rgba_unmultiplied(
-                                halo_col.r(),
-                                halo_col.g(),
-                                halo_col.b(),
-                                185,
-                            ),
-                        ),
-                    );
-                }
+                    Color32::from_rgba_unmultiplied(halo_col.r(), halo_col.g(), halo_col.b(), 195)
+                };
+                painter.circle_stroke(pos, core_radius + 6.5, Stroke::new(1.5_f32, ring_col));
             }
         }
 
         // M135: Sanftes Pulsieren um das ausgewählte System & klares Hover-Highlight.
         if is_selected {
             let pulse = ((time as f32) * 3.0).sin() * 0.5 + 0.5;
-            let outer_r = core_radius + 7.5 + pulse * 3.5;
-            let outer_alpha = (165.0 - pulse * 90.0) as u8;
+            let outer_r = core_radius + 10.5 + pulse * 3.5;
+            let outer_alpha = (160.0 - pulse * 90.0) as u8;
             painter.circle_stroke(
                 pos,
                 outer_r,
@@ -683,27 +675,17 @@ pub fn draw_starmap(
             );
             painter.circle_stroke(
                 pos,
-                core_radius + 6.5,
-                Stroke::new(2.0_f32, Color32::from_rgb(100, 228, 255)),
+                core_radius + 9.0,
+                Stroke::new(1.8_f32, Color32::from_rgb(100, 228, 255)),
             );
         }
         if is_hovered {
             let hover_color = if selected_fleet.is_some() {
                 Color32::from_rgb(255, 220, 95)
             } else {
-                Color32::from_rgba_unmultiplied(210, 235, 255, 220)
+                Color32::from_rgba_unmultiplied(210, 235, 255, 225)
             };
-            painter.circle_filled(
-                pos,
-                core_radius + 8.5,
-                Color32::from_rgba_unmultiplied(
-                    hover_color.r(),
-                    hover_color.g(),
-                    hover_color.b(),
-                    28,
-                ),
-            );
-            painter.circle_stroke(pos, core_radius + 6.0, Stroke::new(1.8_f32, hover_color));
+            painter.circle_stroke(pos, core_radius + 9.0, Stroke::new(1.6_f32, hover_color));
         }
 
         // Orbitierende Flotten nur innerhalb aktiver Sensorreichweite oder bei eigenen Flotten anzeigen (M54).
@@ -717,7 +699,7 @@ pub fn draw_starmap(
             let is_hostile = lead_fleet.owner != state.empire.id;
             let is_fleet_hovered = hovered_fleet
                 .is_some_and(|(fid, sid)| fid == lead_fleet.id && sid == system.id);
-            let marker_pos = pos + Vec2::new(core_radius + 11.0, -core_radius - 5.0);
+            let marker_pos = pos + Vec2::new(core_radius + 15.0, -core_radius - 7.0);
             if is_fleet_hovered {
                 let hl_col = if is_hostile {
                     Color32::from_rgb(255, 130, 120)
@@ -762,9 +744,9 @@ pub fn draw_starmap(
             }
         }
 
-        // Systemname erst nach Erkundung anzeigen (M49/M54/M77: bei starkem Herauszoomen nur Auswahl/Hover).
+        // Systemname erst nach Erkundung anzeigen (mit feinem Schatten für optimale Lesbarkeit über der Corona).
         if camera.zoom >= 0.20 || is_selected || is_hovered {
-            let label_pos = pos + Vec2::new(0.0, core_radius + 11.0);
+            let label_pos = pos + Vec2::new(0.0, core_radius + 14.0);
             let label_text = if explored {
                 system.name.clone()
             } else {
@@ -775,10 +757,17 @@ pub fn draw_starmap(
             } else if is_hovered {
                 Color32::from_rgb(235, 245, 255)
             } else if explored {
-                Color32::from_rgb(185, 195, 215)
+                Color32::from_rgb(200, 212, 232)
             } else {
                 Color32::from_rgb(115, 125, 145)
             };
+            painter.text(
+                label_pos + Vec2::new(1.0, 1.0),
+                Align2::CENTER_TOP,
+                &label_text,
+                FontId::proportional(12.0),
+                Color32::from_rgba_unmultiplied(4, 8, 16, 210),
+            );
             painter.text(
                 label_pos,
                 Align2::CENTER_TOP,

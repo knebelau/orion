@@ -277,20 +277,12 @@ pub fn draw_fleet_view(
                         multi_mode = !multi_mode;
                     }
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .button(RichText::new(i18n.t("planet_screen.close")).strong())
-                        .clicked()
-                    {
-                        close_clicked = true;
-                    }
-                });
             });
 
-            // Kompakte Reichs-Kennzahlen
-            if is_player_view {
-                ui.add_space(3.0);
-                ui.horizontal_wrapped(|ui| {
+            // Kompakte Reichs-Kennzahlen + sauber rechts ausgerichteter Schließen-Button
+            ui.add_space(3.0);
+            ui.horizontal(|ui| {
+                if is_player_view {
                     let over_limit = total_empire_ships > command_limit;
                     let kpi_col = if over_limit {
                         theme::ACCENT_RED
@@ -321,8 +313,16 @@ pub fn draw_fleet_view(
                             .strong(),
                         );
                     }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .button(RichText::new(i18n.t("planet_screen.close")).strong())
+                        .clicked()
+                    {
+                        close_clicked = true;
+                    }
                 });
-            }
+            });
 
             ui.add_space(4.0);
             ui.separator();

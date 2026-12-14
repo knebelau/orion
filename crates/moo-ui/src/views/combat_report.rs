@@ -103,20 +103,24 @@ pub fn draw_combat_report_modal(
             ui.separator();
             ui.label(RichText::new(i18n.t("combat.rounds_heading")).strong());
 
-            ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
-                for r in &report.rounds {
-                    ui.small(i18n.tf(
-                        "combat.round_line",
-                        &[
-                            ("round", &r.round.to_string()),
-                            ("atk_dmg", &r.attacker_damage_dealt.to_string()),
-                            ("def_loss", &r.defender_losses.to_string()),
-                            ("def_dmg", &r.defender_damage_dealt.to_string()),
-                            ("atk_loss", &r.attacker_losses.to_string()),
-                        ],
-                    ));
-                }
-            });
+            let scroll_h = (ui.available_height() - 40.0).max(100.0);
+            ScrollArea::vertical()
+                .max_height(scroll_h)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for r in &report.rounds {
+                        ui.small(i18n.tf(
+                            "combat.round_line",
+                            &[
+                                ("round", &r.round.to_string()),
+                                ("atk_dmg", &r.attacker_damage_dealt.to_string()),
+                                ("def_loss", &r.defender_losses.to_string()),
+                                ("def_dmg", &r.defender_damage_dealt.to_string()),
+                                ("atk_loss", &r.attacker_losses.to_string()),
+                            ],
+                        ));
+                    }
+                });
 
             ui.add_space(8.0);
             if ui

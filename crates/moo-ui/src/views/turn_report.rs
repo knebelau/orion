@@ -322,40 +322,50 @@ pub fn draw_turn_report_modal(
             });
             ui.separator();
 
-            ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                let mut shown = 0_usize;
-                for entry in &state.entries {
-                    if state.only_major && !entry.major {
-                        continue;
-                    }
-                    shown += 1;
-                    let col = Color32::from_rgb(entry.accent[0], entry.accent[1], entry.accent[2]);
-                    ui.horizontal(|ui| {
-                        ui.colored_label(col, RichText::new(format!("[{}]", entry.badge)).strong());
-                        ui.label(&entry.text);
-                        if let Some(target) = entry.target {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui.small_button(i18n.t("turn_report.btn_go")).clicked() {
-                                        jump_target = Some(target);
-                                    }
-                                },
-                            );
+            let scroll_h = (ui.available_height() - 38.0).max(120.0);
+            ScrollArea::vertical()
+                .max_height(scroll_h)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let mut shown = 0_usize;
+                    for entry in &state.entries {
+                        if state.only_major && !entry.major {
+                            continue;
                         }
-                    });
-                    ui.add_space(3.0);
-                }
-                if shown == 0 {
-                    ui.weak(i18n.t("turn_report.empty"));
-                }
-            });
+                        shown += 1;
+                        let col =
+                            Color32::from_rgb(entry.accent[0], entry.accent[1], entry.accent[2]);
+                        ui.horizontal(|ui| {
+                            ui.colored_label(
+                                col,
+                                RichText::new(format!("[{}]", entry.badge)).strong(),
+                            );
+                            ui.label(&entry.text);
+                            if let Some(target) = entry.target {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui.small_button(i18n.t("turn_report.btn_go")).clicked() {
+                                            jump_target = Some(target);
+                                        }
+                                    },
+                                );
+                            }
+                        });
+                        ui.add_space(3.0);
+                    }
+                    if shown == 0 {
+                        ui.weak(i18n.t("turn_report.empty"));
+                    }
+                });
 
             ui.separator();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(i18n.t("turn_report.btn_close")).clicked() {
-                    close_clicked = true;
-                }
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(i18n.t("turn_report.btn_close")).clicked() {
+                        close_clicked = true;
+                    }
+                });
             });
         });
 

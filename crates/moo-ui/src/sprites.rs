@@ -411,6 +411,7 @@ pub struct SpriteAtlas {
     galaxy_shapes: BTreeMap<String, TextureHandle>,
     suns: BTreeMap<String, TextureHandle>,
     nebulae: Vec<TextureHandle>,
+    star_glow: TextureHandle,
     mega_dyson_sphere: Option<TextureHandle>,
     megastructures_staged: BTreeMap<(String, u8), TextureHandle>,
     event_anomaly: Option<TextureHandle>,
@@ -464,6 +465,7 @@ impl SpriteAtlas {
         }
 
         let nebulae = crate::nebula::load_nebula_textures(ctx);
+        let star_glow = crate::nebula::load_star_glow_texture(ctx);
 
         Self {
             planet_gaia: load_png_texture(ctx, "planet_gaia", PLANET_GAIA),
@@ -504,6 +506,7 @@ impl SpriteAtlas {
             galaxy_shapes,
             suns,
             nebulae,
+            star_glow,
             mega_dyson_sphere: load_png_texture(ctx, "mega_dyson_sphere", MEGA_DYSON_SPHERE),
             megastructures_staged,
             event_anomaly: load_png_texture(ctx, "event_anomaly", EVENT_ANOMALY),
@@ -625,6 +628,12 @@ impl SpriteAtlas {
         } else {
             Some(&self.nebulae[index % self.nebulae.len()])
         }
+    }
+
+    /// Liefert die gecachte weiche Stern-Corona- & Lichtstrahlen-Textur (LINEAR).
+    #[must_use]
+    pub fn star_glow(&self) -> &TextureHandle {
+        &self.star_glow
     }
 
     /// Liefert das Pixelart-Sprite für die Dyson-Sphäre.

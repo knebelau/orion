@@ -4,6 +4,59 @@ use egui::{Color32, ColorImage, Context, TextureHandle, TextureOptions};
 pub const NEBULA_TEX_SIZE: usize = 128;
 /// Anzahl der vorab generierten und gecachten Nebel-Varianten.
 pub const NEBULA_VARIANT_COUNT: usize = 4;
+/// Basisauflösung der prozeduralen Stern-Corona- & Lichtstrahlen-Textur.
+pub const STAR_GLOW_TEX_SIZE: usize = 96;
+
+/// Erzeugt einmalig die weiche Stern-Corona-Textur mit zarten 4-Punkt-Lichtstrahlen (`TextureOptions::LINEAR`).
+pub fn load_star_glow_texture(ctx: &Context) -> TextureHandle {
+    let image = generate_star_glow_image();
+    ctx.load_texture("starmap_star_glow", image, TextureOptions::LINEAR)
+}
+
+/// Generiert deterministisch eine weiche, weiße Stern-Corona-Textur (`96x96` RGBA) mit
+/// exponentiellem Glow-Falloff und feinen optischen Beugungsspitzen (einfärbbar je Spektralklasse).
+#[must_use]
+pub fn generate_star_glow_image() -> ColorImage {
+    let size = STAR_GLOW_TEX_SIZE;
+    let mut pixels = vec![Color32::TRANSPARENT; size * size];
+
+    for y in 0..size {
+        let ny = (y as f32 / (size - 1) as f32) * 2.0 - 1.0;
+        for x in 0..size {
+            let nx = (x as f32 / (size - 1) as f32) * 2.0 - 1.0;
+            let dist = nx.hypot(ny);
+            let edge_fade = smoothstep(0.98, 0.58, dist);
+            if edge_fade <= 0.0005 {
+                continue;
+            }
+
+            // Weiche exponentielle Corona + heißer Kern (keine harten Ring-Stufen)
+            let halo = (-dist * 3.9).exp() * 0.62;
+            let photosphere = (-dist * 9.5).exp() * 0.95;
+            let core = (-dist * 21.0).exp() * 1.15;
+
+            // Zarte 4-Punkt-Beugungsspitzen (horizontal & vertikal) + winzige Diagonale
+            let spike_h = (-ny.abs() * 26.0).exp() * (-nx.abs() * 3.8).exp() * 0.42;
+            let spike_v = (-nx.abs() * 26.0).exp() * (-ny.abs() * 3.8).exp() * 0.42;
+            let d1 = (nx + ny) * 0.707_106_77;
+            let d2 = (nx - ny) * 0.707_106_77;
+            let spike_diag = ((-d1.abs() * 30.0).exp() * (-d2.abs() * 6.5).exp()
+                + (-d2.abs() * 30.0).exp() * (-d1.abs() * 6.5).exp())
+                * 0.14;
+
+            let intensity =
+                ((halo + photosphere + core + spike_h + spike_v + spike_diag) * edge_fade)
+                    .clamp(0.0, 1.0);
+            let alpha = (intensity * 255.0).round() as u8;
+            pixels[y * size + x] = Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
+        }
+    }
+
+    ColorImage {
+        size: [size, size],
+        pixels,
+    }
+}
 
 /// Erzeugt einmalig alle 4 organischen Nebel-Texturen mit `TextureOptions::LINEAR`.
 #[must_use]
@@ -148,5 +201,23 @@ mod tests {
                 "Nebel-Variante {variant} Max-Alpha {max_alpha} außerhalb des lesbaren Bereichs"
             );
         }
+    }
+
+    #[test]
+    fn procedural_star_glow_has_bright_core_and_soft_edges() {
+        let img = generate_star_glow_image();
+        assert_eq!(img.size, [STAR_GLOW_TEX_SIZE, STAR_GLOW_TEX_SIZE]);
+        assert_eq!(img.pixels[0].a(), 0);
+        assert_eq!(img.pixels[STAR_GLOW_TEX_SIZE - 1].a(), 0);
+        assert_eq!(
+            img.pixels[STAR_GLOW_TEX_SIZE * (STAR_GLOW_TEX_SIZE - 1)].a(),
+            0
+        );
+        assert_eq!(
+            img.pixels[STAR_GLOW_TEX_SIZE * STAR_GLOW_TEX_SIZE - 1].a(),
+            0
+        );
+        let center = (STAR_GLOW_TEX_SIZE / 2) * STAR_GLOW_TEX_SIZE + (STAR_GLOW_TEX_SIZE / 2);
+        assert!(img.pixels[center].a() >= 245);
     }
 }
