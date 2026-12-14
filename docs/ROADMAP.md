@@ -1565,8 +1565,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M132: Architektur-Refactoring & Code-Hygiene (Kein Feature-Change)
-**Status:** Offen
+## [x] M132: Architektur-Refactoring & Code-Hygiene (Kein Feature-Change)
+**Status:** Erledigt
 **Ziel:** Gewachsene Dateien in klare, kleine Module aufteilen, versehentlich ins UI gerutschte Spiellogik zurück nach `moo-core` ziehen und die Codebasis für die kommenden großen Systeme wartbar und agentenfreundlich halten. **Keine neuen Features, 100 % unverändertes Spielverhalten.**
 
 - **Core (`crates/moo-core`):**
