@@ -1042,6 +1042,8 @@ impl eframe::App for OrionApp {
                     ..
                 } => {
                     self.selected_system = Some(system_id);
+                    self.camera
+                        .focus_on_system(&self.engine.state().galaxy, system_id);
                     self.open_colony = Some(colony_id);
                 }
                 TurnReminderKind::IdleFleet {
@@ -1050,6 +1052,8 @@ impl eframe::App for OrionApp {
                     ..
                 } => {
                     self.selected_system = Some(system_id);
+                    self.camera
+                        .focus_on_system(&self.engine.state().galaxy, system_id);
                     self.selected_fleet = Some(fleet_id);
                     self.open_fleet_view = Some(fleet_id);
                 }
@@ -1262,6 +1266,7 @@ impl eframe::App for OrionApp {
             self.execute_command(planet_cmd);
         }
 
+        let prev_empire_sys = self.selected_system;
         if let Some(empire_cmd) = draw_empire_screens_window(
             ctx,
             &self.engine,
@@ -1274,6 +1279,11 @@ impl eframe::App for OrionApp {
             &mut self.open_colony,
         ) {
             self.execute_command(empire_cmd);
+        }
+        if self.selected_system != prev_empire_sys {
+            if let Some(sid) = self.selected_system {
+                self.camera.focus_on_system(&self.engine.state().galaxy, sid);
+            }
         }
 
         if let Some(ledger_action) = draw_empire_ledger_window(
@@ -1291,6 +1301,8 @@ impl eframe::App for OrionApp {
                     colony_id,
                 } => {
                     self.selected_system = Some(system_id);
+                    self.camera
+                        .focus_on_system(&self.engine.state().galaxy, system_id);
                     self.open_colony = Some(colony_id);
                     self.show_empire_ledger = false;
                 }
@@ -1300,6 +1312,8 @@ impl eframe::App for OrionApp {
                     modal,
                 } => {
                     self.selected_system = Some(system_id);
+                    self.camera
+                        .focus_on_system(&self.engine.state().galaxy, system_id);
                     self.open_colony = Some(colony_id);
                     open_planet_build_modal(ctx, modal);
                     self.show_empire_ledger = false;
@@ -1369,14 +1383,26 @@ impl eframe::App for OrionApp {
                 TurnLogTarget::Colony(cid) => {
                     if let Some(col) = self.engine.state().colonies.iter().find(|c| c.id == cid) {
                         self.selected_system = Some(col.system_id);
+                        self.camera
+                            .focus_on_system(&self.engine.state().galaxy, col.system_id);
                     }
                     self.open_colony = Some(cid);
                 }
                 TurnLogTarget::System(sid) => {
                     self.selected_system = Some(sid);
+                    self.camera.focus_on_system(&self.engine.state().galaxy, sid);
                     self.open_system_view = Some(sid);
                 }
                 TurnLogTarget::Fleet(fid) => {
+                    if let Some(sid) = self
+                        .engine
+                        .state()
+                        .fleet(fid)
+                        .and_then(|f| f.orbiting_system())
+                    {
+                        self.selected_system = Some(sid);
+                        self.camera.focus_on_system(&self.engine.state().galaxy, sid);
+                    }
                     self.selected_fleet = Some(fid);
                     self.open_fleet_view = Some(fid);
                 }
@@ -1392,13 +1418,28 @@ impl eframe::App for OrionApp {
         if let Some(target) = draw_turn_report_modal(ctx, &self.i18n, &mut self.turn_report) {
             match target {
                 TurnReportTarget::Colony(cid) => {
+                    if let Some(col) = self.engine.state().colonies.iter().find(|c| c.id == cid) {
+                        self.selected_system = Some(col.system_id);
+                        self.camera
+                            .focus_on_system(&self.engine.state().galaxy, col.system_id);
+                    }
                     self.open_colony = Some(cid);
                 }
                 TurnReportTarget::System(sid) => {
                     self.selected_system = Some(sid);
+                    self.camera.focus_on_system(&self.engine.state().galaxy, sid);
                     self.open_system_view = Some(sid);
                 }
                 TurnReportTarget::Fleet(fid) => {
+                    if let Some(sid) = self
+                        .engine
+                        .state()
+                        .fleet(fid)
+                        .and_then(|f| f.orbiting_system())
+                    {
+                        self.selected_system = Some(sid);
+                        self.camera.focus_on_system(&self.engine.state().galaxy, sid);
+                    }
                     self.selected_fleet = Some(fid);
                     self.open_fleet_view = Some(fid);
                 }

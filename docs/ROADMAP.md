@@ -1607,8 +1607,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M134: Custom Sci-Fi UI-Theme, Typografie & 16×16-Icon-Set
-**Status:** Offen
+## [ ] M134 (Optional): Custom Sci-Fi UI-Theme, Typografie & 16×16-Icon-Set
+**Status:** Offen (Optional)
 **Ziel:** Weg vom Standard-`egui`-Look hin zu einem eigenständigen, konsistenten Retro-Sci-Fi-Interface mit sofort erfassbaren Icons statt langer Textzeilen.
 
 - **Assets (`assets/sprites/icons/` & `assets/fonts/`):**
@@ -1622,8 +1622,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M135: Lebendige Sternenkarte („Game Juice“ & Kamera-Komfort)
-**Status:** Offen
+## [x] M135: Lebendige Sternenkarte („Game Juice“ & Kamera-Komfort)
+**Status:** Erledigt
 **Ziel:** Die Galaxiekarte wirkt durch subtile Animationen, Tiefenwirkung und weiche Kamera-Übergänge deutlich hochwertiger, ohne neue Spielregeln einzuführen.
 
 - **UI (`crates/moo-ui` – Erweiterung `views/galaxy.rs`):**

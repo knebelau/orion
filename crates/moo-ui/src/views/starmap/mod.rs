@@ -1,232 +1,23 @@
+mod camera;
 mod overlays;
 
+pub use camera::{MapLens, StarmapCamera};
+use camera::*;
 pub use overlays::star_color;
 use overlays::*;
 
-use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use std::time::Duration;
+
+use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use moo_core::{
-    Biome, DiplomaticStance, EmpireId, ExplorationState, FleetId, FleetStatus, Galaxy, GameCommand,
+    Biome, DiplomaticStance, EmpireId, ExplorationState, FleetId, FleetStatus, GameCommand,
     GameEngine, GameState, ResourceDeposit, StarType, SystemId, BASE_SENSOR_RANGE, JUMP_GATE_ID,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
-const MAX_ZOOM: f32 = 3.5;
 const CLICK_RADIUS_PX: f32 = 20.0;
 const TOUCH_CLICK_RADIUS_PX: f32 = 32.0;
-const TERRITORY_RADIUS_WORLD: f32 = 92.0;
-const TERRITORY_SEGMENTS: usize = 48;
-
-/// Umschaltbare Karten-Linse auf der Galaxiekarte (M130).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MapLens {
-    #[default]
-    Standard,
-    Diplomacy,
-    TradePiracy,
-    Resources,
-    RangeSensors,
-}
-
-impl MapLens {
-    pub const ALL: [Self; 5] = [
-        Self::Standard,
-        Self::Diplomacy,
-        Self::TradePiracy,
-        Self::Resources,
-        Self::RangeSensors,
-    ];
-
-    fn hotkey_num(self) -> &'static str {
-        match self {
-            Self::Standard => "1",
-            Self::Diplomacy => "2",
-            Self::TradePiracy => "3",
-            Self::Resources => "4",
-            Self::RangeSensors => "5",
-        }
-    }
-
-    fn i18n_key(self) -> &'static str {
-        match self {
-            Self::Standard => "lens.standard",
-            Self::Diplomacy => "lens.diplomacy",
-            Self::TradePiracy => "lens.trade_piracy",
-            Self::Resources => "lens.resources",
-            Self::RangeSensors => "lens.range_sensors",
-        }
-    }
-
-    fn legend_key(self) -> &'static str {
-        match self {
-            Self::Standard => "lens.legend.standard",
-            Self::Diplomacy => "lens.legend.diplomacy",
-            Self::TradePiracy => "lens.legend.trade_piracy",
-            Self::Resources => "lens.legend.resources",
-            Self::RangeSensors => "lens.legend.range_sensors",
-        }
-    }
-}
-
-/// Gecachte Voronoi-Einfluss-Polygone für politische Grenzen (M130: Neuberechnung nur bei Besitz-/Sichtwechsel).
-#[derive(Debug, Clone)]
-struct CachedTerritoryPolygon {
-    owner: EmpireId,
-    world_points: Vec<Pos2>,
-}
-
-#[derive(Debug, Clone, Default)]
-struct BorderCache {
-    seed: u64,
-    fingerprint: Vec<(SystemId, EmpireId)>,
-    polygons: Vec<CachedTerritoryPolygon>,
-}
-
-impl BorderCache {
-    fn ensure_updated(&mut self, state: &GameState) {
-        let mut sites: Vec<(SystemId, EmpireId, Pos2)> = Vec::new();
-        for sys in &state.galaxy.systems {
-            if !state.is_explored(sys.id) {
-                continue;
-            }
-            if let Some(col) = state.colonies.iter().find(|c| c.system_id == sys.id) {
-                sites.push((sys.id, col.owner, Pos2::new(sys.x, sys.y)));
-            } else if state.outposts.contains(&sys.id) {
-                sites.push((sys.id, state.empire.id, Pos2::new(sys.x, sys.y)));
-            }
-        }
-        let fp: Vec<(SystemId, EmpireId)> = sites.iter().map(|&(s, e, _)| (s, e)).collect();
-        if self.seed == state.seed && self.fingerprint == fp {
-            return;
-        }
-        self.seed = state.seed;
-        self.fingerprint = fp;
-        self.polygons.clear();
-
-        for (idx, &(_sys_id, owner, center)) in sites.iter().enumerate() {
-            let mut pts = Vec::with_capacity(TERRITORY_SEGMENTS);
-            for seg in 0..TERRITORY_SEGMENTS {
-                let angle =
-                    (seg as f32 / TERRITORY_SEGMENTS as f32) * std::f32::consts::TAU;
-                let dir = Vec2::new(angle.cos(), angle.sin());
-                let mut max_r = TERRITORY_RADIUS_WORLD;
-                // Voronoi-Clipping gegen fremde Nachbar-Territorien
-                for (o_idx, &(_, other_owner, other_pos)) in sites.iter().enumerate() {
-                    if o_idx == idx || other_owner == owner {
-                        continue;
-                    }
-                    let delta = other_pos - center;
-                    let proj = delta.x * dir.x + delta.y * dir.y;
-                    if proj > 0.001 {
-                        let dist_sq = delta.length_sq();
-                        let half_plane_t = (dist_sq * 0.5) / proj - 4.0;
-                        if half_plane_t < max_r {
-                            max_r = half_plane_t.max(18.0);
-                        }
-                    }
-                }
-                pts.push(Pos2::new(center.x + dir.x * max_r, center.y + dir.y * max_r));
-            }
-            self.polygons.push(CachedTerritoryPolygon {
-                owner,
-                world_points: pts,
-            });
-        }
-    }
-}
-
-/// Kamera-Zustand für die 2D-Sternenkarte (reiner UI-State).
-#[derive(Debug, Clone)]
-pub struct StarmapCamera {
-    /// Welt-Mittelpunkt, der in der Mitte des Viewports angezeigt wird.
-    pub center: Pos2,
-    /// Zoom-Faktor (Pixel pro Galaxie-Einheit).
-    pub zoom: f32,
-    /// Aktive Karten-Linse (M130).
-    pub lens: MapLens,
-    /// Ob die Kamera bereits initial auf die Galaxie eingepasst wurde.
-    initialized: bool,
-    /// Gecachte politische Einfluss-Zonen (M130).
-    border_cache: BorderCache,
-}
-
-impl Default for StarmapCamera {
-    fn default() -> Self {
-        Self {
-            center: Pos2::ZERO,
-            zoom: 1.0,
-            lens: MapLens::Standard,
-            initialized: false,
-            border_cache: BorderCache::default(),
-        }
-    }
-}
-
-impl StarmapCamera {
-    /// Markiert die Kamera zum erneuten automatischen Einpassen auf die Galaxie.
-    pub fn reset(&mut self) {
-        self.initialized = false;
-    }
-
-    /// Mindest-Zoom: so klein, dass die Galaxie (mit Padding) in die Fensterhöhe
-    /// oder -breite passt. Darunter darf nicht rausgezoomt werden.
-    fn fit_zoom(galaxy: &Galaxy, rect: Rect) -> f32 {
-        let pad = 40.0;
-        let avail_w = (rect.width() - pad * 2.0).max(100.0);
-        let avail_h = (rect.height() - pad * 2.0).max(100.0);
-        let zoom_x = avail_w / galaxy.width.max(1.0);
-        let zoom_y = avail_h / galaxy.height.max(1.0);
-        zoom_x.min(zoom_y).clamp(f32::EPSILON, MAX_ZOOM)
-    }
-
-    /// Zoomt um den angegebenen Faktor um das aktuelle Kamera-Zentrum.
-    pub fn zoom_by(&mut self, factor: f32, galaxy: &Galaxy, rect: Rect) {
-        let min_zoom = Self::fit_zoom(galaxy, rect);
-        self.zoom = (self.zoom * factor).clamp(min_zoom, MAX_ZOOM);
-    }
-
-    fn fit_to_galaxy(&mut self, galaxy: &Galaxy, rect: Rect) {
-        self.center = Pos2::new(galaxy.width * 0.5, galaxy.height * 0.5);
-        self.zoom = Self::fit_zoom(galaxy, rect);
-        self.initialized = true;
-    }
-
-    /// Begrenzt die Kamera so, dass die Galaxie den sichtbaren Bereich immer
-    /// weitgehend abdeckt und nie ganz aus dem Bild rutscht. Der Overhang
-    /// (Viewport darf bis zu 40 % seiner halben Breite/Höhe über die Galaxie
-    /// hinausreichen) lässt dem Zoom-Anker an der Maus genügend Spielraum.
-    pub fn clamp_center(&mut self, galaxy: &Galaxy, rect: Rect) {
-        let half_w = rect.width() / (2.0 * self.zoom);
-        let half_h = rect.height() / (2.0 * self.zoom);
-        let slack_w = 0.4 * half_w;
-        let slack_h = 0.4 * half_h;
-        let min_cx = half_w - slack_w;
-        let max_cx = galaxy.width - half_w + slack_w;
-        self.center.x = if min_cx <= max_cx {
-            self.center.x.clamp(min_cx, max_cx)
-        } else {
-            galaxy.width * 0.5
-        };
-        let min_cy = half_h - slack_h;
-        let max_cy = galaxy.height - half_h + slack_h;
-        self.center.y = if min_cy <= max_cy {
-            self.center.y.clamp(min_cy, max_cy)
-        } else {
-            galaxy.height * 0.5
-        };
-    }
-
-    fn world_to_screen(&self, world: Pos2, rect: Rect) -> Pos2 {
-        let screen_center = rect.center();
-        let delta = (world - self.center) * self.zoom;
-        screen_center + delta
-    }
-
-    fn screen_to_world(&self, screen: Pos2, rect: Rect) -> Pos2 {
-        let screen_center = rect.center();
-        self.center + (screen - screen_center) / self.zoom
-    }
-}
 
 /// Zeichnet die interaktive 2D-Sternenkarte mit Zoom, Pan, Fog of War, Flotten
 /// und Zielwahl. Gibt bei Flottenbefehl ggf. ein `GameCommand::MoveFleet` zurück.
@@ -255,8 +46,10 @@ pub fn draw_starmap(
     let available = ui.available_size();
     let (rect, response) = ui.allocate_exact_size(available, Sense::click_and_drag());
 
+    let (time, dt) = ui.ctx().input(|i| (i.time, i.unstable_dt));
+
     if rect.width() > 10.0 && rect.height() > 10.0 {
-        if !camera.initialized {
+        if !camera.is_initialized() {
             camera.fit_to_galaxy(galaxy, rect);
         } else {
             let min_zoom = StarmapCamera::fit_zoom(galaxy, rect);
@@ -264,7 +57,7 @@ pub fn draw_starmap(
         }
     }
 
-    // Escape bricht aktive Flotten-Zielwahl ab; Hotkeys 1-5 schalten Karten-Linsen um (M130).
+    // Escape bricht aktive Flotten-Zielwahl ab; Hotkeys 1-5 schalten Karten-Linsen um (M130); H/Home zentriert Heimatwelt (M135).
     if selected_fleet.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         *selected_fleet = None;
     }
@@ -281,12 +74,19 @@ pub fn draw_starmap(
             } else if i.key_pressed(egui::Key::Num5) {
                 camera.lens = MapLens::RangeSensors;
             }
+            if i.key_pressed(egui::Key::H) || i.key_pressed(egui::Key::Home) {
+                if let Some(home_col) = state.colonies.iter().find(|c| c.owner == state.empire.id) {
+                    camera.focus_on_system(galaxy, home_col.system_id);
+                    *selected = Some(home_col.system_id);
+                }
+            }
         });
     }
 
-    // Pan per Maus-Drag.
+    // Pan per Maus-Drag (bricht laufende Kamera-Animation sofort ab).
     if response.dragged() {
         let delta = response.drag_delta();
+        camera.cancel_animation();
         camera.center -= delta / camera.zoom;
     }
 
@@ -307,17 +107,42 @@ pub fn draw_starmap(
                 .unwrap_or_else(|| rect.center());
             let world_before = camera.screen_to_world(pointer_pos, rect);
             let min_zoom = StarmapCamera::fit_zoom(galaxy, rect);
+            camera.cancel_animation();
             camera.zoom = (camera.zoom * factor).clamp(min_zoom, MAX_ZOOM);
             let world_after = camera.screen_to_world(pointer_pos, rect);
             camera.center += world_before - world_after;
         }
     }
 
+    // M135: Sanfte Kamera-Interpolation (Lerp).
+    let camera_animating = if rect.width() > 10.0 && rect.height() > 10.0 {
+        camera.update_animation(dt, galaxy, rect)
+    } else {
+        false
+    };
+    if camera_animating {
+        ui.ctx().request_repaint();
+    } else {
+        // Dezente Ambient-Animationen (Pulsieren, gestrichelte Flugrouten, Funkeln) sparsam takten.
+        ui.ctx().request_repaint_after(Duration::from_millis(33));
+    }
+
     camera.clamp_center(galaxy, rect);
 
     let hovered_pos = response.hover_pos();
-    let hovered_system =
-        hovered_pos.and_then(|pos| pick_system(state, camera, rect, pos, click_radius));
+    let hovered_fleet = if selected_fleet.is_none() {
+        hovered_pos.and_then(|pos| pick_orbiting_fleet(engine, camera, rect, pos, layout.is_mobile))
+    } else {
+        None
+    };
+    let hovered_system = if hovered_fleet.is_some() {
+        None
+    } else {
+        hovered_pos.and_then(|pos| pick_system(state, camera, rect, pos, click_radius))
+    };
+    if hovered_fleet.is_some() || hovered_system.is_some() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
 
     // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst Flotten-Icon oder System anklicken.
     if response.clicked() {
@@ -366,9 +191,9 @@ pub fn draw_starmap(
 
     let painter = ui.painter_at(rect);
 
-    // Weltraum-Hintergrund + Parallax-Sternenhintergrund (M21).
+    // Weltraum-Hintergrund + 3-Ebenen-Parallax-Sternenhintergrund (M21/M135, deterministisch aus Seed).
     painter.rect_filled(rect, 0.0, Color32::from_rgb(8, 11, 20));
-    draw_parallax_starfield(&painter, camera, rect);
+    draw_parallax_starfield(&painter, camera, rect, state.seed, time);
 
     // Nebel, Wurmlöcher & Orion-Aura zeichnen (M21/M49/M50).
     draw_nebulae_and_wormholes(&painter, state, sprites, i18n, camera, rect);
@@ -409,11 +234,11 @@ pub fn draw_starmap(
     // Dezentes Koordinatengitter innerhalb der Galaxie-Grenzen.
     draw_galaxy_grid(&painter, camera, rect);
 
-    // Flugrouten für Flotten im Transit zeichnen (unter den Sternen).
-    draw_transit_fleets(&painter, engine, i18n, camera, rect);
+    // Flugrouten für Flotten im Transit zeichnen (unter den Sternen, M135: gestrichelt + Pfeil + ETA-Badge).
+    draw_transit_fleets(&painter, engine, i18n, camera, rect, time);
 
     // M107 / M130: Animierte Handelsrouten-Linien, Frachter-Konvois & Piraten-Risikozonen
-    let anim_t = (ui.ctx().input(|i| i.time) * 0.25).fract() as f32;
+    let anim_t = (time * 0.25).fract() as f32;
     let trade_lens = camera.lens == MapLens::TradePiracy;
     for (r_idx, route) in state.market.trade_routes.iter().enumerate() {
         let from_sys = state
@@ -761,29 +586,80 @@ pub fn draw_starmap(
             );
         }
 
-        // Kolonie-Ring für eigene besiedelte Systeme.
-        if state.system_has_colony(system.id) {
-            painter.circle_stroke(
-                pos,
-                core_radius + 3.0,
-                Stroke::new(1.6_f32, Color32::from_rgb(80, 225, 145)),
-            );
+        // M135: Dezenter Lichtkranz um besiedelte Systeme (Spieler & bekannte KI-Kolonien).
+        if explored {
+            if let Some(col) = state.colonies.iter().find(|c| c.system_id == system.id) {
+                let halo_col = empire_border_color(state, col.owner, MapLens::Standard);
+                painter.circle_filled(
+                    pos,
+                    core_radius + 11.0,
+                    Color32::from_rgba_unmultiplied(halo_col.r(), halo_col.g(), halo_col.b(), 16),
+                );
+                painter.circle_filled(
+                    pos,
+                    core_radius + 6.5,
+                    Color32::from_rgba_unmultiplied(halo_col.r(), halo_col.g(), halo_col.b(), 26),
+                );
+                if col.owner == state.empire.id {
+                    painter.circle_stroke(
+                        pos,
+                        core_radius + 3.0,
+                        Stroke::new(1.6_f32, Color32::from_rgb(80, 225, 145)),
+                    );
+                } else {
+                    painter.circle_stroke(
+                        pos,
+                        core_radius + 3.0,
+                        Stroke::new(
+                            1.4_f32,
+                            Color32::from_rgba_unmultiplied(
+                                halo_col.r(),
+                                halo_col.g(),
+                                halo_col.b(),
+                                185,
+                            ),
+                        ),
+                    );
+                }
+            }
         }
 
-        // Auswahl- oder Hover-Ring.
+        // M135: Sanftes Pulsieren um das ausgewählte System & klares Hover-Highlight.
         if is_selected {
+            let pulse = ((time as f32) * 3.0).sin() * 0.5 + 0.5;
+            let outer_r = core_radius + 7.5 + pulse * 3.5;
+            let outer_alpha = (165.0 - pulse * 90.0) as u8;
             painter.circle_stroke(
                 pos,
-                core_radius + 7.0,
-                Stroke::new(2.0_f32, Color32::from_rgb(90, 220, 255)),
+                outer_r,
+                Stroke::new(
+                    1.4_f32,
+                    Color32::from_rgba_unmultiplied(90, 220, 255, outer_alpha),
+                ),
             );
-        } else if is_hovered {
+            painter.circle_stroke(
+                pos,
+                core_radius + 6.5,
+                Stroke::new(2.0_f32, Color32::from_rgb(100, 228, 255)),
+            );
+        }
+        if is_hovered {
             let hover_color = if selected_fleet.is_some() {
                 Color32::from_rgb(255, 220, 95)
             } else {
-                Color32::from_rgba_unmultiplied(200, 220, 255, 160)
+                Color32::from_rgba_unmultiplied(210, 235, 255, 220)
             };
-            painter.circle_stroke(pos, core_radius + 5.5, Stroke::new(1.4_f32, hover_color));
+            painter.circle_filled(
+                pos,
+                core_radius + 8.5,
+                Color32::from_rgba_unmultiplied(
+                    hover_color.r(),
+                    hover_color.g(),
+                    hover_color.b(),
+                    28,
+                ),
+            );
+            painter.circle_stroke(pos, core_radius + 6.0, Stroke::new(1.8_f32, hover_color));
         }
 
         // Orbitierende Flotten nur innerhalb aktiver Sensorreichweite oder bei eigenen Flotten anzeigen (M54).
@@ -795,7 +671,22 @@ pub fn draw_starmap(
         let orbiting_count = orbiting.len();
         if let Some(lead_fleet) = orbiting.first() {
             let is_hostile = lead_fleet.owner != state.empire.id;
+            let is_fleet_hovered = hovered_fleet
+                .is_some_and(|(fid, sid)| fid == lead_fleet.id && sid == system.id);
             let marker_pos = pos + Vec2::new(core_radius + 11.0, -core_radius - 5.0);
+            if is_fleet_hovered {
+                let hl_col = if is_hostile {
+                    Color32::from_rgb(255, 130, 120)
+                } else {
+                    Color32::from_rgb(120, 235, 255)
+                };
+                painter.circle_filled(
+                    marker_pos,
+                    15.5,
+                    Color32::from_rgba_unmultiplied(hl_col.r(), hl_col.g(), hl_col.b(), 38),
+                );
+                painter.circle_stroke(marker_pos, 15.5, Stroke::new(1.6_f32, hl_col));
+            }
             if let Some(tex) = lead_fleet
                 .ships
                 .first()
@@ -837,6 +728,8 @@ pub fn draw_starmap(
             };
             let label_color = if is_selected {
                 Color32::from_rgb(180, 240, 255)
+            } else if is_hovered {
+                Color32::from_rgb(235, 245, 255)
             } else if explored {
                 Color32::from_rgb(185, 195, 215)
             } else {
@@ -890,20 +783,20 @@ pub fn draw_starmap(
                     .add_sized([btn_size, btn_size], egui::Button::new("+"))
                     .clicked()
                 {
-                    camera.zoom_by(1.25, galaxy, rect);
+                    camera.smooth_zoom_by(1.25, galaxy, rect);
                 }
                 if ui
                     .add_sized([btn_size, btn_size], egui::Button::new("−"))
                     .clicked()
                 {
-                    camera.zoom_by(0.8, galaxy, rect);
+                    camera.smooth_zoom_by(0.8, galaxy, rect);
                 }
                 if ui
                     .add_sized([btn_size, btn_size], egui::Button::new("⌖"))
                     .on_hover_text(i18n.t("app.center"))
                     .clicked()
                 {
-                    camera.reset();
+                    camera.smooth_fit_to_galaxy(galaxy, rect);
                 }
                 camera.clamp_center(galaxy, rect);
             });
