@@ -8,24 +8,38 @@ use moo_core::{
 
 const DE_JSON: &str = include_str!("../../../assets/i18n/de.json");
 const EN_JSON: &str = include_str!("../../../assets/i18n/en.json");
+const ES_JSON: &str = include_str!("../../../assets/i18n/es.json");
+const PT_JSON: &str = include_str!("../../../assets/i18n/pt.json");
+const IT_JSON: &str = include_str!("../../../assets/i18n/it.json");
+const FR_JSON: &str = include_str!("../../../assets/i18n/fr.json");
 
 /// Storage-Key für die persistierte Spracheinstellung (`eframe::Storage` & Browser `localStorage`).
 pub const LANGUAGE_STORAGE_KEY: &str = "orion_4x_language";
 
-/// Unterstützte UI-Sprachen.
+/// Unterstützte UI-Sprachen (M125: DE, EN, ES, PT, IT, FR).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Language {
     #[default]
     De,
     En,
+    Es,
+    Pt,
+    It,
+    Fr,
 }
 
 impl Language {
+    pub const ALL: [Self; 6] = [Self::De, Self::En, Self::Es, Self::Pt, Self::It, Self::Fr];
+
     #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::De => "de",
             Self::En => "en",
+            Self::Es => "es",
+            Self::Pt => "pt",
+            Self::It => "it",
+            Self::Fr => "fr",
         }
     }
 
@@ -34,6 +48,10 @@ impl Language {
         match self {
             Self::De => "DE",
             Self::En => "EN",
+            Self::Es => "ES",
+            Self::Pt => "PT",
+            Self::It => "IT",
+            Self::Fr => "FR",
         }
     }
 
@@ -42,6 +60,10 @@ impl Language {
         match code.trim().to_ascii_lowercase().as_str() {
             "de" => Some(Self::De),
             "en" => Some(Self::En),
+            "es" => Some(Self::Es),
+            "pt" => Some(Self::Pt),
+            "it" => Some(Self::It),
+            "fr" => Some(Self::Fr),
             _ => None,
         }
     }
@@ -53,14 +75,30 @@ pub struct I18n {
     language: Language,
     de: BTreeMap<String, String>,
     en: BTreeMap<String, String>,
+    es: BTreeMap<String, String>,
+    pt: BTreeMap<String, String>,
+    it: BTreeMap<String, String>,
+    fr: BTreeMap<String, String>,
 }
 
 impl I18n {
-    /// Lädt die eingebetteten Übersetzungsdateien (`assets/i18n/de.json` und `en.json`).
+    /// Lädt alle eingebetteten Übersetzungsdateien (`assets/i18n/{de,en,es,pt,it,fr}.json`).
     pub fn load_embedded(language: Language) -> Self {
         let de = parse_flat_json_object(DE_JSON).unwrap_or_default();
         let en = parse_flat_json_object(EN_JSON).unwrap_or_default();
-        Self { language, de, en }
+        let es = parse_flat_json_object(ES_JSON).unwrap_or_default();
+        let pt = parse_flat_json_object(PT_JSON).unwrap_or_default();
+        let it = parse_flat_json_object(IT_JSON).unwrap_or_default();
+        let fr = parse_flat_json_object(FR_JSON).unwrap_or_default();
+        Self {
+            language,
+            de,
+            en,
+            es,
+            pt,
+            it,
+            fr,
+        }
     }
 
     #[must_use]
@@ -72,15 +110,22 @@ impl I18n {
         self.language = language;
     }
 
+    fn active_map(&self) -> &BTreeMap<String, String> {
+        match self.language {
+            Language::De => &self.de,
+            Language::En => &self.en,
+            Language::Es => &self.es,
+            Language::Pt => &self.pt,
+            Language::It => &self.it,
+            Language::Fr => &self.fr,
+        }
+    }
+
     /// Sucht einen Übersetzungsschlüssel in der aktiven Sprache, mit Fallback auf Englisch
     /// und schließlich auf den Schlüssel selbst.
     #[must_use]
     pub fn t<'a>(&'a self, key: &'a str) -> &'a str {
-        let primary = match self.language {
-            Language::De => &self.de,
-            Language::En => &self.en,
-        };
-        if let Some(val) = primary.get(key) {
+        if let Some(val) = self.active_map().get(key) {
             return val.as_str();
         }
         if let Some(val) = self.en.get(key) {
@@ -462,11 +507,7 @@ impl I18n {
     }
 
     fn lookup_optional(&self, key: &str) -> Option<&str> {
-        let primary = match self.language {
-            Language::De => &self.de,
-            Language::En => &self.en,
-        };
-        primary
+        self.active_map()
             .get(key)
             .or_else(|| self.en.get(key))
             .map(String::as_str)
@@ -627,23 +668,34 @@ mod tests {
 
     #[test]
     fn embedded_json_files_parse_and_have_matching_keys() {
-        let de = parse_flat_json_object(DE_JSON).expect("de.json muss gültiges JSON sein");
         let en = parse_flat_json_object(EN_JSON).expect("en.json muss gültiges JSON sein");
-
-        assert!(!de.is_empty());
         assert!(!en.is_empty());
 
-        let missing_in_en: Vec<&String> = de.keys().filter(|k| !en.contains_key(*k)).collect();
-        let missing_in_de: Vec<&String> = en.keys().filter(|k| !de.contains_key(*k)).collect();
+        for (file_name, raw) in [
+            ("de.json", DE_JSON),
+            ("es.json", ES_JSON),
+            ("pt.json", PT_JSON),
+            ("it.json", IT_JSON),
+            ("fr.json", FR_JSON),
+        ] {
+            let parsed = parse_flat_json_object(raw)
+                .unwrap_or_else(|e| panic!("{file_name} muss gültiges JSON sein: {e}"));
+            assert!(!parsed.is_empty(), "{file_name} darf nicht leer sein");
 
-        assert!(
-            missing_in_en.is_empty(),
-            "Fehlende Keys in en.json: {missing_in_en:?}"
-        );
-        assert!(
-            missing_in_de.is_empty(),
-            "Fehlende Keys in de.json: {missing_in_de:?}"
-        );
+            let missing_in_lang: Vec<&String> =
+                en.keys().filter(|k| !parsed.contains_key(*k)).collect();
+            let extra_in_lang: Vec<&String> =
+                parsed.keys().filter(|k| !en.contains_key(*k)).collect();
+
+            assert!(
+                missing_in_lang.is_empty(),
+                "Fehlende Keys in {file_name}: {missing_in_lang:?}"
+            );
+            assert!(
+                extra_in_lang.is_empty(),
+                "Unbekannte Keys in {file_name}: {extra_in_lang:?}"
+            );
+        }
     }
 
     #[test]
@@ -655,14 +707,27 @@ mod tests {
                 ("hello".to_string(), "Hello".to_string()),
                 ("only_en".to_string(), "English Fallback".to_string()),
             ]),
+            es: BTreeMap::from([("hello".to_string(), "Hola".to_string())]),
+            pt: BTreeMap::from([("hello".to_string(), "Olá".to_string())]),
+            it: BTreeMap::from([("hello".to_string(), "Ciao".to_string())]),
+            fr: BTreeMap::from([("hello".to_string(), "Bonjour".to_string())]),
         };
 
         assert_eq!(i18n.t("hello"), "Hallo");
         assert_eq!(i18n.t("only_en"), "English Fallback");
         assert_eq!(i18n.t("missing_key"), "missing_key");
 
-        i18n.set_language(Language::En);
-        assert_eq!(i18n.t("hello"), "Hello");
+        for (lang, expected) in [
+            (Language::En, "Hello"),
+            (Language::Es, "Hola"),
+            (Language::Pt, "Olá"),
+            (Language::It, "Ciao"),
+            (Language::Fr, "Bonjour"),
+        ] {
+            i18n.set_language(lang);
+            assert_eq!(i18n.t("hello"), expected);
+            assert_eq!(i18n.t("only_en"), "English Fallback");
+        }
     }
 
     #[test]
@@ -741,7 +806,14 @@ mod tests {
             "antaran",
         ];
 
-        for (file_name, content) in [("de.json", DE_JSON), ("en.json", EN_JSON)] {
+        for (file_name, content) in [
+            ("de.json", DE_JSON),
+            ("en.json", EN_JSON),
+            ("es.json", ES_JSON),
+            ("pt.json", PT_JSON),
+            ("it.json", IT_JSON),
+            ("fr.json", FR_JSON),
+        ] {
             let lower = content.to_lowercase();
             for term in PROTECTED_IP_TERMS {
                 assert!(

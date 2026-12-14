@@ -404,7 +404,7 @@ fn trigger_browser_json_download(filename: &str, json: &str) -> Result<(), Strin
 }
 
 #[cfg(target_arch = "wasm32")]
-fn trigger_browser_json_upload(
+pub(crate) fn trigger_browser_json_upload(
     slot: Rc<RefCell<Option<String>>>,
     ctx: egui::Context,
 ) -> Result<(), String> {

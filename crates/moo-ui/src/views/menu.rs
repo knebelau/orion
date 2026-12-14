@@ -160,11 +160,22 @@ impl NewGameSetupState {
     }
 }
 
+/// UI-Zustand für den direkten Spielstand-Import vom Startscreen (M126).
+#[derive(Default)]
+pub struct MainMenuImportState {
+    pub open: bool,
+    pub buffer: String,
+    pub error: Option<String>,
+    #[cfg(target_arch = "wasm32")]
+    pub pending_file: std::rc::Rc<std::cell::RefCell<Option<String>>>,
+}
+
 /// Aktionen, die aus dem Hauptmenü oder der „Neues Spiel“-Maske ausgelöst werden.
 #[derive(Debug, Clone)]
 pub enum MenuAction {
     OpenNewGameSetup,
     ContinueGame,
+    ImportSave(String),
     Back,
     StartNewGame(GameConfig),
     ChangeLanguage(Language),
@@ -198,16 +209,25 @@ fn draw_menu_galaxy_backdrop(ui: &egui::Ui, sprites: &SpriteAtlas, scrim_alpha: 
     }
 }
 
-/// Zeichnet das Hauptmenü (`AppScreen::MainMenu`) mit Pixelart-Galaxie & Hero-Planet (M52).
+/// Zeichnet das Hauptmenü (`AppScreen::MainMenu`) mit Pixelart-Galaxie & Hero-Planet (M52)
+/// sowie direktem Spielstand-Import (M126).
 pub fn draw_main_menu(
     ctx: &egui::Context,
     sprites: &SpriteAtlas,
     i18n: &I18n,
     has_active_game: bool,
+    import_state: &mut MainMenuImportState,
 ) -> Option<MenuAction> {
     let mut action = None;
     let layout = UiLayout::from_ctx(ctx);
-    let card_w = layout.card_width(400.0);
+    let card_w = layout.card_width(420.0);
+
+    #[cfg(target_arch = "wasm32")]
+    if let Some(uploaded) = import_state.pending_file.borrow_mut().take() {
+        import_state.buffer = uploaded.clone();
+        import_state.error = None;
+        return Some(MenuAction::ImportSave(uploaded));
+    }
     let btn_w = (card_w - 48.0).clamp(180.0, 260.0);
     let btn_h = if layout.is_mobile {
         TOUCH_MIN_BUTTON_HEIGHT
@@ -279,13 +299,25 @@ pub fn draw_main_menu(
                                 }
                             }
 
+                            ui.add_space(10.0);
+                            if ui
+                                .add_sized(
+                                    [btn_w, btn_h],
+                                    theme::secondary_button(i18n.t("menu.import_save"), 15.0),
+                                )
+                                .clicked()
+                            {
+                                import_state.open = true;
+                                import_state.error = None;
+                            }
+
                             ui.add_space(18.0);
                             ui.separator();
                             ui.add_space(8.0);
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(i18n.t("app.lang.label"));
                                 let current = i18n.language();
-                                for lang in [Language::De, Language::En] {
+                                for lang in Language::ALL {
                                     if ui
                                         .selectable_label(current == lang, lang.label())
                                         .clicked()
@@ -300,6 +332,89 @@ pub fn draw_main_menu(
             });
         });
 
+    // Direkter Spielstand-Import-Dialog auf dem Startscreen (M126)
+    if import_state.open {
+        let mut win_open = true;
+        let modal_w = layout.card_width(520.0);
+        egui::Window::new(i18n.t("menu.import_title"))
+            .id(egui::Id::new("orion_main_menu_import_modal"))
+            .open(&mut win_open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(modal_w)
+            .max_width(modal_w)
+            .show(ctx, |ui| {
+                ui.weak(i18n.t("menu.import_hint"));
+                ui.add_space(8.0);
+
+                #[cfg(target_arch = "wasm32")]
+                {
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), btn_h],
+                            theme::secondary_button(i18n.t("save.btn.import_file"), 14.0),
+                        )
+                        .clicked()
+                    {
+                        if let Err(err) = crate::views::save_load::trigger_browser_json_upload(
+                            std::rc::Rc::clone(&import_state.pending_file),
+                            ctx.clone(),
+                        ) {
+                            import_state.error = Some(err);
+                        }
+                    }
+                    ui.add_space(8.0);
+                }
+
+                egui::ScrollArea::vertical()
+                    .max_height(180.0)
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut import_state.buffer)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(7)
+                                .code_editor(),
+                        );
+                    });
+
+                if let Some(err) = &import_state.error {
+                    ui.add_space(6.0);
+                    ui.colored_label(theme::ACCENT_RED, err);
+                }
+
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_sized(
+                            [110.0, 34.0],
+                            theme::secondary_button(i18n.t("setup.back"), 13.5),
+                        )
+                        .clicked()
+                    {
+                        import_state.open = false;
+                        import_state.error = None;
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let can_import = !import_state.buffer.trim().is_empty();
+                        if ui
+                            .add_enabled(
+                                can_import,
+                                theme::primary_button(i18n.t("menu.import_load_play"), 14.0),
+                            )
+                            .clicked()
+                        {
+                            action = Some(MenuAction::ImportSave(import_state.buffer.clone()));
+                        }
+                    });
+                });
+            });
+        if !win_open {
+            import_state.open = false;
+            import_state.error = None;
+        }
+    }
+
     action
 }
 
@@ -312,6 +427,21 @@ fn setup_section_frame() -> egui::Frame {
         ))
         .corner_radius(8.0)
         .inner_margin(egui::Margin::same(14))
+}
+
+/// Dezente horizontale Trennlinie zwischen den einzelnen Optionsgruppen im Setup-Screen.
+fn setup_option_divider(ui: &mut egui::Ui) {
+    ui.add_space(7.0);
+    let (rect, _) = ui.allocate_exact_size(
+        egui::Vec2::new(ui.available_width(), 1.0),
+        egui::Sense::hover(),
+    );
+    ui.painter().hline(
+        rect.x_range(),
+        rect.center().y,
+        egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(95, 145, 200, 52)),
+    );
+    ui.add_space(7.0);
 }
 
 fn draw_galaxy_settings_card(
@@ -347,7 +477,7 @@ fn draw_galaxy_settings_card(
             }
         });
 
-        ui.add_space(10.0);
+        setup_option_divider(ui);
         ui.label(RichText::new(i18n.t("setup.galaxy_shape")).strong());
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
@@ -362,7 +492,7 @@ fn draw_galaxy_settings_card(
             }
         });
 
-        ui.add_space(10.0);
+        setup_option_divider(ui);
         // Spieleranzahl / KI-Gegner
         ui.label(RichText::new(i18n.t("setup.players")).strong());
         ui.add_space(4.0);
@@ -389,7 +519,7 @@ fn draw_galaxy_settings_card(
             }
         });
 
-        ui.add_space(10.0);
+        setup_option_divider(ui);
         // Schwierigkeitsgrad
         ui.label(RichText::new(i18n.t("setup.difficulty")).strong());
         ui.add_space(4.0);
@@ -417,7 +547,7 @@ fn draw_galaxy_settings_card(
             ],
         ));
 
-        ui.add_space(10.0);
+        setup_option_divider(ui);
         // Endgame-Krise & Hyperraum
         ui.label(RichText::new(i18n.t("setup.crisis_strength")).strong());
         ui.add_space(4.0);
@@ -435,7 +565,7 @@ fn draw_galaxy_settings_card(
         ui.add_space(4.0);
         ui.checkbox(&mut setup.hyperlane_mode, i18n.t("setup.hyperlane_mode"));
 
-        ui.add_space(10.0);
+        setup_option_divider(ui);
         // Seed-Auswahl
         ui.label(RichText::new(i18n.t("setup.seed")).strong());
         ui.add_space(4.0);
@@ -657,7 +787,7 @@ fn draw_empire_settings_card(
             });
         }
 
-        ui.add_space(12.0);
+        setup_option_divider(ui);
         // Imperiums-Wappen & Farbe
         ui.label(RichText::new(i18n.t("setup.emblem")).strong());
         ui.add_space(4.0);
@@ -711,18 +841,31 @@ fn draw_empire_settings_card(
             ] {
                 let c = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
                 let active = setup.emblem.primary_rgb == rgb;
-                let text = RichText::new(format!("● {label}")).color(if active {
-                    Color32::WHITE
+                let btn = egui::Button::new(
+                    RichText::new(label)
+                        .color(if active { Color32::WHITE } else { c })
+                        .strong(),
+                )
+                .fill(if active {
+                    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 65)
                 } else {
-                    c
-                });
-                if ui.selectable_label(active, text).clicked() {
+                    Color32::from_rgba_unmultiplied(20, 30, 48, 210)
+                })
+                .stroke(egui::Stroke::new(
+                    if active { 1.5_f32 } else { 1.0_f32 },
+                    if active {
+                        c
+                    } else {
+                        Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 110)
+                    },
+                ));
+                if ui.add(btn).clicked() {
                     setup.emblem.primary_rgb = rgb;
                 }
             }
         });
 
-        ui.add_space(12.0);
+        setup_option_divider(ui);
         // Imperiums-Ethik & Ausrichtung
         ui.label(RichText::new(i18n.t("setup.ethic")).strong());
         ui.add_space(4.0);
@@ -808,7 +951,7 @@ pub fn draw_new_game_setup(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             let current = i18n.language();
-                                            for lang in [Language::En, Language::De] {
+                                            for &lang in Language::ALL.iter().rev() {
                                                 if ui
                                                     .selectable_label(current == lang, lang.label())
                                                     .clicked()

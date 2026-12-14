@@ -1451,3 +1451,32 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - **Kompakte Fußzeile:** `Zurück`-Button links, Live-Zusammenfassung der gewählten Konfiguration in der Mitte (Desktop) und prominenter `Spiel starten`-Button rechts.
 - **Lokalisierung (`assets/i18n/{de,en}.json`):** Neue Sektions-Titel für beide Setup-Karten ergänzen.
 - **Akzeptanzkriterium:** Der „Neues Spiel“-Screen wirkt aufgeräumt, modern und zentriert; Galaxie- und Imperiums-Optionen sind sauber getrennt und alle Pflicht-Checks (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown`, `cargo clippy --workspace --all-targets -- -D warnings`) laufen ohne Fehler durch.
+
+---
+
+## [x] M125: Erweiterte Mehrsprachigkeit (Spanisch, Portugiesisch, Italienisch, Französisch)
+**Status:** Erledigt
+**Ziel:** Orion 4X neben Deutsch und Englisch vollständig auf **Spanisch (`ES`)**, **Portugiesisch (`PT`)**, **Italienisch (`IT`)** und **Französisch (`FR`)** spielbar machen – inklusive vollständiger Schlüssel-Parität, Sprachumschalter auf allen Menüs/Leisten und automatischer Persistenz.
+
+- **Assets (`assets/i18n/{es,pt,it,fr}.json`):**
+  - Vollständige Übersetzung aller UI-, Tech-, Gebäude-, Flotten-, Event-, Diplomatie-, Kampf- und Relikt-Texte (100 % Schlüssel-Parität mit `de.json`/`en.json`, ohne geschützte Fremd-IP).
+- **UI (`crates/moo-ui` – `i18n.rs`, `menu.rs`, `app.rs`):**
+  - `Language`-Enum um `Es`, `Pt`, `It`, `Fr` (`Language::ALL`) erweitern, eingebettet per `include_str!` (WASM-sicher) mit Fallback auf Englisch.
+  - Sprachauswahl im Hauptmenü, im „Neues Spiel“-Screen sowie in der In-Game-Topbar/Mobile-Menü für alle 6 Sprachen (`DE`, `EN`, `ES`, `PT`, `IT`, `FR`) zugänglich machen.
+  - Unit-Tests in `i18n.rs` prüfen Parsebarkeit, vollständige Schlüssel-Parität und IP-Freiheit für alle 6 Sprachdateien.
+- **Akzeptanzkriterium:** Alle 6 Sprachen lassen sich jederzeit umschalten, alle Keys sind in allen 6 Dateien identisch vorhanden und alle Pflicht-Checks laufen fehlerfrei durch.
+
+---
+
+## [x] M126: Spielstand-Import direkt vom Startscreen
+**Status:** Erledigt
+**Ziel:** Spieler können direkt vom Startscreen aus einen exportierten Spielstand (JSON-Datei im Browser oder eingefügter Spielstand-Text) importieren und ohne Umweg über ein neues Spiel sofort ab diesem Stand weiterspielen.
+
+- **UI (`crates/moo-ui` – `menu.rs`, `save_load.rs`, `app.rs`):**
+  - Neuer Button **„Spielstand importieren“** direkt auf dem Startscreen unterhalb von „Neues Spiel“ / „Weiterspielen“.
+  - Kompakter, zentrierter Import-Dialog auf dem Startscreen:
+    - Browser/WASM: Direkt-Upload einer `.json`-Datei über den Dateiauswahl-Dialog (`trigger_browser_json_upload`).
+    - Alle Plattformen: Mehrzeiliges Textfeld zum Einfügen eines kopierten Spielstands (JSON/RON) + Button **„Importieren & weiterspielen“**.
+  - Validierung über `GameCommand::LoadGame` / `GameEngine::from_json`: Bei gültigem Spielstand wird dieser direkt geladen, als aktiver Spielstand persistiert und sofort auf die Galaxiekarte (`AppScreen::InGame`) gewechselt; bei fehlerhaftem Inhalt erscheint eine klare Fehlermeldung im Dialog.
+  - Alle neuen Labels in allen 6 Sprachen (`assets/i18n/{de,en,es,pt,it,fr}.json`).
+- **Akzeptanzkriterium:** Ein exportierter Spielstand lässt sich direkt vom Startscreen importieren und nahtlos weiterspielen; fehlerhafte Eingaben werden sauber abgefangen (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown`, `cargo clippy --workspace --all-targets -- -D warnings` grün).

@@ -23,7 +23,8 @@ use crate::{
         leaders::{draw_council_modal, draw_leaders_window},
         market::draw_market_window,
         menu::{
-            draw_main_menu, draw_new_game_setup, AppScreen, MenuAction, NewGameSetupState,
+            draw_main_menu, draw_new_game_setup, AppScreen, MainMenuImportState, MenuAction,
+            NewGameSetupState,
         },
         planet_screen::draw_planet_screen,
         save_load::{draw_save_load_window, SaveLoadState},
@@ -83,6 +84,7 @@ pub struct OrionApp {
     previous_screen: AppScreen,
     has_started_game: bool,
     new_game_setup: NewGameSetupState,
+    main_menu_import: MainMenuImportState,
     engine: GameEngine,
     sprites: SpriteAtlas,
     i18n: I18n,
@@ -145,6 +147,7 @@ impl OrionApp {
             previous_screen: AppScreen::MainMenu,
             has_started_game,
             new_game_setup: NewGameSetupState::default(),
+            main_menu_import: MainMenuImportState::default(),
             engine,
             sprites,
             i18n,
@@ -339,6 +342,18 @@ impl OrionApp {
             MenuAction::ContinueGame => {
                 self.screen = AppScreen::InGame;
             }
+            MenuAction::ImportSave(serialized_state) => {
+                self.execute_command(GameCommand::LoadGame { serialized_state });
+                if let Some(err) = self.status_error.clone() {
+                    self.main_menu_import.error = Some(err);
+                } else {
+                    self.main_menu_import.open = false;
+                    self.main_menu_import.buffer.clear();
+                    self.main_menu_import.error = None;
+                    self.has_started_game = true;
+                    self.screen = AppScreen::InGame;
+                }
+            }
             MenuAction::Back => {
                 self.screen = if self.previous_screen == AppScreen::InGame && self.has_started_game
                 {
@@ -382,9 +397,13 @@ impl eframe::App for OrionApp {
 
         match self.screen {
             AppScreen::MainMenu => {
-                if let Some(action) =
-                    draw_main_menu(ctx, &self.sprites, &self.i18n, self.has_started_game)
-                {
+                if let Some(action) = draw_main_menu(
+                    ctx,
+                    &self.sprites,
+                    &self.i18n,
+                    self.has_started_game,
+                    &mut self.main_menu_import,
+                ) {
                     self.handle_menu_action(action);
                 }
                 return;
@@ -648,15 +667,20 @@ impl eframe::App for OrionApp {
 
                     ui.separator();
                     let current_lang = self.i18n.language();
-                    for lang in [Language::De, Language::En] {
-                        if ui
-                            .selectable_label(current_lang == lang, lang.label())
-                            .clicked()
-                            && current_lang != lang
-                        {
-                            new_language = Some(lang);
-                        }
-                    }
+                    egui::ComboBox::from_id_salt("topbar_lang_picker")
+                        .width(48.0)
+                        .selected_text(current_lang.label())
+                        .show_ui(ui, |ui| {
+                            for lang in Language::ALL {
+                                if ui
+                                    .selectable_label(current_lang == lang, lang.label())
+                                    .clicked()
+                                    && current_lang != lang
+                                {
+                                    new_language = Some(lang);
+                                }
+                            }
+                        });
                 }
 
                 if self.engine.state().crisis.spawned && !self.engine.state().crisis.defeated {
@@ -778,7 +802,7 @@ impl eframe::App for OrionApp {
 
                     ui.separator();
                     let current_lang = self.i18n.language();
-                    for lang in [Language::De, Language::En] {
+                    for lang in Language::ALL {
                         if ui
                             .selectable_label(current_lang == lang, lang.label())
                             .clicked()
