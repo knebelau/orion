@@ -1399,5 +1399,14 @@
   "fleet_grid.confirm_yes": "Ja, verschrotten",
   "fleet_grid.confirm_cancel": "Abbrechen",
   "fleet_grid.orbit_short": "Orbit {system}",
-  "fleet_grid.transit_short": "→ {system} ({turns} R)"
+  "fleet_grid.transit_short": "→ {system} ({turns} R)",
+  "tactical.grid_toggle": "Raster",
+  "tactical.speed.1x": "1x",
+  "tactical.speed.2x": "2x",
+  "tactical.speed.instant": "Sofort",
+  "tactical.hover_move": "Route: {steps} MP (Rest: {rem} MP)",
+  "tactical.hover_fire": "Distanz {dist} · Treffer {hit}% · ~{dmg} Schaden",
+  "tactical.hud.shields": "4-Quadranten-Schilde",
+  "tactical.hud.weapons_systems": "Ausrichtung & Spezialsysteme",
+  "tactical.hud.commands": "Gefechtsbefehle"
 }

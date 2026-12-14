@@ -1399,5 +1399,14 @@
   "fleet_grid.confirm_yes": "Yes, scrap",
   "fleet_grid.confirm_cancel": "Cancel",
   "fleet_grid.orbit_short": "Orbit {system}",
-  "fleet_grid.transit_short": "→ {system} ({turns} T)"
+  "fleet_grid.transit_short": "→ {system} ({turns} T)",
+  "tactical.grid_toggle": "Grid",
+  "tactical.speed.1x": "1x",
+  "tactical.speed.2x": "2x",
+  "tactical.speed.instant": "Instant",
+  "tactical.hover_move": "Path: {steps} MP (Left: {rem} MP)",
+  "tactical.hover_fire": "Range {dist} · Hit {hit}% · ~{dmg} DMG",
+  "tactical.hud.shields": "4-Quadrant Shields",
+  "tactical.hud.weapons_systems": "Facing & Special Systems",
+  "tactical.hud.commands": "Battle Orders"
 }

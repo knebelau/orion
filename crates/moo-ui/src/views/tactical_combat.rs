@@ -6,13 +6,30 @@ use moo_core::{
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
-/// UI-lokaler Auswahl- und VFX-Zustand für die 2D-Taktik-Kampfarena (M44).
-#[derive(Debug, Default)]
+/// UI-lokaler Auswahl- und VFX-Zustand für die 2D-Taktik-Kampfarena (M44/M120).
+#[derive(Debug)]
 pub struct TacticalUiState {
     pub selected_unit_id: Option<u32>,
     pub last_seen_round: u32,
     pub last_seen_shots: usize,
     pub vfx_start_time: f64,
+    /// Ein-/ausblendbares 2D-Raster (M120).
+    pub show_grid: bool,
+    /// Animationsgeschwindigkeit: 0 = 1x, 1 = 2x, 2 = Sofort (M120).
+    pub anim_speed: u8,
+}
+
+impl Default for TacticalUiState {
+    fn default() -> Self {
+        Self {
+            selected_unit_id: None,
+            last_seen_round: 0,
+            last_seen_shots: 0,
+            vfx_start_time: 0.0,
+            show_grid: true,
+            anim_speed: 0,
+        }
+    }
 }
 
 /// Zeichnet das interaktive 2D-Taktikkampf-Modal, solange `state.active_tactical_combat` aktiv ist.
@@ -60,6 +77,27 @@ pub fn draw_tactical_combat_modal(
                 );
                 ui.separator();
                 ui.label(format!("{} vs. {}", battle.attacker_name, battle.defender_name));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .selectable_label(ui_state.show_grid, i18n.t("tactical.grid_toggle"))
+                        .clicked()
+                    {
+                        ui_state.show_grid = !ui_state.show_grid;
+                    }
+                    ui.separator();
+                    for (spd, key) in [
+                        (2_u8, "tactical.speed.instant"),
+                        (1_u8, "tactical.speed.2x"),
+                        (0_u8, "tactical.speed.1x"),
+                    ] {
+                        if ui
+                            .selectable_label(ui_state.anim_speed == spd, i18n.t(key))
+                            .clicked()
+                        {
+                            ui_state.anim_speed = spd;
+                        }
+                    }
+                });
             });
             ui.small(i18n.t("tactical.instructions"));
 
@@ -212,8 +250,14 @@ pub fn draw_tactical_combat_modal(
                 ui_state.last_seen_shots = battle.last_shots.len();
                 ui_state.vfx_start_time = now_sec;
             }
+            let vfx_duration = match ui_state.anim_speed {
+                1 => 0.32_f32,
+                2 => 0.0_f32,
+                _ => 0.65_f32,
+            };
             let vfx_elapsed = (now_sec - ui_state.vfx_start_time).max(0.0) as f32;
-            let vfx_active = !battle.last_shots.is_empty() && vfx_elapsed < 0.65;
+            let vfx_active =
+                !battle.last_shots.is_empty() && vfx_duration > 0.0 && vfx_elapsed < vfx_duration;
             if vfx_active {
                 ctx.request_repaint();
             }
@@ -245,12 +289,82 @@ pub fn draw_tactical_combat_modal(
                         }
                     }
 
-                    painter.rect_stroke(
-                        cell_rect,
-                        0.0,
-                        Stroke::new(0.6_f32, Color32::from_rgb(30, 42, 72)),
-                        egui::StrokeKind::Inside,
-                    );
+                    if ui_state.show_grid {
+                        painter.rect_stroke(
+                            cell_rect,
+                            0.0,
+                            Stroke::new(0.6_f32, Color32::from_rgb(30, 42, 72)),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
+            }
+
+            // M120: Interaktive Hover-Vorschau (Bewegungsroute um Asteroiden oder Trefferchance/Schaden)
+            let mut hover_hint: Option<String> = None;
+            if let (Some(hover_pos), Some(sel)) = (response.hover_pos(), selected_unit) {
+                let hgx = ((hover_pos.x - rect.min.x) / cell_size).floor() as i32;
+                let hgy = ((hover_pos.y - rect.min.y) / cell_size).floor() as i32;
+                if (0..TACTICAL_GRID_W).contains(&hgx) && (0..TACTICAL_GRID_H).contains(&hgy) {
+                    if let Some(enemy) = battle
+                        .units
+                        .iter()
+                        .find(|u| u.is_active() && !u.is_attacker && u.x == hgx && u.y == hgy)
+                    {
+                        if let Some((dist, hit_pct, dmg)) =
+                            battle.preview_fire(sel.unit_id, enemy.unit_id)
+                        {
+                            let p_from = Pos2::new(
+                                rect.min.x + (sel.x as f32 + 0.5) * cell_size,
+                                rect.min.y + (sel.y as f32 + 0.5) * cell_size,
+                            );
+                            let p_to = Pos2::new(
+                                rect.min.x + (enemy.x as f32 + 0.5) * cell_size,
+                                rect.min.y + (enemy.y as f32 + 0.5) * cell_size,
+                            );
+                            painter.line_segment(
+                                [p_from, p_to],
+                                Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 110, 95, 185)),
+                            );
+                            hover_hint = Some(i18n.tf(
+                                "tactical.hover_fire",
+                                &[
+                                    ("dist", &dist.to_string()),
+                                    ("hit", &hit_pct.to_string()),
+                                    ("dmg", &dmg.to_string()),
+                                ],
+                            ));
+                        }
+                    } else if let Some(path) =
+                        battle.find_path(sel.x, sel.y, hgx, hgy, sel.move_points)
+                    {
+                        let mut prev = Pos2::new(
+                            rect.min.x + (sel.x as f32 + 0.5) * cell_size,
+                            rect.min.y + (sel.y as f32 + 0.5) * cell_size,
+                        );
+                        for &(px, py) in &path {
+                            let next = Pos2::new(
+                                rect.min.x + (px as f32 + 0.5) * cell_size,
+                                rect.min.y + (py as f32 + 0.5) * cell_size,
+                            );
+                            painter.line_segment(
+                                [prev, next],
+                                Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(105, 220, 255, 195)),
+                            );
+                            painter.circle_filled(
+                                next,
+                                3.0_f32,
+                                Color32::from_rgba_unmultiplied(150, 235, 255, 220),
+                            );
+                            prev = next;
+                        }
+                        let steps = path.len() as i32;
+                        let rem = (sel.move_points - steps).max(0);
+                        hover_hint = Some(i18n.tf(
+                            "tactical.hover_move",
+                            &[("steps", &steps.to_string()), ("rem", &rem.to_string())],
+                        ));
+                    }
                 }
             }
 
@@ -340,6 +454,31 @@ pub fn draw_tactical_combat_modal(
                             spark_col,
                         );
                     }
+                    // M120: Aufsteigende Schadenszahl über dem Ziel
+                    if vfx_active {
+                        let rise = anim_t * 18.0;
+                        let txt = if shot.damage > 0 {
+                            format!("-{}", shot.damage)
+                        } else {
+                            "0".to_string()
+                        };
+                        painter.text(
+                            Pos2::new(p2.x, p2.y - 10.0 - rise),
+                            egui::Align2::CENTER_BOTTOM,
+                            txt,
+                            egui::FontId::proportional(13.0),
+                            Color32::from_rgb(255, 235, 110),
+                        );
+                    }
+                } else if vfx_active {
+                    let rise = anim_t * 14.0;
+                    painter.text(
+                        Pos2::new(p2.x, p2.y - 8.0 - rise),
+                        egui::Align2::CENTER_BOTTOM,
+                        "MISS",
+                        egui::FontId::proportional(11.0),
+                        Color32::from_rgb(175, 185, 205),
+                    );
                 }
             }
 
@@ -473,8 +612,44 @@ pub fn draw_tactical_combat_modal(
                 }
             }
 
-            ui.add_space(8.0);
+            if let Some(hint) = hover_hint {
+                ui.add_space(2.0);
+                ui.colored_label(Color32::from_rgb(145, 225, 255), RichText::new(hint).small());
+            }
+
+            // M120: MoO2-HUD am unteren Rand (Links: 4-Quadranten-Schildgrafik | Rechts: Befehle)
+            ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
+                if let Some(sel) = selected_unit {
+                    let (q_rect, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::empty());
+                    let qp = ui.painter_at(q_rect);
+                    let qc = q_rect.center();
+                    let q = sel.shield_quadrants;
+                    let quad_col = |val: u32| {
+                        if val > 0 {
+                            Color32::from_rgb(95, 215, 255)
+                        } else {
+                            Color32::from_rgb(95, 55, 65)
+                        }
+                    };
+                    qp.line_segment(
+                        [Pos2::new(qc.x + 14.0, qc.y - 11.0), Pos2::new(qc.x + 14.0, qc.y + 11.0)],
+                        Stroke::new(3.0_f32, quad_col(q.front)),
+                    );
+                    qp.line_segment(
+                        [Pos2::new(qc.x - 14.0, qc.y - 11.0), Pos2::new(qc.x - 14.0, qc.y + 11.0)],
+                        Stroke::new(3.0_f32, quad_col(q.rear)),
+                    );
+                    qp.line_segment(
+                        [Pos2::new(qc.x - 11.0, qc.y - 14.0), Pos2::new(qc.x + 11.0, qc.y - 14.0)],
+                        Stroke::new(3.0_f32, quad_col(q.port)),
+                    );
+                    qp.line_segment(
+                        [Pos2::new(qc.x - 11.0, qc.y + 14.0), Pos2::new(qc.x + 11.0, qc.y + 14.0)],
+                        Stroke::new(3.0_f32, quad_col(q.starboard)),
+                    );
+                    qp.circle_filled(qc, 6.0_f32, Color32::from_rgb(120, 225, 160));
+                }
                 if let Some(sel_id) = ui_state.selected_unit_id {
                     if ui.button(i18n.t("tactical.btn_retreat")).clicked() {
                         command = Some(GameCommand::TacticalRetreat { unit_id: sel_id });

@@ -1341,8 +1341,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M120: Interaktiver 2D-Taktikkampf (MoO2-Stil)
-**Status:** Offen
+## [x] M120: Interaktiver 2D-Taktikkampf (MoO2-Stil)
+**Status:** Erledigt
 **Ziel:** Statt nur einen textbasierten Kampfbericht anzuzeigen, öffnet sich bei einem Flottentreffen eine interaktive 2D-Weltraum-Arena, in der Schiffe rundenbasiert über das Spielfeld gesteuert, ausgerichtet und Waffen gezielt abgefeuert werden.
 
 - **Core (`crates/moo-core`):**

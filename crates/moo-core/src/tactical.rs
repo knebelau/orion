@@ -264,6 +264,95 @@ impl TacticalBattle {
             .any(|u| u.is_active() && u.x == x && u.y == y)
     }
 
+    /// Prüft, ob eine Zelle blockiert ist (Asteroidenfeld oder aktive Einheit, M120).
+    #[must_use]
+    pub fn is_blocked(&self, x: i32, y: i32) -> bool {
+        self.asteroids.contains(&(x, y)) || self.is_occupied(x, y)
+    }
+
+    /// Deterministische 2D-BFS-Pfadfindung um Asteroiden und andere Schiffe herum (M120).
+    /// Gibt den kürzesten Pfad (exkl. Start, inkl. Ziel) innerhalb von `max_steps` zurück.
+    #[must_use]
+    pub fn find_path(
+        &self,
+        from_x: i32,
+        from_y: i32,
+        to_x: i32,
+        to_y: i32,
+        max_steps: i32,
+    ) -> Option<Vec<(i32, i32)>> {
+        if max_steps <= 0
+            || (from_x == to_x && from_y == to_y)
+            || !(0..TACTICAL_GRID_W).contains(&to_x)
+            || !(0..TACTICAL_GRID_H).contains(&to_y)
+            || self.is_blocked(to_x, to_y)
+        {
+            return None;
+        }
+        let mut queue = std::collections::VecDeque::new();
+        let mut came_from = std::collections::BTreeMap::<(i32, i32), (i32, i32)>::new();
+        let mut dist = std::collections::BTreeMap::<(i32, i32), i32>::new();
+        queue.push_back((from_x, from_y));
+        dist.insert((from_x, from_y), 0);
+
+        while let Some((cx, cy)) = queue.pop_front() {
+            let d = dist.get(&(cx, cy)).copied().unwrap_or(0);
+            if d >= max_steps {
+                continue;
+            }
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = cx + dx;
+                let ny = cy + dy;
+                if !(0..TACTICAL_GRID_W).contains(&nx) || !(0..TACTICAL_GRID_H).contains(&ny) {
+                    continue;
+                }
+                if dist.contains_key(&(nx, ny)) || self.is_blocked(nx, ny) {
+                    continue;
+                }
+                dist.insert((nx, ny), d + 1);
+                came_from.insert((nx, ny), (cx, cy));
+                if nx == to_x && ny == to_y {
+                    let mut path = Vec::new();
+                    let mut cur = (to_x, to_y);
+                    while cur != (from_x, from_y) {
+                        path.push(cur);
+                        let Some(&prev) = came_from.get(&cur) else {
+                            break;
+                        };
+                        cur = prev;
+                    }
+                    path.reverse();
+                    return Some(path);
+                }
+                queue.push_back((nx, ny));
+            }
+        }
+        None
+    }
+
+    /// Liefert für die UI eine Feuer-Vorschau `(distanz, trefferchance_pct, erwarteter_schaden)`
+    /// inkl. Reichweiten-Abzug und Ziel-Ausweichen (M120).
+    #[must_use]
+    pub fn preview_fire(&self, attacker_id: u32, target_id: u32) -> Option<(i32, u8, u32)> {
+        let att = self
+            .units
+            .iter()
+            .find(|u| u.unit_id == attacker_id && u.is_active())?;
+        let tgt = self
+            .units
+            .iter()
+            .find(|u| u.unit_id == target_id && u.is_active())?;
+        let dist = Self::chebyshev(att.x, att.y, tgt.x, tgt.y);
+        if dist > att.weapon_range || att.attack == 0 {
+            return None;
+        }
+        // Reichweiten-Abzug für Strahlenwaffen: -5 % Trefferchance pro Feld über Distanz 1
+        let range_penalty = (dist - 1).max(0) * 5;
+        let hit_chance = (75 + att.hit_chance_bonus - tgt.evasion - range_penalty).clamp(15, 95) as u8;
+        let raw_dmg = att.attack.saturating_sub(tgt.armor / 2).max(1);
+        Some((dist, hit_chance, raw_dmg))
+    }
+
     fn next_rng(&mut self) -> StdRng {
         self.rng_step = self.rng_step.wrapping_add(1);
         StdRng::seed_from_u64(
@@ -2031,5 +2120,118 @@ mod tests {
         assert_eq!(degrade_biome_on_bombardment(Biome::Arid), Biome::Barren);
         assert_eq!(estimate_invasion_chance(0, 5), 0);
         assert!(estimate_invasion_chance(10, 5) > 60);
+    }
+
+    #[test]
+    fn m120_pathfinding_around_asteroids_fire_preview_and_serde_roundtrip() {
+        use super::{
+            ShieldQuadrants, TacticalBattle, TacticalFacing, TacticalUnit,
+        };
+        use crate::{FleetId, HullId, SystemId};
+
+        let battle = TacticalBattle {
+            system_id: SystemId(1),
+            system_name: "Vega".to_string(),
+            attacker_name: "Terraner".to_string(),
+            defender_name: "Torvaks".to_string(),
+            round: 1,
+            rng_seed: 120,
+            rng_step: 0,
+            units: vec![
+                TacticalUnit {
+                    unit_id: 1,
+                    name: "Vanguard".to_string(),
+                    hull_id: HullId("frigate_hull".to_string()),
+                    is_attacker: true,
+                    is_starbase: false,
+                    source_fleet_id: Some(FleetId(1)),
+                    source_ship_id: None,
+                    source_colony_id: None,
+                    x: 1,
+                    y: 3,
+                    max_hp: 30,
+                    current_hp: 30,
+                    max_shields: 12,
+                    current_shields: 12,
+                    shield_quadrants: ShieldQuadrants::from_total(12),
+                    facing: TacticalFacing::East,
+                    armor: 2,
+                    attack: 12,
+                    hit_chance_bonus: 15,
+                    evasion: 10,
+                    initiative: 15,
+                    weapon_range: 5,
+                    max_move_points: 4,
+                    move_points: 4,
+                    has_fired: false,
+                    retreated: false,
+                    ability_cooldown: 0,
+                    emp_stunned_turns: 0,
+                    point_defense: 0,
+                },
+                TacticalUnit {
+                    unit_id: 2,
+                    name: "Raider".to_string(),
+                    hull_id: HullId("frigate_hull".to_string()),
+                    is_attacker: false,
+                    is_starbase: false,
+                    source_fleet_id: Some(FleetId(2)),
+                    source_ship_id: None,
+                    source_colony_id: None,
+                    x: 4,
+                    y: 3,
+                    max_hp: 30,
+                    current_hp: 30,
+                    max_shields: 8,
+                    current_shields: 8,
+                    shield_quadrants: ShieldQuadrants::from_total(8),
+                    facing: TacticalFacing::West,
+                    armor: 2,
+                    attack: 10,
+                    hit_chance_bonus: 5,
+                    evasion: 10,
+                    initiative: 12,
+                    weapon_range: 4,
+                    max_move_points: 3,
+                    move_points: 3,
+                    has_fired: false,
+                    retreated: false,
+                    ability_cooldown: 0,
+                    emp_stunned_turns: 0,
+                    point_defense: 0,
+                },
+            ],
+            last_shots: Vec::new(),
+            rounds_log: Vec::new(),
+            current_round_att_dmg: 0,
+            current_round_def_dmg: 0,
+            current_round_att_losses: 0,
+            current_round_def_losses: 0,
+            attacker_ships_lost: Vec::new(),
+            defender_ships_lost: Vec::new(),
+            // Asteroid direkt zwischen (1,3) und (3,3) bei (2,3)
+            asteroids: vec![(2, 3)],
+            projectiles: Vec::new(),
+            next_projectile_id: 1,
+        };
+
+        // 1. 2D-Pfadfindung umgeht den Asteroiden bei (2,3)
+        let path = battle
+            .find_path(1, 3, 3, 3, 4)
+            .expect("Pfad um Asteroid muss gefunden werden");
+        assert!(!path.contains(&(2, 3)), "Pfad darf nicht durch Asteroid führen");
+        assert_eq!(path.last().copied(), Some((3, 3)));
+        assert_eq!(path.len(), 4);
+
+        // 2. Feuer-Vorschau berechnet Distanz, Trefferchance mit Reichweitenabzug & Schaden
+        let (dist, hit_pct, dmg) = battle.preview_fire(1, 2).expect("Feuer-Vorschau");
+        assert_eq!(dist, 3);
+        assert_eq!(hit_pct, 70); // 75 + 15 - 10 - (3-1)*5 = 70
+        assert!(dmg >= 10);
+
+        // 3. Vollständiger serde-JSON-Roundtrip mitten im Gefecht
+        let json = serde_json::to_string(&battle).expect("serialize battle");
+        let restored: TacticalBattle = serde_json::from_str(&json).expect("deserialize battle");
+        assert_eq!(restored, battle);
     }
 }
