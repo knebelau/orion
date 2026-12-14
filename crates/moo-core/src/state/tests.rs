@@ -425,3 +425,41 @@ fn chronicle_and_territory_timelapse_record_across_turns() {
         engine.state().turn
     );
 }
+
+#[test]
+fn hostile_fleet_at_unexplored_detected_system_stays_hidden_until_explored() {
+    let engine = GameEngine::new(42).expect("engine");
+    let mut state = engine.state().clone();
+    let home_sys = state.colonies[0].system_id;
+    let home_pos = {
+        let s = state.galaxy.system(home_sys).expect("home");
+        (s.x, s.y)
+    };
+    // Nahegelegenes, aber noch unerkundetes (Detected) System suchen
+    let target_sys = *state
+        .detected_systems
+        .iter()
+        .find(|&&sid| !state.is_explored(sid))
+        .expect("detected unexplored system");
+    // Sicherstellen, dass das System innerhalb von BASE_SENSOR_RANGE liegt
+    if let Some(sys) = state.galaxy.systems.iter_mut().find(|s| s.id == target_sys) {
+        sys.x = home_pos.0 + 30.0;
+        sys.y = home_pos.1;
+    }
+
+    let monster_fleet = Fleet {
+        id: FleetId(9999),
+        owner: crate::PIRATE_EMPIRE_ID,
+        name: "Void Monster".to_string(),
+        ships: vec![crate::Ship::new_scout(ShipId(9999))],
+        status: FleetStatus::Orbiting(target_sys),
+    };
+    assert!(
+        !state.is_fleet_visible(&monster_fleet),
+        "Monster im Orbit eines unerkundeten Systems darf nicht vorher sichtbar sein"
+    );
+
+    // Nach dem Erkunden des Systems innerhalb Sensorreichweite ist es sichtbar
+    state.explored_systems.insert(target_sys);
+    assert!(state.is_fleet_visible(&monster_fleet));
+}

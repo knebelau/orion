@@ -746,13 +746,20 @@ impl EventLog {
         }
     }
 
-    /// Rendert das kompakte Ereignis-Log als unteres Panel (Desktop).
-    pub fn draw_panel(&self, ctx: &egui::Context, i18n: &I18n) {
-        egui::TopBottomPanel::bottom("orion_event_log")
+    /// Rendert das Ereignis-Log als schließbares Fenster (über den Log-Button in der oberen Leiste).
+    pub fn draw_window(&self, ctx: &egui::Context, i18n: &I18n, open: &mut bool) {
+        if !*open {
+            return;
+        }
+        let layout = UiLayout::from_ctx(ctx);
+        let size = layout.modal_size(560.0, 380.0);
+        egui::Window::new(i18n.t("events.log_heading"))
+            .id(egui::Id::new("orion_event_log_window"))
+            .open(open)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .collapsible(false)
             .resizable(true)
-            .default_height(92.0)
-            .min_height(60.0)
-            .max_height(220.0)
+            .default_size(size)
             .show(ctx, |ui| {
                 self.draw_contents(ui, i18n);
             });

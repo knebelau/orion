@@ -189,6 +189,13 @@ impl GameState {
             return true;
         }
 
+        // Fremde Flotten / Wächter / Monster im Orbit eines unerkundeten Systems bleiben strikt verborgen.
+        if let Some(sys_id) = fleet.orbiting_system() {
+            if self.empire_exploration_state(viewer, sys_id) != ExplorationState::Explored {
+                return false;
+            }
+        }
+
         let Some((fx, fy)) = self.fleet_world_position(fleet) else {
             return false;
         };

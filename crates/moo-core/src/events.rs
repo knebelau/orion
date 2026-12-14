@@ -187,6 +187,9 @@ fn next_deterministic_rng(state: &mut GameState) -> StdRng {
     StdRng::seed_from_u64(mixed_seed)
 }
 
+/// Basis-Wahrscheinlichkeit (25 %), dass das Erkunden eines neuen Systems überhaupt ein Zufalls-Event auslöst.
+pub const EXPLORATION_EVENT_BASE_CHANCE: f32 = 0.25;
+
 /// Prüft alle Events für einen Trigger und reiht maximal ein passendes Event in `pending_events` ein.
 pub fn trigger_events(
     trigger: EventTrigger,
@@ -195,6 +198,36 @@ pub fn trigger_events(
     db: &GameDatabase,
 ) -> Vec<GameEvent> {
     let mut rng = next_deterministic_rng(state);
+
+    // Bei System-Erkundung zuerst global würfeln (25 %), damit nicht fast jedes System ein Event auslöst,
+    // und anschließend zufällig eines der passenden Events wählen.
+    if trigger == EventTrigger::OnSystemExplored {
+        if rng.gen::<f32>() >= EXPLORATION_EVENT_BASE_CHANCE {
+            return Vec::new();
+        }
+        let eligible: Vec<&EventDef> = db
+            .events
+            .iter()
+            .filter(|def| {
+                def.trigger == trigger
+                    && (def.repeatable || !state.triggered_events.contains(&def.id))
+                    && !state
+                        .pending_events
+                        .iter()
+                        .any(|pending| pending.event_id == def.id)
+                    && check_deterministic_conditions(&def.conditions, state, &ctx)
+            })
+            .collect();
+        if eligible.is_empty() {
+            return Vec::new();
+        }
+        let chosen = eligible[rng.gen_range(0..eligible.len())];
+        let active_id = enqueue_active_event(state, chosen, ctx);
+        return vec![GameEvent::EventTriggered {
+            active_id,
+            event_id: chosen.id.clone(),
+        }];
+    }
 
     for def in &db.events {
         if def.trigger != trigger {
@@ -675,5 +708,37 @@ mod tests {
                 .unwrap_or_else(|| panic!("Missing follow-up event {follow_up_id}"));
             assert_eq!(follow.trigger, EventTrigger::FollowUpOnly);
         }
+    }
+
+    #[test]
+    fn exploration_events_trigger_only_occasionally_not_on_every_system() {
+        let engine = test_engine(42);
+        let db = engine.db().clone();
+        let mut state = engine.state().clone();
+        let mut triggered = 0_usize;
+        let samples = 40_usize;
+
+        for i in 0..samples {
+            // Zurücksetzen, damit immer genug Kandidaten verfügbar sind und wir die reine Auslöserate testen
+            state.triggered_events.clear();
+            state.pending_events.clear();
+            let evs = super::trigger_events(
+                super::EventTrigger::OnSystemExplored,
+                super::EventContext {
+                    system_id: Some(SystemId(i as u32)),
+                    ..super::EventContext::default()
+                },
+                &mut state,
+                &db,
+            );
+            if !evs.is_empty() {
+                triggered += 1;
+            }
+        }
+
+        assert!(
+            triggered > 0 && triggered < samples / 2,
+            "Erwartet gelegentliche Erkundungs-Events (~25 %), aber {triggered}/{samples} ausgelöst"
+        );
     }
 }

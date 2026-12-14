@@ -217,7 +217,7 @@ impl OrionApp {
             ship_designer: ShipDesignerState::default(),
             tactical_ui: TacticalUiState::default(),
             active_combat_report: None,
-            show_event_log: true,
+            show_event_log: false,
             event_log,
             event_ticker: EventTickerState::default(),
             reminder_cursor: 0,
@@ -236,6 +236,7 @@ impl OrionApp {
             || self.active_combat_report.is_some()
             || self.turn_report.open
             || self.show_codex
+            || self.show_event_log
             || self.show_save_load
             || self.show_ship_designer
             || self.show_leaders
@@ -253,6 +254,7 @@ impl OrionApp {
     fn close_all_main_screens(&mut self) {
         self.show_shortcuts_help = false;
         self.show_codex = false;
+        self.show_event_log = false;
         self.show_save_load = false;
         self.show_ship_designer = false;
         self.show_leaders = false;
@@ -285,6 +287,7 @@ impl OrionApp {
             return true;
         }
         for flag in [
+            &mut self.show_event_log,
             &mut self.show_codex,
             &mut self.show_save_load,
             &mut self.show_ship_designer,
@@ -1365,10 +1368,6 @@ impl eframe::App for OrionApp {
                         &mut self.open_fleet_view,
                     );
                 });
-
-            if self.show_event_log {
-                self.event_log.draw_panel(ctx, &self.i18n);
-            }
         }
 
         if let Some(cmd) = panel_cmd {
@@ -1759,5 +1758,8 @@ impl eframe::App for OrionApp {
             &self.i18n,
             &mut self.show_shortcuts_help,
         );
+
+        self.event_log
+            .draw_window(ctx, &self.i18n, &mut self.show_event_log);
     }
 }
