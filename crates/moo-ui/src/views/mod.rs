@@ -1,6 +1,7 @@
 pub mod codex;
 pub mod combat_report;
 pub mod emblem;
+pub mod empire_ledger;
 pub mod empire_screens;
 pub mod events;
 pub mod factions;

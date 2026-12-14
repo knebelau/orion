@@ -9,11 +9,17 @@ use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
 /// Aktives Sub-Modal im Planeten-Screen (M121: getrenntes Gebäude- & Schiffs-Baumenü).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum PlanetBuildModal {
+pub enum PlanetBuildModal {
     #[default]
     None,
     Buildings,
     Ships,
+}
+
+/// Öffnet das Gebäude- oder Schiffs-Baumenü beim nächsten Öffnen des Planeten-Screens (M128).
+pub fn open_planet_build_modal(ctx: &egui::Context, modal: PlanetBuildModal) {
+    let modal_id = egui::Id::new("planet_screen_active_build_modal");
+    ctx.data_mut(|d| d.insert_temp(modal_id, modal));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

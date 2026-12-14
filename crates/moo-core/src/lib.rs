@@ -34,7 +34,8 @@ pub use archaeology::{
 pub use colony::{
     next_terraform_biome, pollution_limit_for_size, BuildQueueItem, BuildTarget, CitizenTier,
     Colony, ColonyAutoBuild, ColonyId, ColonyOverview, ColonyYields, EmblemIcon, Empire,
-    EmpireEmblem, EmpireId, EmpireIncome, EndlessProject, BASE_COLONY_ENERGY, BUYOUT_COST_PER_PROD,
+    EmpireEmblem, EmpireId, EmpireIncome, EmpireLedgerRow, EmpireLedgerSnapshot,
+    EmpireLedgerTotals, EndlessProject, BASE_COLONY_ENERGY, BUYOUT_COST_PER_PROD,
     FREIGHTERS_PER_BUILD, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD, HOME_START_POPULATION,
     MAX_TAX_RATE, POLLUTION_TOLERANCE, STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
     TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
@@ -212,6 +213,107 @@ impl GameEngine {
     #[must_use]
     pub fn empire_income(&self) -> EmpireIncome {
         self.state.empire_income(&self.db)
+    }
+
+    /// Erzeugt einen Read-Only-Snapshot aller eigenen Kolonien samt Gesamtsummen für das Empire Ledger (M128).
+    #[must_use]
+    pub fn empire_ledger(&self) -> EmpireLedgerSnapshot {
+        let player_id = self.state.empire.id;
+        let mut rows = Vec::new();
+        let mut totals = EmpireLedgerTotals::default();
+        let mut morale_sum: i64 = 0;
+
+        for colony in &self.state.colonies {
+            if colony.owner != player_id {
+                continue;
+            }
+            let Some(system) = self.state.galaxy.system(colony.system_id) else {
+                continue;
+            };
+            let Some(planet) = system.planets.iter().find(|p| p.id == colony.planet_id) else {
+                continue;
+            };
+            let Some(yields) = self.state.colony_yields(colony.id, &self.db) else {
+                continue;
+            };
+
+            let current_build = colony.build_queue.first().map(|item| item.target.clone());
+            let current_build_turns_left = colony.build_queue.first().and_then(|item| {
+                let cost = match &item.target {
+                    BuildTarget::Building(id) => self.db.building(id).map(|b| b.cost),
+                    BuildTarget::Ship(id) => self
+                        .state
+                        .ship_designs
+                        .iter()
+                        .find(|d| d.id == *id)
+                        .map(|d| d.cost),
+                    BuildTarget::Freighter => Some(FREIGHTER_BUILD_COST),
+                    BuildTarget::Terraform => Some(TERRAFORM_BUILD_COST),
+                    BuildTarget::Endless(_) => None,
+                }?;
+                let eff_prod = if matches!(item.target, BuildTarget::Ship(_))
+                    && yields.ship_build_bonus_pct > 0
+                {
+                    (yields.production * (100 + yields.ship_build_bonus_pct)) / 100
+                } else {
+                    yields.production
+                };
+                if eff_prod <= 0 {
+                    return None;
+                }
+                let remaining = (cost - item.progress).max(0);
+                Some(((remaining + eff_prod - 1) / eff_prod).max(1) as u32)
+            });
+
+            let row = EmpireLedgerRow {
+                colony_id: colony.id,
+                system_id: system.id,
+                system_name: system.name.clone(),
+                planet_id: planet.id,
+                planet_name: planet.name.clone(),
+                biome: planet.biome,
+                population: colony.population,
+                max_population: colony.max_population,
+                food_net: yields.food_net,
+                production: yields.production,
+                research: yields.research,
+                credits: yields.credits,
+                energy_net: yields.energy_net,
+                energy_deficit: yields.energy_deficit,
+                pollution: yields.pollution,
+                pollution_limit: yields.pollution_limit,
+                pollution_excess: yields.pollution_excess,
+                morale_pct: yields.morale_pct,
+                current_build,
+                current_build_turns_left,
+                build_queue_len: colony.build_queue.len(),
+                governor_focus: colony.auto_build,
+            };
+
+            totals.colony_count += 1;
+            totals.total_population += row.population;
+            totals.total_max_population += row.max_population;
+            totals.total_food_net += row.food_net;
+            totals.total_production += row.production;
+            totals.total_research += row.research;
+            totals.total_credits += row.credits;
+            totals.total_energy_net += row.energy_net;
+            totals.total_pollution += row.pollution;
+            morale_sum += i64::from(row.morale_pct);
+            if row.is_build_idle() {
+                totals.idle_colonies += 1;
+            }
+            if row.warning_count() > 0 {
+                totals.warning_colonies += 1;
+            }
+            rows.push(row);
+        }
+
+        if totals.colony_count > 0 {
+            totals.avg_morale_pct = (morale_sum / totals.colony_count as i64) as i32;
+        }
+
+        EmpireLedgerSnapshot { rows, totals }
     }
 
     /// Liefert alle für eine Kolonie aktuell baubaren Gebäude (noch nicht gebaut,
@@ -1291,6 +1393,9 @@ impl GameEngine {
             GameCommand::SetColonyAutoBuild { colony_id, mode } => {
                 self.set_colony_auto_build(colony_id, mode)
             }
+            GameCommand::SetColonyGovernorFocus { colony_ids, mode } => {
+                self.set_colony_governor_focus(colony_ids, mode)
+            }
             GameCommand::SetRallyPoint {
                 colony_id,
                 target_system,
@@ -1871,6 +1976,37 @@ impl GameEngine {
             }
         }
         Ok(events)
+    }
+
+    fn set_colony_governor_focus(
+        &mut self,
+        colony_ids: Vec<ColonyId>,
+        mode: ColonyAutoBuild,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        if colony_ids.is_empty() {
+            return Err(GameError::InvalidCommand(
+                "Keine Kolonien für Gouverneur-Fokus angegeben.".to_string(),
+            ));
+        }
+        let player_id = self.state.empire.id;
+        for &cid in &colony_ids {
+            if !self
+                .state
+                .colonies
+                .iter()
+                .any(|c| c.id == cid && c.owner == player_id)
+            {
+                return Err(GameError::InvalidCommand(format!(
+                    "Kolonie {:?} existiert nicht.",
+                    cid
+                )));
+            }
+        }
+        let mut all_events = Vec::new();
+        for cid in colony_ids {
+            all_events.extend(self.set_colony_auto_build(cid, mode)?);
+        }
+        Ok(all_events)
     }
 
     fn set_rally_point(

@@ -512,6 +512,105 @@ pub struct ColonyOverview {
     pub yields: ColonyYields,
 }
 
+/// Einzelzeile für die zentrale Reichs-Übersicht (M128: Empire Ledger).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmpireLedgerRow {
+    pub colony_id: ColonyId,
+    pub system_id: SystemId,
+    pub system_name: String,
+    pub planet_id: PlanetId,
+    pub planet_name: String,
+    pub biome: Biome,
+    pub population: u32,
+    pub max_population: u32,
+    pub food_net: i32,
+    pub production: i32,
+    pub research: i32,
+    pub credits: i32,
+    pub energy_net: i32,
+    pub energy_deficit: bool,
+    pub pollution: i32,
+    pub pollution_limit: i32,
+    pub pollution_excess: i32,
+    pub morale_pct: i32,
+    pub current_build: Option<BuildTarget>,
+    pub current_build_turns_left: Option<u32>,
+    pub build_queue_len: usize,
+    pub governor_focus: ColonyAutoBuild,
+}
+
+impl EmpireLedgerRow {
+    #[must_use]
+    pub const fn has_food_deficit(&self) -> bool {
+        self.food_net < 0
+    }
+
+    #[must_use]
+    pub const fn is_build_idle(&self) -> bool {
+        self.current_build.is_none()
+    }
+
+    #[must_use]
+    pub const fn has_high_pollution(&self) -> bool {
+        self.pollution_excess > 0
+    }
+
+    #[must_use]
+    pub const fn has_low_morale(&self) -> bool {
+        self.morale_pct < 75
+    }
+
+    #[must_use]
+    pub const fn has_energy_deficit(&self) -> bool {
+        self.energy_deficit
+    }
+
+    #[must_use]
+    pub const fn warning_count(&self) -> u8 {
+        let mut count = 0;
+        if self.has_food_deficit() {
+            count += 1;
+        }
+        if self.is_build_idle() {
+            count += 1;
+        }
+        if self.has_high_pollution() {
+            count += 1;
+        }
+        if self.has_low_morale() {
+            count += 1;
+        }
+        if self.has_energy_deficit() {
+            count += 1;
+        }
+        count
+    }
+}
+
+/// Aggregierte Gesamtsummen aller eigenen Kolonien für die Summenzeile im Empire Ledger (M128).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EmpireLedgerTotals {
+    pub colony_count: usize,
+    pub total_population: u32,
+    pub total_max_population: u32,
+    pub total_food_net: i32,
+    pub total_production: i32,
+    pub total_research: i32,
+    pub total_credits: i32,
+    pub total_energy_net: i32,
+    pub total_pollution: i32,
+    pub avg_morale_pct: i32,
+    pub idle_colonies: usize,
+    pub warning_colonies: usize,
+}
+
+/// Read-Only-Snapshot aller eigenen Kolonien samt Gesamtsummen (M128: Empire Ledger).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct EmpireLedgerSnapshot {
+    pub rows: Vec<EmpireLedgerRow>,
+    pub totals: EmpireLedgerTotals,
+}
+
 /// Eine besiedelte Kolonie auf einem Planeten.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Colony {
@@ -1817,5 +1916,76 @@ mod tests {
             })
             .expect("cancel");
         assert_eq!(engine.state().colonies[0].build_queue.len(), 4);
+    }
+
+    #[test]
+    fn m128_empire_ledger_snapshot_aggregates_rows_totals_and_turns_left() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        let home_id = engine.player_colony_ids()[0];
+
+        // Anfangszustand: 1 Kolonie, Bauschleife leer -> idle_colonies == 1
+        let snap_idle = engine.empire_ledger();
+        assert_eq!(snap_idle.rows.len(), 1);
+        assert_eq!(snap_idle.totals.colony_count, 1);
+        assert_eq!(snap_idle.totals.idle_colonies, 1);
+        assert!(snap_idle.rows[0].is_build_idle());
+        assert_eq!(snap_idle.rows[0].current_build_turns_left, None);
+        assert_eq!(snap_idle.totals.total_population, snap_idle.rows[0].population);
+        assert_eq!(snap_idle.totals.total_credits, snap_idle.rows[0].credits);
+        assert_eq!(snap_idle.totals.total_research, snap_idle.rows[0].research);
+        assert_eq!(snap_idle.totals.avg_morale_pct, snap_idle.rows[0].morale_pct);
+
+        // Gebäude einreihen -> nicht mehr idle, Restrunden > 0
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id: home_id,
+                building_id: BuildingId("research_lab".to_string()),
+            })
+            .expect("queue lab");
+
+        let snap_busy = engine.empire_ledger();
+        assert_eq!(snap_busy.totals.idle_colonies, 0);
+        assert!(!snap_busy.rows[0].is_build_idle());
+        assert!(snap_busy.rows[0].current_build_turns_left.unwrap_or(0) >= 1);
+        assert_eq!(snap_busy.rows[0].build_queue_len, 1);
+    }
+
+    #[test]
+    fn m128_set_colony_governor_focus_updates_batch_and_validates_atomically() {
+        use super::ColonyAutoBuild;
+        let mut engine = GameEngine::new(42).expect("engine");
+        let home_id = engine.player_colony_ids()[0];
+
+        // Leere Liste wird abgelehnt
+        assert!(engine
+            .execute(GameCommand::SetColonyGovernorFocus {
+                colony_ids: vec![],
+                mode: ColonyAutoBuild::Research,
+            })
+            .is_err());
+
+        // Ungültige Kolonie-ID bricht atomar ab, ohne gültige Kolonien zu verändern
+        assert!(engine
+            .execute(GameCommand::SetColonyGovernorFocus {
+                colony_ids: vec![home_id, ColonyId(9999)],
+                mode: ColonyAutoBuild::Industry,
+            })
+            .is_err());
+        assert_eq!(
+            engine.empire_ledger().rows[0].governor_focus,
+            ColonyAutoBuild::Manual
+        );
+
+        // Gültiger Aufruf setzt Fokus und reiht bei leerer Bauschleife automatisch ein Gebäude ein
+        let events = engine
+            .execute(GameCommand::SetColonyGovernorFocus {
+                colony_ids: vec![home_id],
+                mode: ColonyAutoBuild::Research,
+            })
+            .expect("set governor focus");
+        assert!(!events.is_empty());
+        let snap = engine.empire_ledger();
+        assert_eq!(snap.rows[0].governor_focus, ColonyAutoBuild::Research);
+        assert!(!snap.rows[0].is_build_idle());
     }
 }

@@ -16,6 +16,7 @@ use crate::{
     views::{
         codex::{draw_codex_window, draw_tutorial_checklist, CodexState},
         combat_report::draw_combat_report_modal,
+        empire_ledger::{draw_empire_ledger_window, EmpireLedgerState, LedgerAction},
         empire_screens::{draw_empire_screens_window, EmpireScreensState},
         events::{draw_event_modal, EventLog},
         factions::{draw_factions_window, draw_game_over_modal},
@@ -26,7 +27,7 @@ use crate::{
             draw_main_menu, draw_new_game_setup, AppScreen, MainMenuImportState, MenuAction,
             NewGameSetupState,
         },
-        planet_screen::draw_planet_screen,
+        planet_screen::{draw_planet_screen, open_planet_build_modal},
         save_load::{draw_save_load_window, SaveLoadState},
         ship_designer::{draw_ship_designer_window, ShipDesignerState},
         starmap::{draw_starmap, StarmapCamera},
@@ -98,6 +99,7 @@ pub struct OrionApp {
     open_fleet_view: Option<FleetId>,
     show_tech_window: bool,
     show_empire_screens: bool,
+    show_empire_ledger: bool,
     show_ship_designer: bool,
     show_leaders: bool,
     show_market: bool,
@@ -109,6 +111,7 @@ pub struct OrionApp {
     show_mobile_menu: bool,
     mobile_sheet_tab: MobileSheetTab,
     empire_screens: EmpireScreensState,
+    empire_ledger: EmpireLedgerState,
     save_load_state: SaveLoadState,
     ship_designer: ShipDesignerState,
     tactical_ui: TacticalUiState,
@@ -161,6 +164,7 @@ impl OrionApp {
             open_fleet_view: None,
             show_tech_window: false,
             show_empire_screens: false,
+            show_empire_ledger: false,
             show_ship_designer: false,
             show_leaders: false,
             show_market: false,
@@ -172,6 +176,7 @@ impl OrionApp {
             show_mobile_menu: false,
             mobile_sheet_tab: MobileSheetTab::Hidden,
             empire_screens: EmpireScreensState::default(),
+            empire_ledger: EmpireLedgerState::default(),
             save_load_state: SaveLoadState::default(),
             ship_designer: ShipDesignerState::default(),
             tactical_ui: TacticalUiState::default(),
@@ -233,6 +238,7 @@ impl OrionApp {
                     self.open_fleet_view = None;
                     self.show_tech_window = false;
                     self.show_empire_screens = false;
+                    self.show_empire_ledger = false;
                     self.show_ship_designer = false;
                     self.show_leaders = false;
                     self.show_market = false;
@@ -569,6 +575,12 @@ impl eframe::App for OrionApp {
                         self.show_empire_screens = !self.show_empire_screens;
                     }
                     if ui
+                        .selectable_label(self.show_empire_ledger, self.i18n.t("app.nav.ledger"))
+                        .clicked()
+                    {
+                        self.show_empire_ledger = !self.show_empire_ledger;
+                    }
+                    if ui
                         .selectable_label(self.show_leaders, self.i18n.t("app.nav.leaders"))
                         .clicked()
                     {
@@ -732,6 +744,13 @@ impl eframe::App for OrionApp {
                         self.show_mobile_menu = false;
                     }
                     if ui
+                        .selectable_label(self.show_empire_ledger, self.i18n.t("app.nav.ledger"))
+                        .clicked()
+                    {
+                        self.show_empire_ledger = !self.show_empire_ledger;
+                        self.show_mobile_menu = false;
+                    }
+                    if ui
                         .selectable_label(
                             self.show_ship_designer,
                             self.i18n.t("app.nav.ship_designer"),
@@ -845,6 +864,9 @@ impl eframe::App for OrionApp {
                 }
                 if i.key_pressed(egui::Key::E) {
                     self.show_empire_screens = !self.show_empire_screens;
+                }
+                if i.key_pressed(egui::Key::G) {
+                    self.show_empire_ledger = !self.show_empire_ledger;
                 }
                 if i.key_pressed(egui::Key::L) {
                     self.show_leaders = !self.show_leaders;
@@ -1076,6 +1098,37 @@ impl eframe::App for OrionApp {
             &mut self.open_colony,
         ) {
             self.execute_command(empire_cmd);
+        }
+
+        if let Some(ledger_action) = draw_empire_ledger_window(
+            ctx,
+            &self.engine,
+            &self.sprites,
+            &self.i18n,
+            &mut self.empire_ledger,
+            &mut self.show_empire_ledger,
+        ) {
+            match ledger_action {
+                LedgerAction::Command(cmd) => self.execute_command(cmd),
+                LedgerAction::OpenColony {
+                    system_id,
+                    colony_id,
+                } => {
+                    self.selected_system = Some(system_id);
+                    self.open_colony = Some(colony_id);
+                    self.show_empire_ledger = false;
+                }
+                LedgerAction::OpenBuildMenu {
+                    system_id,
+                    colony_id,
+                    modal,
+                } => {
+                    self.selected_system = Some(system_id);
+                    self.open_colony = Some(colony_id);
+                    open_planet_build_modal(ctx, modal);
+                    self.show_empire_ledger = false;
+                }
+            }
         }
 
         let tech_cmd = draw_tech_window(ctx, &self.engine, &self.i18n, &mut self.show_tech_window);

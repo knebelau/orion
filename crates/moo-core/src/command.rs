@@ -302,6 +302,11 @@ pub enum GameCommand {
         colony_id: ColonyId,
         mode: ColonyAutoBuild,
     },
+    /// Setzt den Gouverneur-Fokus (Auto-Bau-Priorität) für eine oder mehrere eigene Kolonien (M128).
+    SetColonyGovernorFocus {
+        colony_ids: Vec<ColonyId>,
+        mode: ColonyAutoBuild,
+    },
     /// Setzt oder entfernt den Flotten-Sammelpunkt einer eigenen Kolonie (M41).
     SetRallyPoint {
         colony_id: ColonyId,

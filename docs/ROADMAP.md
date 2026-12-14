@@ -1480,3 +1480,85 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Validierung über `GameCommand::LoadGame` / `GameEngine::from_json`: Bei gültigem Spielstand wird dieser direkt geladen, als aktiver Spielstand persistiert und sofort auf die Galaxiekarte (`AppScreen::InGame`) gewechselt; bei fehlerhaftem Inhalt erscheint eine klare Fehlermeldung im Dialog.
   - Alle neuen Labels in allen 6 Sprachen (`assets/i18n/{de,en,es,pt,it,fr}.json`).
 - **Akzeptanzkriterium:** Ein exportierter Spielstand lässt sich direkt vom Startscreen importieren und nahtlos weiterspielen; fehlerhafte Eingaben werden sauber abgefangen (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown`, `cargo clippy --workspace --all-targets -- -D warnings` grün).
+
+---
+
+## [ ] M127 (Optional): Flotten-Manager & Auto-Verstärkung (Stellaris-Stil)
+**Status:** Offen (Optional)
+**Ziel:** Große Flotten lassen sich über wiederverwendbare Vorlagen (Templates) planen und mit einem Klick automatisch über die schnellsten Werften nachbauen und zusammenführen.
+
+- **Core (`crates/moo-core`):**
+  - `FleetTemplate`-Struktur (Soll-Bestand pro `ShipDesignId`) verknüpft mit bestehenden oder neuen Flotten, vollständig `serde`-serialisierbar.
+  - Neue Commands: `SetFleetTemplate { fleet_id, desired_ships }`, `ReinforceFleet { fleet_id }` und `UpgradeFleetShips { fleet_id }` (Umrüstung veralteter Designs auf neue Versionen an einer Werft).
+  - **Verstärkungs-Logik:** Berechnet die Differenz zwischen Soll- und Ist-Bestand (inkl. bereits im Bau befindlicher Schiffe), verteilt die fehlenden Bauaufträge automatisch auf eigene Kolonien mit passender Werft (gewichtet nach Bauzeit + Flugdistanz) und markiert die Schiffe mit einem `reinforce_target_fleet_id`.
+  - Nach Fertigstellung fliegen Verstärkungsschiffe automatisch zur Ziel-Flotte und verschmelzen dort selbstständig (unter Berücksichtigung von Treibstoff-Reichweite und Sternentoren).
+  - Unit-Tests für Soll/Ist-Differenz, Werft-Verteilung, automatisches Zusammenführen und Abbruch, falls die Ziel-Flotte zwischenzeitlich zerstört wurde.
+- **UI (`crates/moo-ui`):**
+  - Neuer Tab „Flotten-Manager“ im Flotten-Screen: links Liste aller Flotten mit Ist/Soll-Anzeige (z. B. `7/10`), rechts Editor für die Ziel-Zusammensetzung (`+`/`-` pro Design).
+  - Ein-Klick-Button **„Flotte verstärken“** inkl. Vorschau der Gesamtkosten und benötigten strategischen Ressourcen (M27) sowie Fortschrittsanzeige laufender Nachbauten.
+  - Alle Labels in `assets/i18n/{de,en,es,pt,it,fr}.json`.
+- **Akzeptanzkriterium:** Eine dezimierte Flotte wird per Klick auf „Verstärken“ über mehrere Werften automatisch nachgebaut und die neuen Schiffe finden selbstständig zur Hauptflotte (`cargo test --workspace` & `cargo check --target wasm32-unknown-unknown` grün).
+
+---
+
+## [x] M128: Reichs-Übersicht (Empire Ledger)
+**Status:** Erledigt
+**Ziel:** Eine zentrale, sortierbare Gesamt-Tabelle aller eigenen Kolonien, um große Reiche ohne ständiges Durchklicken einzelner Planeten effizient zu verwalten.
+
+- **Core (`crates/moo-core`):**
+  - Read-Only-Aggregations-Helper `EmpireLedgerSnapshot` mit allen relevanten Kennzahlen pro Kolonie (Name, Biom, Bevölkerung/Max, Netto-Nahrung, Produktion, Forschung, Credits, Energie, Umwelt, Moral, aktuelles Bauprojekt inkl. Restrunden, Gouverneur-Fokus).
+  - Optionaler Sammel-Command `SetColonyGovernorFocus` direkt aus der Übersicht heraus.
+- **UI (`crates/moo-ui` – neue `View::EmpireLedger`):**
+  - Scrollbare, nach jeder Spalte auf-/absteigend sortierbare Tabelle (Desktop) bzw. kompakte Karten-Liste mit Sortier-Dropdown (Mobile).
+  - Farbliche Warn-Markierungen bei Problemen (z. B. Nahrungsdefizit, leere Bauschleife, hohe Umweltverschmutzung, niedrige Moral).
+  - **Direkt-Interaktion:** Klick auf den Kolonienamen öffnet den Planeten-Screen; Klick auf das Bauprojekt-Feld öffnet direkt das Gebäude-/Schiffs-Baumenü (M121); Gouverneur-Fokus direkt inline umschaltbar.
+  - Summenzeile am unteren Rand für den gesamten Reichs-Output; Lokalisierung in `assets/i18n/{de,en,es,pt,it,fr}.json`.
+- **Akzeptanzkriterium:** Bei 15+ Kolonien lassen sich Engpässe sofort erkennen, sortieren und Bauaufträge oder Gouverneur-Modi direkt aus dem Ledger heraus steuern.
+
+---
+
+## [ ] M129: Intelligenter „Nächste Runde“-Button & Runden-Event-Ticker
+**Status:** Offen
+**Ziel:** Verhindert versehentlich verschenkte Züge und bündelt alle Ereignisse des Rundenwechsels in einer schnellen, anklickbaren Übersicht.
+
+- **Core (`crates/moo-core`):**
+  - Reine Prüf-Funktion `collect_turn_reminders(state, player_id) -> Vec<TurnReminder>` für offene Pflicht- und Hinweis-Aktionen (Priorität: *Ungeklärte Anomalie/Abstimmung → Keine aktive Forschung → Kolonie ohne Bauauftrag → Untätige Flotte mit Bewegungspunkten*).
+  - Strukturiertes `TurnLogEvent` pro Runde mit Kategorie (*Bau, Forschung, Kampf, Diplomatie, Handel/Piraten, Erkundung*) und Ziel-Referenz (`SystemId` / `ColonyId` / `FleetId`), sauber serialisierbar.
+  - Unit-Tests für Reminder-Erkennung, Priorisierung und Event-Verknüpfung.
+- **UI (`crates/moo-ui`):**
+  - **Kontextsensitiver „Nächste Runde“-Button:** Solange offene Reminder existieren, zeigt der Button statt „Nächste Runde“ die wichtigste offene Aktion an (z. B. *„Forschung wählen“*, *„Kolonie untätig (2)“*) und springt per Klick direkt dorthin. Ein kleiner sekundärer Button (oder `Shift+Enter`) erlaubt jederzeit das sofortige Beenden der Runde.
+  - **Event-Ticker:** Kompakte, einklappbare Liste am Bildschirmrand nach jedem Rundenwechsel mit farbigen Kategorie-Icons; Klick auf einen Eintrag zentriert die Karte bzw. öffnet direkt das betroffene System/den Planeten.
+  - Tastatur-Shortcuts (`Enter` für nächste Aktion/Runde, `Tab` zum Durchschalten der Reminder) plus Touch-freundliche Bedienung auf Mobile.
+- **Akzeptanzkriterium:** Keine Runde wird mehr aus Versehen ohne Forschung oder Bauauftrag beendet; alle Meldungen des Rundenwechsels führen per Klick direkt an den Ort des Geschehens.
+
+---
+
+## [ ] M130: Politische Grenzen & Karten-Linsen (Map Overlays)
+**Status:** Offen
+**Ziel:** Macht Territorien, Konfliktzonen und Wirtschaftsströme auf der Sternenkarte auf einen Blick erfassbar.
+
+- **UI (`crates/moo-ui` – Erweiterung Galaxiekarte, kein Umbau in `moo-core`):**
+  - **Politische Einfluss-Zonen:** Deterministische, weiche territoriale Grenzen um besiedelte Systeme in der jeweiligen Fraktionsfarbe (z. B. geglättete Voronoi-/Metaball-Flächen mit niedriger Deckkraft und feiner Außenkontur), respektiert Fog of War (M15) und wird nur bei Besitzwechsel neu berechnet (gecacht für flüssige WASM-FPS).
+  - **Umschaltbare Karten-Linsen (Toolbar am unteren Rand + Hotkeys `1–5`):**
+    1. *Standard:* Nebel, politische Grenzen, Sterne, Flotten.
+    2. *Diplomatie:* Färbt Systeme und Grenzen nach Beziehung zum Spieler (Grün = Verbündet/Vertrag, Gelb = Neutral, Rot = Krieg).
+    3. *Handel & Piraterie:* Hebt Handelsrouten, Frachter-Konvois und Piraten-Risikozonen (M28) klar hervor und dimmt den Rest.
+    4. *Ressourcen:* Zeigt strategische Ressourcen (M27), Naturwunder (M118) und unbesiedelte Top-Biome prominent über den Sternen.
+    5. *Reichweite & Sensoren:* Zeichnet Treibstoff-Reichweitenkreise (M26), aktive Sensorradien und Sternentor-/Wurmloch-Verbindungen.
+  - Legende zur aktuell aktiven Linse in `assets/i18n/{de,en,es,pt,it,fr}.json`.
+- **Akzeptanzkriterium:** Alle 5 Linsen schalten verzögerungsfrei per Klick oder Hotkey `1–5` um, zeigen ausschließlich im Fog of War bekannte Daten und halten Zoom/Pan auf Desktop und Mobile flüssig.
+
+---
+
+## [ ] M131: Savegame-Schema-Versionierung & Automatische Migration
+**Status:** Offen
+**Ziel:** Bestehende Spielstände im `localStorage` sowie exportierte JSON-Saves bleiben auch nach neuen Meilensteinen und Datenmodell-Erweiterungen sauber ladbar.
+
+- **Core (`crates/moo-core`):**
+  - Explizites `schema_version: u32`-Feld im Root-Save-Wrapper (`SaveFile { schema_version, state }`) mit Konstante `CURRENT_SAVE_SCHEMA_VERSION`.
+  - Zentrale Migrations-Pipeline `migrate_save_json(raw: serde_json::Value) -> Result<GameState, SaveError>`, die ältere Versionen schrittweise (`v1 -> v2 -> ... -> current`) auf das aktuelle Format hebt und fehlende Felder mit sinnvollen Defaults befüllt.
+  - Klare, typsichere Fehlermeldungen bei wirklich inkompatiblen oder beschädigten Dateien statt Silent-Fallback oder Crash.
+  - Unit-Tests mit gespeicherten JSON-Fixtures älterer Schema-Versionen, um Abwärtskompatibilität dauerhaft in der CI abzusichern.
+- **UI (`crates/moo-ui`):**
+  - Beim Laden aus `localStorage` oder JSON-Import wird automatisch `migrate_save_json` durchlaufen; bei erfolgreicher Migration erscheint ein dezenter Hinweis-Toast (*„Spielstand auf Version X aktualisiert“*), bei Fehler ein sauberer Dialog mit Export-Option des Roh-Saves zur Sicherung.
+- **Akzeptanzkriterium:** Alte Test-Spielstände aus früheren Schema-Versionen laden ohne Panic ins aktuelle Spiel; `cargo test --workspace` prüft alle Migrationspfade automatisch.
