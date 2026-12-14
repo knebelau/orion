@@ -1301,8 +1301,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M118: Antike Relikte & Galaktische Naturwunder
-**Status:** Offen
+## [x] M118: Antike Relikte & Galaktische Naturwunder
+**Status:** Erledigt
 **Ziel:** Belohnt Erkundung (M15/M20) mit einzigartigen, sammelbaren Artefakten und unvergesslichen Schlüssel-Systemen auf der Sternenkarte.
 
 - **Data (`assets/data/relics.json` & `assets/data/wonders.json`):**

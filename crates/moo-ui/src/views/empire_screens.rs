@@ -1318,6 +1318,19 @@ fn relic_i18n_keys(relic: moo_core::RelicId) -> (&'static str, &'static str) {
         moo_core::RelicId::SolarForgeCore => {
             ("relic.solar_forge_core.name", "relic.solar_forge_core.desc")
         }
+        moo_core::RelicId::AncientStarCore => (
+            "relic.ancient_star_core.name",
+            "relic.ancient_star_core.desc",
+        ),
+        moo_core::RelicId::TimeCrystal => ("relic.time_crystal.name", "relic.time_crystal.desc"),
+        moo_core::RelicId::VoidCompass => ("relic.void_compass.name", "relic.void_compass.desc"),
+        moo_core::RelicId::TitanCrown => ("relic.titan_crown.name", "relic.titan_crown.desc"),
+        moo_core::RelicId::HarmonySphere => {
+            ("relic.harmony_sphere.name", "relic.harmony_sphere.desc")
+        }
+        moo_core::RelicId::QuantumCodex => {
+            ("relic.quantum_codex.name", "relic.quantum_codex.desc")
+        }
     }
 }
 

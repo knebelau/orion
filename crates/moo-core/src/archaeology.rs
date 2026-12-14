@@ -116,7 +116,7 @@ pub fn salvage_debris(
     Ok(events)
 }
 
-/// Eindeutige antike Relikte mit passivem + aktivierbarem Effekt (M70).
+/// Eindeutige antike Relikte mit passivem + aktivierbarem Effekt (M70/M118: 10 Relikte).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum RelicId {
     /// Chrono-Astrolabium (Passiv: +1 Forsch./Wiss. · Aktiv: +60 Forschungspunkte).
@@ -127,17 +127,35 @@ pub enum RelicId {
     GenesisSeedVault,
     /// Sonnen-Schmiedekern (Passiv: +1 Prod./Arbeiter · Aktiv: +100 Cr & +10 Legierungen).
     SolarForgeCore,
+    /// Antiker Sternenkern (Passiv: +1 Prod./Arb. & +1 Cr/Pop · Aktiv: +150 Cr & +10 Antimaterie, M118).
+    AncientStarCore,
+    /// Zeit-Kristall (Passiv: +1 Forsch./Wiss. · Aktiv: Sofort-Fortschritt +120 FP auf aktive Tech, M118).
+    TimeCrystal,
+    /// Leeren-Kompass (Passiv: +15 Spionage · Aktiv: +100 Cr & +20 Einfluss, M118).
+    VoidCompass,
+    /// Krone der Titanen (Passiv: +15 % Flotten-Angriff · Aktiv: +12 Legierungen & +80 Cr, M118).
+    TitanCrown,
+    /// Sphäre der Harmonie (Passiv: +20 % Wachstum & +1 Cr/Pop · Aktiv: +25 Einfluss, M118).
+    HarmonySphere,
+    /// Quanten-Kodex (Passiv: +2 Forsch./Wiss. · Aktiv: +80 FP & +6 Quantenchips, M118).
+    QuantumCodex,
 }
 
 impl RelicId {
-    /// Alle 4 Relikte in fester Reihenfolge.
+    /// Alle 10 antiken Relikte in fester Reihenfolge.
     #[must_use]
-    pub const fn all() -> [Self; 4] {
+    pub const fn all() -> [Self; 10] {
         [
             Self::ChronoAstrolabe,
             Self::AegisMonolith,
             Self::GenesisSeedVault,
             Self::SolarForgeCore,
+            Self::AncientStarCore,
+            Self::TimeCrystal,
+            Self::VoidCompass,
+            Self::TitanCrown,
+            Self::HarmonySphere,
+            Self::QuantumCodex,
         ]
     }
 
@@ -145,7 +163,7 @@ impl RelicId {
     #[must_use]
     pub fn passive_modifiers(self) -> RaceModifiers {
         match self {
-            Self::ChronoAstrolabe => RaceModifiers {
+            Self::ChronoAstrolabe | Self::TimeCrystal => RaceModifiers {
                 research_per_scientist_bonus: 1,
                 ..RaceModifiers::default()
             },
@@ -160,6 +178,28 @@ impl RelicId {
             },
             Self::SolarForgeCore => RaceModifiers {
                 production_per_worker_bonus: 1,
+                ..RaceModifiers::default()
+            },
+            Self::AncientStarCore => RaceModifiers {
+                production_per_worker_bonus: 1,
+                credits_per_pop_bonus: 1,
+                ..RaceModifiers::default()
+            },
+            Self::VoidCompass => RaceModifiers {
+                espionage_bonus: 15,
+                ..RaceModifiers::default()
+            },
+            Self::TitanCrown => RaceModifiers {
+                combat_attack_bonus_pct: 15,
+                ..RaceModifiers::default()
+            },
+            Self::HarmonySphere => RaceModifiers {
+                growth_bonus_pct: 20,
+                credits_per_pop_bonus: 1,
+                ..RaceModifiers::default()
+            },
+            Self::QuantumCodex => RaceModifiers {
+                research_per_scientist_bonus: 2,
                 ..RaceModifiers::default()
             },
         }
@@ -320,6 +360,37 @@ pub fn activate_relic(state: &mut GameState, relic: RelicId) -> Result<Vec<GameE
             let entry = state.market.stockpile.entry(alloys).or_insert(0);
             *entry = entry.saturating_add(10).min(MAX_GOOD_STORAGE);
         }
+        RelicId::AncientStarCore => {
+            state.empire.credits += 150;
+            let am = GoodId("antimatter".to_string());
+            let entry = state.market.stockpile.entry(am).or_insert(0);
+            *entry = entry.saturating_add(10).min(MAX_GOOD_STORAGE);
+        }
+        RelicId::TimeCrystal => {
+            state.empire.research_points += 120;
+            if state.empire.research.active_tech.is_some() {
+                state.empire.research.progress += 120;
+            }
+        }
+        RelicId::VoidCompass => {
+            state.empire.credits += 100;
+            state.empire.influence += 20;
+        }
+        RelicId::TitanCrown => {
+            state.empire.credits += 80;
+            let alloys = GoodId("alloys".to_string());
+            let entry = state.market.stockpile.entry(alloys).or_insert(0);
+            *entry = entry.saturating_add(12).min(MAX_GOOD_STORAGE);
+        }
+        RelicId::HarmonySphere => {
+            state.empire.influence += 25;
+        }
+        RelicId::QuantumCodex => {
+            state.empire.research_points += 80;
+            let qc = GoodId("quantum_chips".to_string());
+            let entry = state.market.stockpile.entry(qc).or_insert(0);
+            *entry = entry.saturating_add(6).min(MAX_GOOD_STORAGE);
+        }
     }
 
     Ok(vec![GameEvent::RelicActivated { relic }])
@@ -463,6 +534,8 @@ mod tests {
                     || m.combat_attack_bonus_pct > 0
                     || m.growth_bonus_pct > 0
                     || m.production_per_worker_bonus > 0
+                    || m.espionage_bonus > 0
+                    || m.credits_per_pop_bonus > 0
             );
         }
     }
@@ -526,5 +599,90 @@ mod tests {
             engine.state().market.stock(&GoodId("alloys".to_string())),
             alloys_before + 6
         );
+    }
+
+    #[test]
+    fn m118_ten_relics_and_galactic_wonders_work_and_persist() {
+        use crate::{Colony, ColonyId, EmpireId, GalacticWonder, GameCommand, GameEngine, RelicId};
+
+        assert_eq!(RelicId::all().len(), 10);
+        assert_eq!(GalacticWonder::ALL.len(), 6);
+
+        let mut engine = GameEngine::new(118).expect("engine");
+        let wonders: Vec<_> = engine
+            .state()
+            .galaxy
+            .systems
+            .iter()
+            .filter_map(|s| s.wonder.map(|w| (s.id, w)))
+            .collect();
+        assert!(
+            (1..=2).contains(&wonders.len()),
+            "M118: erwartete 1-2 Galaktische Naturwunder pro Galaxie, gefunden: {}",
+            wonders.len()
+        );
+
+        // Relikt-Aktivierung & Cooldown für neue M118-Relikte (TimeCrystal + AncientStarCore)
+        let mut st = engine.state().clone();
+        st.empire.influence = 100;
+        st.empire.unlocked_relics.insert(RelicId::TimeCrystal);
+        st.relics.push(super::OwnedRelic {
+            relic: RelicId::TimeCrystal,
+            cooldown_turns: 0,
+        });
+        // Kolonie in Naturwunder-System platzieren (Spieler vs. Besitzerwechsel)
+        let (wonder_sys_id, wonder) = wonders[0];
+        let wonder_planet = st
+            .galaxy
+            .system(wonder_sys_id)
+            .expect("sys")
+            .planets[0]
+            .clone();
+        let wonder_col_id = ColonyId(8888);
+        st.colonies.push(Colony::new_home(
+            wonder_col_id,
+            wonder_sys_id,
+            &wonder_planet,
+            EmpireId(0),
+        ));
+        let json = st.to_json().expect("serde json");
+        engine
+            .execute(GameCommand::LoadGame {
+                serialized_state: json,
+            })
+            .expect("reload with wonder & relic");
+
+        // Serde-Persistenz prüfen
+        assert_eq!(
+            engine
+                .state()
+                .galaxy
+                .system(wonder_sys_id)
+                .and_then(|s| s.wonder),
+            Some(wonder)
+        );
+
+        let rp_before = engine.state().empire.research_points;
+        engine
+            .execute(GameCommand::ActivateRelic {
+                relic: RelicId::TimeCrystal,
+            })
+            .expect("TimeCrystal aktivieren");
+        assert_eq!(engine.state().empire.research_points, rp_before + 120);
+        // Cooldown verhindert sofortige zweite Aktivierung
+        assert!(engine
+            .execute(GameCommand::ActivateRelic {
+                relic: RelicId::TimeCrystal,
+            })
+            .is_err());
+
+        // Naturwunder-Bonus wirkt auf die Kolonie im System
+        let y_with_wonder = engine
+            .colony_overview(wonder_col_id)
+            .expect("wonder colony overview")
+            .yields;
+        let (wf, wp, wr, wc, we, wm) = wonder.colony_bonuses();
+        assert!(wf + wp + wr + wc + we + wm > 0);
+        assert!(y_with_wonder.research >= wr);
     }
 }

@@ -898,12 +898,23 @@ impl GameState {
             .map(|e| (e.effective_modifiers(), e.tax_rate))
             .unwrap_or_default();
         let mut yields = colony.yields_with_economy(planet, db, &modifiers, tax_rate);
-        if self
-            .galaxy
-            .system(colony.system_id)
-            .is_some_and(|s| s.hazard == Some(crate::galaxy::SystemHazard::BlackHole))
-        {
-            yields.research += 4;
+        if let Some(sys) = self.galaxy.system(colony.system_id) {
+            if sys.hazard == Some(crate::galaxy::SystemHazard::BlackHole) {
+                yields.research += 4;
+            }
+            // M118: Galaktische Naturwunder gewähren dem Besitzer massive System-Boni
+            if let Some(wonder) = sys.wonder {
+                let (w_food, w_prod, w_res, w_cred, w_energy, w_morale) = wonder.colony_bonuses();
+                yields.food_produced += w_food;
+                yields.food_net += w_food;
+                yields.production += w_prod;
+                yields.research += w_res;
+                yields.credits += w_cred;
+                yields.energy_produced += w_energy;
+                yields.energy_net += w_energy;
+                yields.energy_deficit = yields.energy_net < 0;
+                yields.morale_pct = (yields.morale_pct + w_morale).clamp(40, 140);
+            }
         }
         if colony.owner == self.empire.id {
             if let Some(gov) = self

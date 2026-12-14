@@ -285,6 +285,61 @@ impl SystemHazard {
     }
 }
 
+/// Einzigartiges Galaktisches Naturwunder in einem Schlüssel-System (M118).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GalacticWonder {
+    /// Ewiger Nebel (+4 Forschung, +2 Credits pro Kolonie im System).
+    EternalNebula,
+    /// Zerschmetterte Titanen-Welt (+5 Produktion, +2 Credits pro Kolonie im System).
+    ShatteredTitanWorld,
+    /// Kristall-Stern (+5 Credits, +2 Forschung pro Kolonie im System).
+    CrystalStar,
+    /// Singulärer Nexus (+6 Energie, +3 Forschung pro Kolonie im System).
+    SingularNexus,
+    /// Himmelsgarten (+4 Nahrung, +15 % Moral pro Kolonie im System).
+    CelestialGarden,
+    /// Quantenriss (+4 Forschung, +3 Produktion pro Kolonie im System).
+    QuantumRift,
+}
+
+impl GalacticWonder {
+    /// Alle 6 Galaktischen Naturwunder.
+    pub const ALL: [Self; 6] = [
+        Self::EternalNebula,
+        Self::ShatteredTitanWorld,
+        Self::CrystalStar,
+        Self::SingularNexus,
+        Self::CelestialGarden,
+        Self::QuantumRift,
+    ];
+
+    /// i18n-Schlüssel-Suffix.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::EternalNebula => "eternal_nebula",
+            Self::ShatteredTitanWorld => "shattered_titan_world",
+            Self::CrystalStar => "crystal_star",
+            Self::SingularNexus => "singular_nexus",
+            Self::CelestialGarden => "celestial_garden",
+            Self::QuantumRift => "quantum_rift",
+        }
+    }
+
+    /// System-Ertragsboni `(food, prod, research, credits, energy, morale_pct)` für jede Kolonie im System.
+    #[must_use]
+    pub const fn colony_bonuses(self) -> (i32, i32, i32, i32, i32, i32) {
+        match self {
+            Self::EternalNebula => (0, 0, 4, 2, 0, 0),
+            Self::ShatteredTitanWorld => (0, 5, 0, 2, 0, 0),
+            Self::CrystalStar => (0, 0, 2, 5, 0, 0),
+            Self::SingularNexus => (0, 0, 3, 0, 6, 0),
+            Self::CelestialGarden => (4, 0, 0, 0, 0, 15),
+            Self::QuantumRift => (0, 3, 4, 0, 0, 0),
+        }
+    }
+}
+
 /// Ein Sternensystem mit 2D-Koordinaten und umkreisenden Planeten.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StarSystem {
@@ -303,6 +358,9 @@ pub struct StarSystem {
     /// Optionaler besonderer Sternentyp / Gefahren-Effekt (M92).
     #[serde(default)]
     pub hazard: Option<SystemHazard>,
+    /// Optionales einzigartiges Galaktisches Naturwunder (M118).
+    #[serde(default)]
+    pub wonder: Option<GalacticWonder>,
 }
 
 /// Wählbare Galaxie-Topologie beim Spielstart (M91).
@@ -446,6 +504,7 @@ impl Galaxy {
                 is_orion: false,
                 in_nebula: false,
                 hazard: None,
+                wonder: None,
             });
         }
 
@@ -561,6 +620,28 @@ impl Galaxy {
                     });
                 }
             }
+        }
+
+        // M118: 1-2 einzigartige Galaktische Naturwunder deterministisch auf Nicht-Heimat-Systemen platzieren
+        // (eigener geseedeter RNG, um bestehende Stern-Koordinaten nicht zu verändern).
+        let mut wonder_rng = StdRng::seed_from_u64(seed ^ 0x574F_4E44_4552_u64);
+        let wonder_target_count = if systems.len() >= 24 { 2 } else { 1 };
+        let mut wonder_candidates: Vec<usize> = systems
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| *i >= 2 && !s.is_orion && !s.planets.is_empty())
+            .map(|(i, _)| i)
+            .collect();
+        let mut pool: Vec<GalacticWonder> = GalacticWonder::ALL.to_vec();
+        for _ in 0..wonder_target_count {
+            if wonder_candidates.is_empty() || pool.is_empty() {
+                break;
+            }
+            let c_idx = wonder_rng.gen_range(0..wonder_candidates.len());
+            let sys_idx = wonder_candidates.swap_remove(c_idx);
+            let w_idx = wonder_rng.gen_range(0..pool.len());
+            let wonder = pool.swap_remove(w_idx);
+            systems[sys_idx].wonder = Some(wonder);
         }
 
         let hyperlanes = if hyperlane_mode {

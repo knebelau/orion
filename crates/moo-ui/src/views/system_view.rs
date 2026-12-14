@@ -93,6 +93,17 @@ pub fn draw_system_view(
                         i18n.t("starmap.nebula_tag"),
                     );
                 }
+                // M118: Galaktisches Naturwunder-Badge im System-Header
+                if let Some(wonder) = system.wonder {
+                    ui.separator();
+                    let w_name = format!("wonder.{}.name", wonder.key());
+                    let w_desc = format!("wonder.{}.desc", wonder.key());
+                    ui.colored_label(
+                        Color32::from_rgb(255, 222, 95),
+                        RichText::new(format!("✦ {}", i18n.t(&w_name))).strong(),
+                    )
+                    .on_hover_text(i18n.t(&w_desc));
+                }
                 if let Some(hazard) = system.hazard {
                     ui.separator();
                     let hkey = format!("hazard.{}.tag", hazard.key());

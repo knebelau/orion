@@ -459,6 +459,26 @@ pub fn draw_starmap(
                     }
                 }
             }
+            // M118: Auffälliger goldener Spezial-Marker für Galaktische Naturwunder
+            if system.wonder.is_some() {
+                painter.circle_stroke(
+                    pos,
+                    core_radius + 7.0,
+                    Stroke::new(1.8_f32, Color32::from_rgb(255, 222, 90)),
+                );
+                painter.circle_stroke(
+                    pos,
+                    core_radius + 10.0,
+                    Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 235, 145, 160)),
+                );
+                painter.text(
+                    Pos2::new(pos.x, pos.y - core_radius - 12.0),
+                    Align2::CENTER_BOTTOM,
+                    "✦",
+                    FontId::proportional(13.0),
+                    Color32::from_rgb(255, 230, 110),
+                );
+            }
         }
 
         // M106: Kompakte strategische Ressourcen-Icons direkt neben erkundeten Systemen
