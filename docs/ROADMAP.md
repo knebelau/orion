@@ -1417,3 +1417,22 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
     - *Rechte Spalte:* Bauschleifen-Karte (inkl. prominenter „+ Gebäude bauen“ / „+ Schiffe bauen“-Buttons ohne fehlende Emoji-Glyphen, Reorder & Dauerprojekte), darunter eine eigene, modern gerahmte **Kolonie-Edikte-Karte** mit aktiven Toggle-Chips und Cooldown-Anzeige sowie die **Errichteten Gebäude** als kompaktes **2-Spalten-Kachel-Grid** mit Pixelart-Sprites und Hover-Details statt einer langen vertikalen Liste.
   - **Modernes Karten-Styling:** Einheitliche abgerundete Karten-Frames (`corner_radius`), dezente Akzentrahmen, saubere Abstände und klar strukturierte Überschriften auf Desktop und Mobile.
 - **Akzeptanzkriterium:** Linke und rechte Spalte unter dem Planeten-Panorama sind optisch ausgewogen, alle KPIs und gebauten Strukturen auf einen Blick lesbar, und `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` & `cargo clippy --workspace --all-targets -- -D warnings` laufen ohne Fehler durch.
+
+---
+
+## [x] M123: Überarbeitete Pixelart-Völkerporträts (Nano Banana)
+**Status:** Erledigt
+**Ziel:** Alle 8 bisherigen, stark vereinfachten Völkerporträts (`assets/sprites/races/*.png`) durch ausdrucksstarke, stilistisch einheitliche Retro-Sci-Fi-Pixelart-Porträts ersetzen – detailliert und charaktervoll im 16/32-Bit-Stil (nicht zu realistisch, aber deutlich hochwertiger als die bisherigen Platzhalter).
+
+- **Assets (`assets/sprites/races/*.png`):**
+  - Neugenerierung aller 8 Fraktionsporträts (1:1 zu `assets/data/races.ron`) im einheitlichen Retro-Sci-Fi-Pixelart-Stil mit Nano Banana:
+    - `terrans.png` (Terranische Föderation – anpassungsfähige Händler & Entdecker)
+    - `aetherians.png` (Ätherianisches Konklave – leuchtende, hochintelligente Denker)
+    - `torvaks.png` (Torvak-Klan – gepanzerte Krieger & Baumeister)
+    - `virex.png` (Virex-Brut – reptilische Zivilisation mit unterirdischen Megastädten)
+    - `xylar.png` (Xylar-Schwarm – insektoider Schwarm mit Chitinpanzer)
+    - `umbrans.png` (Umbran-Syndikat – geheimnisvolle Schatten- & Spionagemeister)
+    - `nyxari.png` (Nyxari-Jägerbund – furchtlose, scharfsinnige Jäger)
+    - `altair.png` (Altair-Hegemonie – pragmatische Sternenbaumeister)
+  - Einheitliche Aufbereitung als scharfe `96x96`-Pixelart-PNGs (`TextureOptions::NEAREST`, kompakte Dateigröße für WASM, 100% eigene Designs ohne geschützte Fremd-IP).
+- **Akzeptanzkriterium:** Alle 8 Porträts liegen als scharfe `96x96`-Pixelart-PNGs vor, passen stilistisch zueinander und alle Checks (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown`, `cargo clippy --workspace --all-targets -- -D warnings`) laufen grün durch.
