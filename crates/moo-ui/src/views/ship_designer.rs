@@ -644,43 +644,44 @@ pub fn draw_ship_designer_window(
                     for hull in &db.hulls {
                         let is_unlocked = unlocked_hulls.iter().any(|h| h.id == hull.id);
                         let is_selected = designer.selected_hull == hull.id;
-                        ui.add_enabled_ui(is_unlocked, |ui| {
-                            let label = i18n.tf(
-                                "designer.hull_option",
-                                &[
-                                    ("name", i18n.hull_name(hull)),
-                                    ("hp", &hull.hit_points.to_string()),
-                                    ("space", &hull.space.to_string()),
-                                    ("power", &hull.power.to_string()),
-                                ],
-                            );
-                            let resp = ui.selectable_label(is_selected, label);
-                            if resp.clicked() && !is_selected {
-                                designer.selected_hull = hull.id.clone();
-                                let new_slots = hull.blueprint_slots();
-                                let max_weapons = new_slots
-                                    .iter()
-                                    .filter(|s| s.kind == HullSlotKind::Weapon)
-                                    .count();
-                                designer.weapons.truncate(max_weapons);
-                                designer.selected_slot_index = new_slots
-                                    .iter()
-                                    .position(|s| s.kind == HullSlotKind::Weapon)
-                                    .or(Some(0));
+                        let label = i18n.tf(
+                            "designer.hull_option",
+                            &[
+                                ("name", i18n.hull_name(hull)),
+                                ("hp", &hull.hit_points.to_string()),
+                                ("space", &hull.space.to_string()),
+                                ("power", &hull.power.to_string()),
+                            ],
+                        );
+                        let resp = ui.add_enabled(
+                            is_unlocked,
+                            egui::SelectableLabel::new(is_selected, label),
+                        );
+                        if resp.clicked() && !is_selected {
+                            designer.selected_hull = hull.id.clone();
+                            let new_slots = hull.blueprint_slots();
+                            let max_weapons = new_slots
+                                .iter()
+                                .filter(|s| s.kind == HullSlotKind::Weapon)
+                                .count();
+                            designer.weapons.truncate(max_weapons);
+                            designer.selected_slot_index = new_slots
+                                .iter()
+                                .position(|s| s.kind == HullSlotKind::Weapon)
+                                .or(Some(0));
+                        }
+                        if !is_unlocked {
+                            if let Some(req) = &hull.required_tech {
+                                let tech_name = db.tech(req).map_or_else(
+                                    || req.as_str().to_string(),
+                                    |t| t.name.clone(),
+                                );
+                                resp.on_disabled_hover_text(i18n.tf(
+                                    "designer.requires_tech",
+                                    &[("tech", &tech_name)],
+                                ));
                             }
-                            if !is_unlocked {
-                                if let Some(req) = &hull.required_tech {
-                                    let tech_name = db.tech(req).map_or_else(
-                                        || req.as_str().to_string(),
-                                        |t| t.name.clone(),
-                                    );
-                                    resp.on_disabled_hover_text(i18n.tf(
-                                        "designer.requires_tech",
-                                        &[("tech", &tech_name)],
-                                    ));
-                                }
-                            }
-                        });
+                        }
                     }
                 });
 
