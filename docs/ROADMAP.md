@@ -1251,8 +1251,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M115: Tiefer Forschungsbaum (8 Zweige, „1 aus 3“-Dilemmata & Endgame-Techs)
-**Status:** Offen
+## [x] M115: Tiefer Forschungsbaum (8 Zweige, „1 aus 3“-Dilemmata & Endgame-Techs)
+**Status:** Erledigt
 **Ziel:** Ausbau von `assets/data/tech.json` auf 80–100+ Technologien mit spürbaren strategischen Entscheidungen, wiederholbaren Late-Game-Techs und gefährlichen Technologien.
 
 - **Data (`assets/data/tech.json` & `assets/i18n/{de,en}.json`):**

@@ -78,6 +78,20 @@ pub fn draw_tech_window(
                         RichText::new(format!("★ {}", i18n.t(&key))).strong(),
                     );
                 }
+                // M115: Krisenrisiko-Warnung bei erforschten gefährlichen Technologien
+                let crisis_risk_turns = research_state.crisis_risk_turn_offset(db);
+                if crisis_risk_turns > 0 {
+                    ui.separator();
+                    ui.colored_label(
+                        Color32::from_rgb(255, 95, 95),
+                        RichText::new(i18n.tf(
+                            "tech.crisis_risk_badge",
+                            &[("turns", &crisis_risk_turns.to_string())],
+                        ))
+                        .strong(),
+                    )
+                    .on_hover_text(i18n.t("tech.crisis_risk_tip"));
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .selectable_label(!tree_mode, i18n.t("tech.view_list"))
@@ -208,10 +222,13 @@ pub fn draw_tech_window(
                 ui.add_space(6.0);
             }
 
-            // Feld-Filter (8 Forschungsfelder + Alle) über egui-Memory persistiert
+            // Feld-Filter (8 Forschungsfelder + Alle) & Live-Suche (M115) über egui-Memory persistiert
             let filter_id = egui::Id::new("orion_tech_field_filter");
             let mut selected_field: Option<String> =
                 ui.ctx().data(|d| d.get_temp::<Option<String>>(filter_id)).unwrap_or(None);
+            let search_id = egui::Id::new("orion_tech_search_query");
+            let mut search_query: String =
+                ui.ctx().data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
 
             let mut fields: Vec<String> = Vec::new();
             for tech in &db.techs {
@@ -221,6 +238,17 @@ pub fn draw_tech_window(
             }
 
             ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut search_query)
+                        .hint_text(i18n.t("tech.search.placeholder"))
+                        .desired_width(if layout.is_mobile { 130.0 } else { 170.0 }),
+                );
+                if !search_query.is_empty()
+                    && ui.small_button(i18n.t("tech.search.clear")).clicked()
+                {
+                    search_query.clear();
+                }
+                ui.separator();
                 if ui
                     .selectable_label(selected_field.is_none(), i18n.t("tech.field.all"))
                     .clicked()
@@ -239,13 +267,22 @@ pub fn draw_tech_window(
             });
             ui.ctx()
                 .data_mut(|d| d.insert_temp(filter_id, selected_field.clone()));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(search_id, search_query.clone()));
+
+            let query_lower = search_query.trim().to_lowercase();
 
             ui.separator();
 
             if tree_mode {
-                if let Some(cmd) =
-                    draw_tech_tree_graph(ui, engine, i18n, &fields, selected_field.as_deref())
-                {
+                if let Some(cmd) = draw_tech_tree_graph(
+                    ui,
+                    engine,
+                    i18n,
+                    &fields,
+                    selected_field.as_deref(),
+                    &query_lower,
+                ) {
                     command = Some(cmd);
                 }
             } else {
@@ -257,13 +294,24 @@ pub fn draw_tech_window(
                             }
                         }
 
-                        // Nach Tier innerhalb des Feldes gruppieren
+                        // Nach Tier innerhalb des Feldes gruppieren (mit M115-Suchfilter)
                         let mut by_tier: BTreeMap<u8, Vec<&TechDef>> = BTreeMap::new();
                         for tech in db.techs.iter().filter(|t| &t.category == field) {
+                            if !query_lower.is_empty()
+                                && !tech_matches_query(tech, i18n, &query_lower)
+                            {
+                                continue;
+                            }
                             by_tier.entry(tech.tier).or_default().push(tech);
                         }
+                        if by_tier.is_empty() {
+                            continue;
+                        }
 
-                        ui.heading(RichText::new(field).color(Color32::from_rgb(175, 215, 255)));
+                        ui.heading(
+                            RichText::new(i18n.tech_category(field))
+                                .color(Color32::from_rgb(175, 215, 255)),
+                        );
                         for (tier, techs) in by_tier {
                             ui.horizontal(|ui| {
                                 ui.label(
@@ -311,14 +359,21 @@ fn field_accent_color(field_idx: usize) -> Color32 {
     PALETTE[field_idx % PALETTE.len()]
 }
 
+fn tech_matches_query(tech: &TechDef, i18n: &I18n, query_lower: &str) -> bool {
+    i18n.tech_name(tech).to_lowercase().contains(query_lower)
+        || i18n.tech_desc(tech).to_lowercase().contains(query_lower)
+        || tech.id.as_str().to_lowercase().contains(query_lower)
+}
+
 /// Zeichnet den interaktiven visuellen Forschungsbaum mit Stufen-Spalten, Farbbändern
-/// und Verbindungslinien zwischen Voraussetzungen und Folge-Technologien (M45).
+/// und Verbindungslinien zwischen Voraussetzungen und Folge-Technologien (M45/M115).
 fn draw_tech_tree_graph(
     ui: &mut Ui,
     engine: &GameEngine,
     i18n: &I18n,
     fields: &[String],
     selected_field: Option<&str>,
+    query_lower: &str,
 ) -> Option<GameCommand> {
     let db = engine.db();
     let research_state = &engine.state().empire.research;
@@ -644,7 +699,11 @@ fn draw_tech_tree_graph(
                     ),
                 };
                 let on_path = highlighted_path.contains(tech_id);
-                let border = if on_path {
+                let search_match =
+                    !query_lower.is_empty() && tech_matches_query(tech, i18n, query_lower);
+                let border = if search_match {
+                    Color32::from_rgb(80, 245, 255)
+                } else if on_path {
                     Color32::from_rgb(255, 225, 80)
                 } else {
                     match tech.rarity {

@@ -59,7 +59,7 @@ pub enum TechStatus {
     Locked,
 }
 
-/// Wiederholbare Endgame-Technologien nach Tier 5/6 (M86).
+/// Wiederholbare Endgame-Technologien nach Tier 5+ (M86/M115).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum RepeatableTech {
     /// Verstärkte Panzerung (+5 % Flotten-Angriff pro Stufe).
@@ -70,15 +70,21 @@ pub enum RepeatableTech {
     EfficientAdmin,
     /// Langlebigkeits-Therapie (+10 % Wachstum & +1 Max-Pop pro Stufe).
     LongevityTherapy,
+    /// Industrielle Optimierung (+1 Prod./Arbeiter pro Stufe, M115).
+    IndustrialOutput,
+    /// Schild-Überladung (+5 % Flotten-Angriff & +1 Credits/Pop pro Stufe, M115).
+    ShieldOvercharge,
 }
 
 impl RepeatableTech {
-    /// Alle 4 wiederholbaren Endgame-Technologien in fester Reihenfolge.
-    pub const ALL: [Self; 4] = [
+    /// Alle 6 wiederholbaren Endgame-Technologien in fester Reihenfolge.
+    pub const ALL: [Self; 6] = [
         Self::ReinforcedArmor,
         Self::HighEnergyOptics,
         Self::EfficientAdmin,
         Self::LongevityTherapy,
+        Self::IndustrialOutput,
+        Self::ShieldOvercharge,
     ];
 
     /// Forschungspunkte-Kosten für die nächste Stufe (skaliert unbegrenzt mit `current_level`).
@@ -95,6 +101,8 @@ impl RepeatableTech {
             Self::HighEnergyOptics => "high_energy_optics",
             Self::EfficientAdmin => "efficient_admin",
             Self::LongevityTherapy => "longevity_therapy",
+            Self::IndustrialOutput => "industrial_output",
+            Self::ShieldOvercharge => "shield_overcharge",
         }
     }
 }
@@ -214,13 +222,29 @@ impl ResearchState {
         self.repeatable_levels.get(&tech).copied().unwrap_or(0)
     }
 
-    /// Prüft, ob wiederholbare Endgame-Technologien freigeschaltet sind (mind. eine Tier-5/6-Tech erforscht, M86).
+    /// Prüft, ob wiederholbare Endgame-Technologien freigeschaltet sind (mind. eine Tier-5+-Tech erforscht, M86/M115).
     #[must_use]
     pub fn has_unlocked_repeatables(&self, db: &GameDatabase) -> bool {
         self.unlocked_techs
             .iter()
             .filter_map(|id| db.tech(id))
             .any(|t| t.tier >= 5)
+    }
+
+    /// Anzahl der erforschten gefährlichen Technologien (`TechRarity::Dangerous`, M115).
+    #[must_use]
+    pub fn dangerous_tech_count(&self, db: &GameDatabase) -> usize {
+        self.unlocked_techs
+            .iter()
+            .filter_map(|id| db.tech(id))
+            .filter(|t| t.rarity == crate::data::TechRarity::Dangerous)
+            .count()
+    }
+
+    /// Um wie viele Runden die Endgame-Krise durch gefährliche Technologien beschleunigt wird (M115).
+    #[must_use]
+    pub fn crisis_risk_turn_offset(&self, db: &GameDatabase) -> u32 {
+        ((self.dangerous_tech_count(db) as u32) * 10).min(40)
     }
 
     /// Liefert alle aktuell aktiven Forschungs-Durchbrüche (M87).
@@ -844,7 +868,7 @@ mod tests {
     fn m79_deep_tech_tree_has_tiers_4_to_6_and_cross_branch_prerequisites() {
         let db = GameDatabase::load_embedded().expect("embedded db validates without cycles");
         let max_tier = db.techs.iter().map(|t| t.tier).max().unwrap_or(0);
-        assert_eq!(max_tier, 6, "Expanded tech tree must reach Tier 6");
+        assert!(max_tier >= 6, "Expanded tech tree must reach at least Tier 6, got {max_tier}");
 
         for tier in 4..=6_u8 {
             assert!(
@@ -1225,5 +1249,72 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| matches!(e, crate::GameEvent::TechResearched { tech_id } if tech_id == &foreign_tech)));
+    }
+
+    #[test]
+    fn m115_deep_tech_tree_has_80_plus_techs_tier10_dangerous_risk_and_repeatables() {
+        use super::{RepeatableTech, ResearchState};
+        use crate::TechRarity;
+        let db = GameDatabase::load_embedded().expect("embedded db");
+        assert!(
+            db.techs.len() >= 80,
+            "M115: erwartete mind. 80 Technologien, gefunden: {}",
+            db.techs.len()
+        );
+        assert!(
+            db.techs.iter().any(|t| t.tier == 10),
+            "M115: muss Tier-10-Endgame-Technologien enthalten"
+        );
+
+        let dangerous_techs: Vec<_> = db
+            .techs
+            .iter()
+            .filter(|t| t.rarity == TechRarity::Dangerous)
+            .collect();
+        assert!(
+            dangerous_techs.len() >= 4,
+            "M115: erwartete mind. 4 gefährliche Technologien, gefunden: {}",
+            dangerous_techs.len()
+        );
+
+        // 1. Gefährliche Techs erhöhen das Krisenrisiko stufenweise
+        let mut research = ResearchState::default();
+        assert_eq!(research.crisis_risk_turn_offset(&db), 0);
+        research.unlocked_techs.insert(dangerous_techs[0].id.clone());
+        assert_eq!(research.crisis_risk_turn_offset(&db), 10);
+        research.unlocked_techs.insert(dangerous_techs[1].id.clone());
+        assert_eq!(research.crisis_risk_turn_offset(&db), 20);
+
+        // 2. Neue Tier-3 "1 aus 3"-Wahl sperrt Geschwister für Nicht-Kreative, nicht für Kreative
+        let mut non_creative = ResearchState::default();
+        non_creative
+            .unlocked_techs
+            .insert(TechId("mass_drivers".to_string()));
+        non_creative
+            .unlocked_techs
+            .insert(TechId("ion_pulses".to_string()));
+        non_creative
+            .select_research(TechId("heavy_railgun_arrays".to_string()), &db)
+            .expect("Tier-3 Wahl starten");
+        let completed = non_creative.advance_all(1500, &db, false);
+        assert!(completed.contains(&TechId("heavy_railgun_arrays".to_string())));
+        assert!(non_creative.is_skipped(&TechId("graviton_beams".to_string())));
+
+        let mut creative = ResearchState::default();
+        creative
+            .unlocked_techs
+            .insert(TechId("mass_drivers".to_string()));
+        creative
+            .unlocked_techs
+            .insert(TechId("ion_pulses".to_string()));
+        creative
+            .select_research(TechId("heavy_railgun_arrays".to_string()), &db)
+            .expect("Kreative Tier-3 Wahl starten");
+        creative.advance_all(1500, &db, true);
+        assert!(!creative.is_skipped(&TechId("graviton_beams".to_string())));
+
+        // 3. Neue wiederholbare Techs (IndustrialOutput & ShieldOvercharge)
+        assert_eq!(RepeatableTech::ALL.len(), 6);
+        assert!(RepeatableTech::cost_for_level(2) > RepeatableTech::cost_for_level(0));
     }
 }

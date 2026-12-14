@@ -319,7 +319,20 @@ impl Empire {
         {
             mods.max_pop_bonus += 2;
         }
-        // M86: Wiederholbare Endgame-Technologien
+        // M115: Boni für neue gefährliche Spitzentechnologien
+        if self
+            .research
+            .is_unlocked(&crate::TechId("unbound_ai_cores".to_string()))
+        {
+            mods.research_per_scientist_bonus += 3;
+        }
+        if self
+            .research
+            .is_unlocked(&crate::TechId("subspace_rift_drive".to_string()))
+        {
+            mods.combat_attack_bonus_pct += 15;
+        }
+        // M86/M115: Wiederholbare Endgame-Technologien
         for (&rep, &lvl) in &self.research.repeatable_levels {
             let n = lvl as i32;
             match rep {
@@ -335,6 +348,13 @@ impl Empire {
                 crate::tech::RepeatableTech::LongevityTherapy => {
                     mods.growth_bonus_pct += n * 10;
                     mods.max_pop_bonus += n;
+                }
+                crate::tech::RepeatableTech::IndustrialOutput => {
+                    mods.production_per_worker_bonus += n;
+                }
+                crate::tech::RepeatableTech::ShieldOvercharge => {
+                    mods.combat_attack_bonus_pct += n * 5;
+                    mods.credits_per_pop_bonus += n;
                 }
             }
         }
