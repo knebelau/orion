@@ -151,6 +151,18 @@ fn format_ticker_event(entry: &TurnLogEvent, engine: &GameEngine, i18n: &I18n) -
     }
 }
 
+/// Berechnet den `(x, y)`-Anker-Versatz (`Align2::LEFT_BOTTOM`) für den Event-Ticker,
+/// sodass er auf Desktop sauber über der Minimap liegt und nicht mit ihr überlappt.
+#[must_use]
+fn ticker_anchor_offset(is_mobile: bool) -> [f32; 2] {
+    if is_mobile {
+        [10.0, -56.0]
+    } else {
+        // Minimap liegt bei x = +12, bottom = -32, Höhe = 110 (+ Rahmen ~112) => Oberkante ca. -144.
+        [12.0, -154.0]
+    }
+}
+
 /// Zeichnet den kompakten, einklappbaren Runden-Event-Ticker am linken unteren Rand der Karte (M129).
 /// Gibt bei Klick auf einen Eintrag das Sprungziel zurück.
 pub fn draw_event_ticker(
@@ -165,11 +177,11 @@ pub fn draw_event_ticker(
 
     let layout = UiLayout::from_ctx(ctx);
     let mut clicked_target = None;
-    let offset_y = if layout.is_mobile { -56.0 } else { -50.0 };
+    let anchor_offset = ticker_anchor_offset(layout.is_mobile);
     let width = if layout.is_mobile { 260.0 } else { 320.0 };
 
     egui::Area::new(egui::Id::new("orion_turn_event_ticker"))
-        .anchor(Align2::LEFT_BOTTOM, [10.0, offset_y])
+        .anchor(Align2::LEFT_BOTTOM, anchor_offset)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             egui::Frame::NONE
@@ -239,4 +251,18 @@ pub fn draw_event_ticker(
         });
 
     clicked_target
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_event_ticker_clears_minimap_vertically() {
+        let [x, y] = ticker_anchor_offset(false);
+        assert_eq!(x, 12.0);
+        // Minimap hat Höhe 110 + 32 Abstand von unten + Rahmen (~144 px).
+        // Negativer Y-Offset (Align2::LEFT_BOTTOM) muss streng darüber liegen.
+        assert!(y <= -150.0, "expected ticker above minimap, got y={y}");
+    }
 }

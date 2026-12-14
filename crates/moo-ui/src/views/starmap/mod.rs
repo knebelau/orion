@@ -1,3 +1,4 @@
+mod borders;
 mod camera;
 mod overlays;
 

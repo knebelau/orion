@@ -1,9 +1,9 @@
-use egui::{Color32, Pos2, Rect, Vec2};
-use moo_core::{EmpireId, Galaxy, GameState, SystemId};
+use egui::{Color32, Pos2, Rect};
+use moo_core::{Galaxy, SystemId};
+
+use super::borders::BorderCache;
 
 pub(super) const MAX_ZOOM: f32 = 3.5;
-pub(super) const TERRITORY_RADIUS_WORLD: f32 = 92.0;
-pub(super) const TERRITORY_SEGMENTS: usize = 48;
 
 const CAMERA_LERP_SPEED: f32 = 10.0;
 const CAMERA_POS_EPSILON: f32 = 0.4;
@@ -156,75 +156,6 @@ impl StarfieldCache {
             star.base_alpha
         };
         Color32::from_rgba_unmultiplied(star.rgb[0], star.rgb[1], star.rgb[2], alpha)
-    }
-}
-
-/// Gecachte Voronoi-Einfluss-Polygone für politische Grenzen (M130: Neuberechnung nur bei Besitz-/Sichtwechsel).
-#[derive(Debug, Clone)]
-pub(super) struct CachedTerritoryPolygon {
-    pub(super) owner: EmpireId,
-    pub(super) world_points: Vec<Pos2>,
-}
-
-#[derive(Debug, Clone, Default)]
-pub(super) struct BorderCache {
-    seed: u64,
-    fingerprint: Vec<(SystemId, EmpireId)>,
-    pub(super) polygons: Vec<CachedTerritoryPolygon>,
-}
-
-impl BorderCache {
-    pub(super) fn ensure_updated(&mut self, state: &GameState) {
-        let mut sites: Vec<(SystemId, EmpireId, Pos2)> = Vec::new();
-        for sys in &state.galaxy.systems {
-            if !state.is_explored(sys.id) {
-                continue;
-            }
-            if let Some(col) = state.colonies.iter().find(|c| c.system_id == sys.id) {
-                sites.push((sys.id, col.owner, Pos2::new(sys.x, sys.y)));
-            } else if state.outposts.contains(&sys.id) {
-                sites.push((sys.id, state.empire.id, Pos2::new(sys.x, sys.y)));
-            }
-        }
-        let fp: Vec<(SystemId, EmpireId)> = sites.iter().map(|&(s, e, _)| (s, e)).collect();
-        if self.seed == state.seed && self.fingerprint == fp {
-            return;
-        }
-        self.seed = state.seed;
-        self.fingerprint = fp;
-        self.polygons.clear();
-
-        for (idx, &(_sys_id, owner, center)) in sites.iter().enumerate() {
-            let mut pts = Vec::with_capacity(TERRITORY_SEGMENTS);
-            for seg in 0..TERRITORY_SEGMENTS {
-                let angle = (seg as f32 / TERRITORY_SEGMENTS as f32) * std::f32::consts::TAU;
-                let dir = Vec2::new(angle.cos(), angle.sin());
-                let mut max_r = TERRITORY_RADIUS_WORLD;
-                // Voronoi-Clipping gegen fremde Nachbar-Territorien
-                for (o_idx, &(_, other_owner, other_pos)) in sites.iter().enumerate() {
-                    if o_idx == idx || other_owner == owner {
-                        continue;
-                    }
-                    let delta = other_pos - center;
-                    let proj = delta.x * dir.x + delta.y * dir.y;
-                    if proj > 0.001 {
-                        let dist_sq = delta.length_sq();
-                        let half_plane_t = (dist_sq * 0.5) / proj - 4.0;
-                        if half_plane_t < max_r {
-                            max_r = half_plane_t.max(18.0);
-                        }
-                    }
-                }
-                pts.push(Pos2::new(
-                    center.x + dir.x * max_r,
-                    center.y + dir.y * max_r,
-                ));
-            }
-            self.polygons.push(CachedTerritoryPolygon {
-                owner,
-                world_points: pts,
-            });
-        }
     }
 }
 
@@ -412,6 +343,7 @@ impl StarmapCamera {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::Vec2;
 
     #[test]
     fn m135_starfield_cache_is_deterministic_three_layers_and_seed_dependent() {

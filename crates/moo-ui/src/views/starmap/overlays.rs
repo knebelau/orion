@@ -729,22 +729,51 @@ pub(super) fn draw_political_borders(
         MapLens::Resources | MapLens::RangeSensors => (4_u8, 18_u8, 0.75_f32),
     };
 
-    for poly in &camera.border_cache.polygons {
-        let screen_pts: Vec<Pos2> = poly
-            .world_points
-            .iter()
-            .map(|&wp| camera.world_to_screen(wp, rect))
-            .collect();
-        if !screen_pts.iter().any(|p| rect.expand(120.0).contains(*p)) {
+    for territory in &camera.border_cache.territories {
+        let screen_min = camera.world_to_screen(territory.bounds.min, rect);
+        let screen_max = camera.world_to_screen(territory.bounds.max, rect);
+        if !rect
+            .expand(120.0)
+            .intersects(Rect::from_min_max(screen_min, screen_max))
+        {
             continue;
         }
-        let base = empire_border_color(state, poly.owner, camera.lens);
+        let base = empire_border_color(state, territory.owner, camera.lens);
         let fill = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), fill_alpha);
         let stroke = Stroke::new(
             stroke_width,
             Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), stroke_alpha),
         );
-        painter.add(egui::Shape::convex_polygon(screen_pts, fill, stroke));
+
+        if !territory.fill_triangles.is_empty() && fill_alpha > 0 {
+            let mut mesh = egui::Mesh::default();
+            mesh.vertices.reserve(territory.fill_triangles.len() * 3);
+            mesh.indices.reserve(territory.fill_triangles.len() * 3);
+            for tri in &territory.fill_triangles {
+                let base_idx = mesh.vertices.len() as u32;
+                for &wp in tri {
+                    mesh.vertices.push(egui::epaint::Vertex {
+                        pos: camera.world_to_screen(wp, rect),
+                        uv: egui::epaint::WHITE_UV,
+                        color: fill,
+                    });
+                }
+                mesh.indices
+                    .extend_from_slice(&[base_idx, base_idx + 1, base_idx + 2]);
+            }
+            painter.add(egui::Shape::mesh(mesh));
+        }
+
+        for loop_pts in &territory.contour_loops {
+            if loop_pts.len() < 3 {
+                continue;
+            }
+            let screen_pts: Vec<Pos2> = loop_pts
+                .iter()
+                .map(|&wp| camera.world_to_screen(wp, rect))
+                .collect();
+            painter.add(egui::Shape::closed_line(screen_pts, stroke));
+        }
     }
 }
 
@@ -873,18 +902,5 @@ mod tests {
         cam.zoom_by(1.25, &galaxy, huge_viewport);
         assert!(cam.zoom <= MAX_ZOOM && cam.zoom > 0.0);
         cam.clamp_center(&galaxy, huge_viewport);
-    }
-
-    #[test]
-    fn m130_border_cache_is_deterministic_and_respects_fog_of_war() {
-        let engine = GameEngine::new(42).expect("engine");
-        let mut cache = BorderCache::default();
-        cache.ensure_updated(engine.state());
-        assert!(!cache.polygons.is_empty());
-        let first_snapshot = cache.polygons[0].world_points.clone();
-        // Zweiter Aufruf ohne Besitzwechsel bleibt gecacht und identisch
-        cache.ensure_updated(engine.state());
-        assert_eq!(cache.polygons[0].world_points, first_snapshot);
-        assert_eq!(cache.polygons[0].world_points.len(), TERRITORY_SEGMENTS);
     }
 }
