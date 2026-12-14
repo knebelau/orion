@@ -122,6 +122,30 @@ impl ShipSystemSlot {
     ];
 }
 
+/// Kategorie eines Kolonie-Gebäudes für Bau-Menü-Filter & Übersicht (M114).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum BuildingCategory {
+    Food,
+    #[default]
+    Industry,
+    Research,
+    Economy,
+    Defense,
+    Wonder,
+}
+
+impl BuildingCategory {
+    /// Alle 6 Gebäudekategorien in kanonischer Anzeigereihenfolge.
+    pub const ALL: [Self; 6] = [
+        Self::Food,
+        Self::Industry,
+        Self::Research,
+        Self::Economy,
+        Self::Defense,
+        Self::Wonder,
+    ];
+}
+
 /// Statische Definition eines Kolonie-Gebäudes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
@@ -135,6 +159,33 @@ pub struct BuildingDef {
     pub research_bonus: i32,
     pub credits_bonus: i32,
     pub required_tech: Option<TechId>,
+    /// Kategorie für Filter im Bau-Menü (M114).
+    #[serde(default)]
+    pub category: BuildingCategory,
+    /// Energie-Erzeugung pro Runde (Kraftwerke, M114).
+    #[serde(default)]
+    pub energy_output: i32,
+    /// Energie-Verbrauch pro Runde (High-Tech-Gebäude, M114).
+    #[serde(default)]
+    pub energy_upkeep: i32,
+    /// Verschmutzungs-Veränderung pro Runde (positiv = Schmutz, negativ = Filter/Reinigung, M114).
+    #[serde(default)]
+    pub pollution_delta: i32,
+    /// Zusätzlicher Moral-Bonus in Prozentpunkten (M114).
+    #[serde(default)]
+    pub morale_bonus: i32,
+    /// Prozentualer Bonus auf die Schiffsbau-Geschwindigkeit dieser Kolonie (M114).
+    #[serde(default)]
+    pub ship_build_bonus_pct: i32,
+    /// Planetarer Verteidigungsbonus gegen Bombardement & Invasion (M114).
+    #[serde(default)]
+    pub defense_bonus: i32,
+    /// Darf pro Imperium nur einmal gebaut werden (Reichs-Wunder, M114).
+    #[serde(default)]
+    pub unique_per_empire: bool,
+    /// Darf in der gesamten Galaxie nur einmal gebaut werden (Galaktisches Wunder, M114).
+    #[serde(default)]
+    pub unique_per_galaxy: bool,
 }
 
 /// Statische Definition einer Technologie.

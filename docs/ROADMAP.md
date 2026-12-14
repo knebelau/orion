@@ -1231,8 +1231,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M114: Großer Gebäude-Ausbau, Umwelt-Mechanik & Reichs-Wunder
-**Status:** Offen
+## [x] M114: Großer Gebäude-Ausbau, Umwelt-Mechanik & Reichs-Wunder
+**Status:** Erledigt
 **Ziel:** `assets/data/buildings.json` auf 50–60+ abwechslungsreiche Gebäude über alle Spielphasen ausbauen – mit echten Zielkonflikten (Energie, Umweltverschmutzung) und einzigartigen Reichs-Wundern.
 
 - **Data (`assets/data/buildings.json` & `assets/i18n/{de,en}.json`):**

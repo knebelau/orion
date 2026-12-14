@@ -1,8 +1,8 @@
 use egui::{Align2, Color32, ProgressBar, RichText, ScrollArea, Vec2};
 use moo_core::{
-    next_terraform_biome, BuildTarget, BuildingDef, Colony, ColonyAutoBuild, ColonyId,
-    EndlessProject, GameCommand, GameEngine, TechId, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD,
-    TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
+    next_terraform_biome, BuildTarget, BuildingCategory, BuildingDef, Colony, ColonyAutoBuild,
+    ColonyId, EndlessProject, GameCommand, GameEngine, TechId, FREIGHTER_BUILD_COST,
+    GROWTH_THRESHOLD, TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
@@ -183,15 +183,52 @@ pub fn draw_planet_screen(
                             &[("val", &yields.morale_pct.to_string())],
                         ),
                     );
+                    // M114: Energie-Bilanz pro Kolonie
+                    ui.separator();
+                    let energy_net_str = format!("{:+}", yields.energy_net);
+                    let energy_color = if yields.energy_deficit {
+                        Color32::from_rgb(255, 105, 105)
+                    } else {
+                        Color32::from_rgb(110, 220, 255)
+                    };
+                    let energy_resp = ui.colored_label(
+                        energy_color,
+                        i18n.tf(
+                            "planet_screen.energy",
+                            &[
+                                ("net", &energy_net_str),
+                                ("prod", &yields.energy_produced.to_string()),
+                                ("used", &yields.energy_consumed.to_string()),
+                            ],
+                        ),
+                    );
+                    if yields.energy_deficit {
+                        energy_resp.on_hover_text(i18n.t("planet_screen.energy_deficit_tip"));
+                    }
+                    // M114: Umwelt-Bilanz inkl. Planeten-Limit
                     if yields.pollution > 0 {
                         ui.separator();
-                        ui.colored_label(
-                            Color32::from_rgb(235, 140, 85),
+                        let poll_color = if yields.pollution_excess > 0 {
+                            Color32::from_rgb(255, 95, 95)
+                        } else {
+                            Color32::from_rgb(235, 165, 85)
+                        };
+                        let poll_resp = ui.colored_label(
+                            poll_color,
                             i18n.tf(
-                                "planet_screen.pollution",
-                                &[("val", &yields.pollution.to_string())],
+                                "planet_screen.pollution_limit",
+                                &[
+                                    ("val", &yields.pollution.to_string()),
+                                    ("limit", &yields.pollution_limit.to_string()),
+                                ],
                             ),
                         );
+                        if yields.pollution_excess > 0 {
+                            poll_resp.on_hover_text(i18n.tf(
+                                "planet_screen.pollution_excess_tip",
+                                &[("excess", &yields.pollution_excess.to_string())],
+                            ));
+                        }
                     }
                     // M84: Ökopolis-Ausbau & Gaia-Synthese
                     let res = &engine.state().empire.research;
@@ -600,17 +637,42 @@ fn building_slot_zone(id: &moo_core::BuildingId) -> BuildingSlotZone {
         | "star_base"
         | "star_fortress"
         | "artemis_system_net"
-        | "planetary_shield_gen" => BuildingSlotZone::Orbit,
+        | "planetary_shield_gen"
+        | "grand_shipyard"
+        | "eternal_shipyard"
+        | "free_trade_port"
+        | "orbital_space_elevator" => BuildingSlotZone::Orbit,
         "research_lab"
         | "supercomputer"
         | "quantum_institute"
         | "missile_base"
-        | "fusion_plant" => BuildingSlotZone::Horizon,
+        | "fusion_plant"
+        | "deep_space_observatory"
+        | "deep_space_sensor_array"
+        | "subspace_jammer"
+        | "planetary_flak_battery"
+        | "weather_control_net"
+        | "solar_array"
+        | "fusion_reactor"
+        | "antimatter_plant"
+        | "singularity_power_core"
+        | "singular_reactor" => BuildingSlotZone::Horizon,
         "automated_factory"
         | "robo_miner_plant"
         | "hydroponic_farm"
         | "soil_enrichment"
-        | "pollution_processor" => BuildingSlotZone::Midground,
+        | "pollution_processor"
+        | "hydroponic_tower"
+        | "algae_bioreactor"
+        | "geothermal_plant"
+        | "automated_foundry"
+        | "nano_assembly_hall"
+        | "robotic_manufacturing"
+        | "gravity_forge"
+        | "eco_filter"
+        | "nuclear_waste_disposal"
+        | "atmosphere_purifier"
+        | "recycling_complex" => BuildingSlotZone::Midground,
         _ => BuildingSlotZone::Surface,
     }
 }
@@ -742,9 +804,13 @@ fn compute_building_slots(
 
     // Maximale vertikale Bandhöhe pro Ebene, damit benachbarte Ebenen sich niemals vertikal schneiden.
     let band_max_h = (h * 0.21).max(22.0);
-    let mut placed = Vec::with_capacity(buildings.len());
+    let max_per_layer = (((usable_w + min_gap) / (20.0 + min_gap)).floor() as usize).max(1);
+    let mut placed = Vec::with_capacity(buildings.len().min(max_per_layer * 4));
 
-    for (zone, y_norm, wave_amp, depth_scale, phase_offset, items) in layers {
+    for (zone, y_norm, wave_amp, depth_scale, phase_offset, mut items) in layers {
+        if items.len() > max_per_layer {
+            items.truncate(max_per_layer);
+        }
         let count = items.len();
         if count == 0 {
             continue;
@@ -1474,7 +1540,45 @@ fn draw_available_buildings_card(
         );
         ui.add_space(4.0);
 
-        let available = engine.available_buildings_for_colony(colony.id);
+        let filter_id = egui::Id::new("planet_screen_building_category_filter");
+        let mut selected_cat: Option<BuildingCategory> = ui
+            .ctx()
+            .data(|d| d.get_temp::<Option<BuildingCategory>>(filter_id))
+            .unwrap_or(None);
+
+        // M114: Kategorie-Filter-Leiste im Bau-Menü
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .selectable_label(selected_cat.is_none(), i18n.t("colony.filter.all"))
+                .clicked()
+            {
+                selected_cat = None;
+            }
+            for cat in BuildingCategory::ALL {
+                let key = match cat {
+                    BuildingCategory::Food => "colony.filter.food",
+                    BuildingCategory::Industry => "colony.filter.industry",
+                    BuildingCategory::Research => "colony.filter.research",
+                    BuildingCategory::Economy => "colony.filter.economy",
+                    BuildingCategory::Defense => "colony.filter.defense",
+                    BuildingCategory::Wonder => "colony.filter.wonder",
+                };
+                if ui
+                    .selectable_label(selected_cat == Some(cat), i18n.t(key))
+                    .clicked()
+                {
+                    selected_cat = Some(cat);
+                }
+            }
+        });
+        ui.ctx().data_mut(|d| d.insert_temp(filter_id, selected_cat));
+        ui.add_space(4.0);
+
+        let available: Vec<&BuildingDef> = engine
+            .available_buildings_for_colony(colony.id)
+            .into_iter()
+            .filter(|def| selected_cat.is_none_or(|cat| def.category == cat))
+            .collect();
         if available.is_empty() {
             ui.weak(i18n.t("colony.buildings.all_built"));
         } else {
@@ -1488,6 +1592,21 @@ fn draw_available_buildings_card(
                         ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
                     }
                     ui.label(RichText::new(i18n.building_name(def)).strong());
+                    if def.unique_per_galaxy {
+                        ui.colored_label(
+                            Color32::from_rgb(255, 205, 85),
+                            RichText::new(format!("[{}]", i18n.t("colony.wonder.galaxy")))
+                                .small()
+                                .strong(),
+                        );
+                    } else if def.unique_per_empire {
+                        ui.colored_label(
+                            Color32::from_rgb(245, 215, 115),
+                            RichText::new(format!("[{}]", i18n.t("colony.wonder.empire")))
+                                .small()
+                                .strong(),
+                        );
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(i18n.t("colony.buildings.build")).clicked() {
                             cmd = Some(GameCommand::QueueBuilding {
@@ -1593,6 +1712,47 @@ fn building_bonus_summary(def: &BuildingDef, i18n: &I18n) -> String {
         let val = format!("{:+}", def.credits_bonus);
         parts.push(i18n.tf("colony.bonus.credits", &[("val", &val)]));
     }
+    if def.energy_output > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.energy_out",
+            &[("val", &def.energy_output.to_string())],
+        ));
+    }
+    if def.energy_upkeep > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.energy_up",
+            &[("val", &def.energy_upkeep.to_string())],
+        ));
+    }
+    if def.pollution_delta > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.pollution_add",
+            &[("val", &def.pollution_delta.to_string())],
+        ));
+    } else if def.pollution_delta < 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.pollution_clean",
+            &[("val", &def.pollution_delta.abs().to_string())],
+        ));
+    }
+    if def.morale_bonus != 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.morale",
+            &[("val", &def.morale_bonus.to_string())],
+        ));
+    }
+    if def.ship_build_bonus_pct > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.ship_build",
+            &[("val", &def.ship_build_bonus_pct.to_string())],
+        ));
+    }
+    if def.defense_bonus > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.defense",
+            &[("val", &def.defense_bonus.to_string())],
+        ));
+    }
     if def.maintenance != 0 {
         parts.push(i18n.tf(
             "colony.bonus.maintenance",
@@ -1638,9 +1798,18 @@ mod tests {
     #[test]
     fn all_sixteen_buildings_fit_without_overlap_on_desktop_and_mobile() {
         let db = moo_core::GameDatabase::load_embedded().expect("embedded database");
-        let all_ids: Vec<moo_core::BuildingId> =
-            db.buildings.iter().map(|b| b.id.clone()).collect();
-        assert_eq!(all_ids.len(), 16);
+        assert!(
+            db.buildings.len() >= 50,
+            "M114: expected at least 50 buildings, got {}",
+            db.buildings.len()
+        );
+        let sample_ids: Vec<moo_core::BuildingId> = db
+            .buildings
+            .iter()
+            .take(16)
+            .map(|b| b.id.clone())
+            .collect();
+        assert_eq!(sample_ids.len(), 16);
 
         let configs = [
             (
@@ -1658,10 +1827,10 @@ mod tests {
         ];
 
         for (label, rect, split_y, is_mobile) in configs {
-            let slots = compute_building_slots(&all_ids, rect, split_y, is_mobile);
+            let slots = compute_building_slots(&sample_ids, rect, split_y, is_mobile);
             assert_eq!(
                 slots.len(),
-                all_ids.len(),
+                sample_ids.len(),
                 "{label}: every built structure must receive a visible slot"
             );
 

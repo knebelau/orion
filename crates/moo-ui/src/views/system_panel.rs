@@ -1087,6 +1087,47 @@ fn building_bonus_summary(def: &BuildingDef, i18n: &I18n) -> String {
         let val = format!("{:+}", def.credits_bonus);
         parts.push(i18n.tf("colony.bonus.credits", &[("val", &val)]));
     }
+    if def.energy_output > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.energy_out",
+            &[("val", &def.energy_output.to_string())],
+        ));
+    }
+    if def.energy_upkeep > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.energy_up",
+            &[("val", &def.energy_upkeep.to_string())],
+        ));
+    }
+    if def.pollution_delta > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.pollution_add",
+            &[("val", &def.pollution_delta.to_string())],
+        ));
+    } else if def.pollution_delta < 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.pollution_clean",
+            &[("val", &def.pollution_delta.abs().to_string())],
+        ));
+    }
+    if def.morale_bonus != 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.morale",
+            &[("val", &def.morale_bonus.to_string())],
+        ));
+    }
+    if def.ship_build_bonus_pct > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.ship_build",
+            &[("val", &def.ship_build_bonus_pct.to_string())],
+        ));
+    }
+    if def.defense_bonus > 0 {
+        parts.push(i18n.tf(
+            "colony.bonus.defense",
+            &[("val", &def.defense_bonus.to_string())],
+        ));
+    }
     if def.maintenance != 0 {
         parts.push(i18n.tf(
             "colony.bonus.maintenance",

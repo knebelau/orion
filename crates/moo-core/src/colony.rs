@@ -30,6 +30,21 @@ pub const STARTING_CREDITS: i32 = 100;
 pub const MAX_TAX_RATE: u8 = 50;
 /// Produktions-Schwelle, ab der Umweltverschmutzung entsteht.
 pub const POLLUTION_TOLERANCE: i32 = 12;
+/// Basis-Energieversorgung jeder Kolonie ohne Kraftwerke (M114).
+pub const BASE_COLONY_ENERGY: i32 = 6;
+
+/// Planeten-Umweltlimit abhängig von der Planetengröße (M114).
+/// Übersteigt die Gesamtverschmutzung dieses Limit, sinken Nahrung und Moral.
+#[must_use]
+pub const fn pollution_limit_for_size(size: PlanetSize) -> i32 {
+    match size {
+        PlanetSize::Tiny => 8,
+        PlanetSize::Small => 10,
+        PlanetSize::Medium => 12,
+        PlanetSize::Large => 15,
+        PlanetSize::Huge => 18,
+    }
+}
 /// Credits-Kosten pro verbleibendem Produktionspunkt beim Sofortkauf (Buyout).
 pub const BUYOUT_COST_PER_PROD: i32 = 3;
 /// Produktionskosten für den Bau einer Frachter-Flottille (+5 Frachter).
@@ -408,11 +423,19 @@ pub struct ColonyYields {
     pub food_net: i32,
     pub production: i32,
     pub pollution: i32,
+    pub pollution_limit: i32,
+    pub pollution_excess: i32,
+    pub energy_produced: i32,
+    pub energy_consumed: i32,
+    pub energy_net: i32,
+    pub energy_deficit: bool,
     pub research: i32,
     pub maintenance: i32,
     pub credits: i32,
     pub morale_pct: i32,
     pub housing_growth_bonus: i32,
+    pub ship_build_bonus_pct: i32,
+    pub defense_bonus: i32,
 }
 
 /// Aggregierte Pro-Runde-Erträge eines gesamten Imperiums.
@@ -600,18 +623,50 @@ impl Colony {
         let research_per_scientist = (3 + modifiers.research_per_scientist_bonus).max(1);
         let credits_per_pop = (2 + modifiers.credits_per_pop_bonus).max(1);
 
+        // M114: Energie-Bilanz zuerst ermitteln, da High-Tech-Gebäude bei Defizit mit 50 % arbeiten.
+        let mut energy_produced = BASE_COLONY_ENERGY;
+        let mut energy_consumed = 0;
+        for building_id in &self.buildings {
+            if let Some(def) = db.building(building_id) {
+                energy_produced += def.energy_output;
+                energy_consumed += def.energy_upkeep;
+            }
+        }
+        let energy_net = energy_produced - energy_consumed;
+        let energy_deficit = energy_net < 0;
+
         let mut food_bonus = 0;
         let mut production_bonus = 0;
         let mut research_bonus = 0;
         let mut credits_bonus = 0;
         let mut maintenance = 0;
+        let mut building_pollution_delta = 0;
+        let mut building_morale_bonus = 0;
+        let mut ship_build_bonus_pct = 0;
+        let mut defense_bonus = 0;
 
         for building_id in &self.buildings {
             if let Some(def) = db.building(building_id) {
-                food_bonus += def.food_bonus;
-                production_bonus += def.production_bonus;
-                research_bonus += def.research_bonus;
-                credits_bonus += def.credits_bonus;
+                let scale = |val: i32| -> i32 {
+                    if energy_deficit && def.energy_upkeep > 0 {
+                        val / 2
+                    } else {
+                        val
+                    }
+                };
+                food_bonus += scale(def.food_bonus);
+                production_bonus += scale(def.production_bonus);
+                research_bonus += scale(def.research_bonus);
+                credits_bonus += scale(def.credits_bonus);
+                building_morale_bonus += scale(def.morale_bonus);
+                ship_build_bonus_pct += scale(def.ship_build_bonus_pct);
+                defense_bonus += scale(def.defense_bonus);
+                // Verschmutzungs-Reduktion (negativ) leidet bei Energiedefizit, Schmutz-Ausstoß bleibt voll.
+                building_pollution_delta += if def.pollution_delta < 0 {
+                    scale(def.pollution_delta)
+                } else {
+                    def.pollution_delta
+                };
                 maintenance += def.maintenance;
             }
         }
@@ -650,19 +705,27 @@ impl Colony {
         }
 
         let clamped_tax = i32::from(tax_rate.min(MAX_TAX_RATE));
-        let morale_pct = (100 - clamped_tax + tier_morale_bonus).clamp(50, 120);
-
-        let food_produced = (self.farmers as i32) * food_per_farmer + food_bonus;
-        let food_consumed = self.population as i32;
-        let food_net = food_produced - food_consumed;
+        let base_morale_pct =
+            (100 - clamped_tax + tier_morale_bonus + building_morale_bonus).clamp(50, 130);
 
         let raw_production =
-            (((self.workers as i32) * prod_per_worker + production_bonus) * morale_pct) / 100;
-        let pollution = if raw_production > POLLUTION_TOLERANCE {
+            (((self.workers as i32) * prod_per_worker + production_bonus) * base_morale_pct) / 100;
+        let industrial_pollution = if raw_production > POLLUTION_TOLERANCE {
             (raw_production - POLLUTION_TOLERANCE) / 2
         } else {
             0
         };
+        let pollution = (industrial_pollution + building_pollution_delta).max(0);
+        let pollution_limit = pollution_limit_for_size(planet.size);
+        let pollution_excess = (pollution - pollution_limit).max(0);
+        let pollution_morale_penalty = (pollution_excess * 2).min(30);
+        let pollution_food_penalty = (pollution_excess + 2) / 3;
+        let morale_pct = (base_morale_pct - pollution_morale_penalty).clamp(40, 130);
+
+        let food_produced =
+            ((self.farmers as i32) * food_per_farmer + food_bonus - pollution_food_penalty).max(0);
+        let food_consumed = self.population as i32;
+        let food_net = food_produced - food_consumed;
         let production = (raw_production - pollution).max(0);
 
         let mut research =
@@ -700,11 +763,19 @@ impl Colony {
             food_net,
             production,
             pollution,
+            pollution_limit,
+            pollution_excess,
+            energy_produced,
+            energy_consumed,
+            energy_net,
+            energy_deficit,
             research,
             maintenance,
             credits,
             morale_pct,
             housing_growth_bonus,
+            ship_build_bonus_pct,
+            defense_bonus,
         }
     }
 
@@ -721,11 +792,19 @@ impl Colony {
             return completed;
         }
 
+        let ship_build_bonus_pct: i32 = self
+            .buildings
+            .iter()
+            .filter_map(|id| db.building(id))
+            .map(|b| b.ship_build_bonus_pct)
+            .sum();
+
         let mut remaining_production = production;
         while remaining_production > 0 {
             let Some(front) = self.build_queue.first_mut() else {
                 break;
             };
+            let is_ship = matches!(&front.target, BuildTarget::Ship(_));
             let cost = match &front.target {
                 BuildTarget::Building(id) => db.building(id).map(|b| b.cost),
                 BuildTarget::Ship(id) => ship_designs.iter().find(|d| d.id == *id).map(|d| d.cost),
@@ -738,16 +817,27 @@ impl Colony {
                 continue;
             };
 
+            let effective_prod = if is_ship && ship_build_bonus_pct > 0 {
+                (remaining_production * (100 + ship_build_bonus_pct)) / 100
+            } else {
+                remaining_production
+            };
+
             let needed = (item_cost - front.progress).max(0);
-            if remaining_production >= needed {
-                remaining_production -= needed;
+            if effective_prod >= needed {
+                let consumed_base = if is_ship && ship_build_bonus_pct > 0 {
+                    (needed * 100 + 99 + ship_build_bonus_pct) / (100 + ship_build_bonus_pct)
+                } else {
+                    needed
+                };
+                remaining_production = (remaining_production - consumed_base).max(0);
                 let done = self.build_queue.remove(0);
                 if let BuildTarget::Building(ref building_id) = done.target {
                     self.buildings.push(building_id.clone());
                 }
                 completed.push(done.target);
             } else {
-                front.progress += remaining_production;
+                front.progress += effective_prod;
                 remaining_production = 0;
             }
         }
@@ -1398,5 +1488,173 @@ mod tests {
         assert_eq!(engine.state().fleet(fleet_id).expect("f").name, "1st Vanguard");
         assert_eq!(engine.state().fleet(fleet_id).expect("f").ships[0].name, "ISS Horizon");
         assert_eq!(engine.state().empire.emblem, emblem);
+    }
+
+    #[test]
+    fn m114_energy_deficit_halves_hightech_bonuses_until_power_plant_built() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("embedded db");
+        let planet = Planet {
+            id: PlanetId(1),
+            name: "Testia".to_string(),
+            orbit_index: 1,
+            biome: Biome::Terran,
+            size: PlanetSize::Medium,
+            minerals: MineralRichness::Abundant,
+            special: None,
+            deposit: None,
+            cracked: false,
+        };
+        let mut colony = Colony::new_home(ColonyId(1), SystemId(0), &planet, EmpireId(0));
+        colony.farmers = 3;
+        colony.workers = 2;
+        colony.scientists = 1;
+        // Zwei High-Tech-Forschungsgebäude mit zusammen 7 Energiebedarf > BASE_COLONY_ENERGY (6)
+        colony.buildings.push(BuildingId("quantum_datacenter".to_string())); // +9 Res, 3 Energy
+        colony.buildings.push(BuildingId("positronic_think_tank".to_string())); // +12 Res, 4 Energy
+
+        let deficit_yields = colony.yields(&planet, &db);
+        assert!(deficit_yields.energy_deficit);
+        assert_eq!(deficit_yields.energy_produced, BASE_COLONY_ENERGY);
+        assert_eq!(deficit_yields.energy_consumed, 7);
+        assert_eq!(deficit_yields.energy_net, -1);
+
+        // Fusionsreaktor (+12 Energie) behebt das Energiedefizit und stellt 100 % Forschungsbonus her
+        colony.buildings.push(BuildingId("fusion_reactor".to_string()));
+        let powered_yields = colony.yields(&planet, &db);
+        assert!(!powered_yields.energy_deficit);
+        assert!(powered_yields.energy_net > 0);
+        assert!(
+            powered_yields.research > deficit_yields.research + 8,
+            "Behebung des Energiedefizits muss High-Tech-Forschung deutlich steigern: {} vs {}",
+            powered_yields.research,
+            deficit_yields.research
+        );
+    }
+
+    #[test]
+    fn m114_pollution_excess_penalizes_food_and_morale_and_cleaners_mitigate() {
+        use super::*;
+        let db = GameDatabase::load_embedded().expect("embedded db");
+        let planet = Planet {
+            id: PlanetId(1),
+            name: "Smog Prime".to_string(),
+            orbit_index: 1,
+            biome: Biome::Terran,
+            size: PlanetSize::Tiny, // pollution_limit = 8
+            minerals: MineralRichness::Rich,
+            special: None,
+            deposit: None,
+            cracked: false,
+        };
+        let mut colony = Colony::new_home(ColonyId(1), SystemId(0), &planet, EmpireId(0));
+        colony.farmers = 2;
+        colony.workers = 4;
+        colony.scientists = 0;
+        // Schwere Industrie + genug Energie, um Umweltlimit (8) klar zu überschreiten
+        colony.buildings.push(BuildingId("fusion_reactor".to_string()));
+        colony.buildings.push(BuildingId("gravity_forge".to_string())); // +4 Pollution
+        colony.buildings.push(BuildingId("automated_foundry".to_string())); // +3 Pollution
+        colony.buildings.push(BuildingId("robotic_manufacturing".to_string())); // +3 Pollution
+
+        let polluted = colony.yields(&planet, &db);
+        assert_eq!(polluted.pollution_limit, 8);
+        assert!(polluted.pollution_excess > 0, "erwarteter Umwelt-Überschuss");
+        assert!(polluted.morale_pct < 100, "Umwelt-Überschuss muss Moral senken");
+
+        // Atmosphären-Reiniger (-10 Pollution, +5 % Moral) + Öko-Filter (-4 Pollution)
+        colony.buildings.push(BuildingId("atmosphere_purifier".to_string()));
+        colony.buildings.push(BuildingId("eco_filter".to_string()));
+        let cleaned = colony.yields(&planet, &db);
+        assert!(cleaned.pollution < polluted.pollution);
+        assert!(cleaned.food_produced >= polluted.food_produced);
+        assert!(cleaned.morale_pct > polluted.morale_pct);
+    }
+
+    #[test]
+    fn m114_unique_per_empire_and_unique_per_galaxy_wonders_are_enforced() {
+        use super::*;
+        let mut engine = GameEngine::new(77).expect("new game");
+        let all_tech_ids: Vec<_> = engine.db().techs.iter().map(|t| t.id.clone()).collect();
+        let mut st = engine.state().clone();
+        for tid in &all_tech_ids {
+            st.empire.research.unlocked_techs.insert(tid.clone());
+            if let Some(ai) = st.ai_empires.first_mut() {
+                ai.research.unlocked_techs.insert(tid.clone());
+            }
+        }
+
+        // Zweite eigene Kolonie erzeugen
+        let home_id = st.colonies[0].id;
+        let home_sys = st.colonies[0].system_id;
+        let second_planet = Planet {
+            id: PlanetId(9999),
+            name: "Nova".to_string(),
+            orbit_index: 2,
+            biome: Biome::Terran,
+            size: PlanetSize::Medium,
+            minerals: MineralRichness::Abundant,
+            special: None,
+            deposit: None,
+            cracked: false,
+        };
+        let second_col_id = ColonyId(9999);
+        st.colonies
+            .push(Colony::new_home(second_col_id, home_sys, &second_planet, EmpireId(0)));
+        let serialized_state = st.to_json().expect("serialize state");
+        engine
+            .execute(GameCommand::LoadGame { serialized_state })
+            .expect("load state");
+
+        // 1. Reichs-Wunder auf Kolonie 1 einreihen klappt
+        let bank_id = BuildingId("galactic_central_bank".to_string());
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id: home_id,
+                building_id: bank_id.clone(),
+            })
+            .expect("Erstes Reichs-Wunder muss baubar sein");
+
+        // 2. Dasselbe Reichs-Wunder auf Kolonie 2 desselben Imperiums wird blockiert
+        assert!(
+            engine
+                .execute(GameCommand::QueueBuilding {
+                    colony_id: second_col_id,
+                    building_id: bank_id.clone(),
+                })
+                .is_err(),
+            "Reichs-Wunder darf nicht zweimal im selben Imperium eingereiht werden"
+        );
+        assert!(
+            !engine
+                .available_buildings_for_colony(second_col_id)
+                .iter()
+                .any(|b| b.id == bank_id),
+            "Reichs-Wunder darf auf zweiter Kolonie nicht mehr als verfügbar erscheinen"
+        );
+
+        // 3. Galaktisches Wunder wird in der gesamten Galaxie nur einmal erlaubt
+        let mono_id = BuildingId("galactic_monolith".to_string());
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id: home_id,
+                building_id: mono_id.clone(),
+            })
+            .expect("Galaktisches Wunder muss erstmals baubar sein");
+        if let Some(ai_col_id) = engine
+            .state()
+            .colonies
+            .iter()
+            .find(|c| c.owner != EmpireId(0))
+            .map(|c| c.id)
+        {
+            assert!(
+                !engine
+                    .available_buildings_for_colony(ai_col_id)
+                    .iter()
+                    .any(|b| b.id == mono_id),
+                "Galaktisches Wunder darf für kein anderes Imperium mehr verfügbar sein"
+            );
+        }
     }
 }

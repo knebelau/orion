@@ -32,11 +32,11 @@ pub use archaeology::{
     RELIC_COOLDOWN_TURNS, SCIENCE_VESSEL_HULL_ID,
 };
 pub use colony::{
-    next_terraform_biome, BuildQueueItem, BuildTarget, CitizenTier, Colony, ColonyAutoBuild,
-    ColonyId, ColonyOverview, ColonyYields, EmblemIcon, Empire, EmpireEmblem, EmpireId,
-    EmpireIncome, EndlessProject, BUYOUT_COST_PER_PROD, FREIGHTERS_PER_BUILD,
-    FREIGHTER_BUILD_COST, GROWTH_THRESHOLD, HOME_START_POPULATION, MAX_TAX_RATE,
-    POLLUTION_TOLERANCE, STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
+    next_terraform_biome, pollution_limit_for_size, BuildQueueItem, BuildTarget, CitizenTier,
+    Colony, ColonyAutoBuild, ColonyId, ColonyOverview, ColonyYields, EmblemIcon, Empire,
+    EmpireEmblem, EmpireId, EmpireIncome, EndlessProject, BASE_COLONY_ENERGY, BUYOUT_COST_PER_PROD,
+    FREIGHTERS_PER_BUILD, FREIGHTER_BUILD_COST, GROWTH_THRESHOLD, HOME_START_POPULATION,
+    MAX_TAX_RATE, POLLUTION_TOLERANCE, STARTING_CREDITS, STARTING_FREIGHTERS, STARVATION_THRESHOLD,
     TERRAFORM_BUILD_COST, TERRAFORM_TECH_ID,
 };
 pub use combat::{
@@ -49,8 +49,8 @@ pub use config::{
     MAX_AI_COUNT, MIN_AI_COUNT,
 };
 pub use data::{
-    BuildingDef, BuildingId, DataError, GameDatabase, HullBlueprintSlot, HullDef, HullId,
-    HullSlotKind, ShipSystemDef, ShipSystemId, ShipSystemSlot, TechDef, TechId, TechRarity,
+    BuildingCategory, BuildingDef, BuildingId, DataError, GameDatabase, HullBlueprintSlot, HullDef,
+    HullId, HullSlotKind, ShipSystemDef, ShipSystemId, ShipSystemSlot, TechDef, TechId, TechRarity,
     WeaponDef, WeaponId,
 };
 pub use diplomacy::{
@@ -213,27 +213,62 @@ impl GameEngine {
     }
 
     /// Liefert alle für eine Kolonie aktuell baubaren Gebäude (noch nicht gebaut,
-    /// nicht in der Bauqueue und ohne unerreichte Tech-Voraussetzung).
+    /// nicht in der Bauqueue, ohne unerreichte Tech-Voraussetzung und unter Einhaltung
+    /// von `unique_per_empire` / `unique_per_galaxy`).
     #[must_use]
     pub fn available_buildings_for_colony(&self, colony_id: ColonyId) -> Vec<&BuildingDef> {
         let Some(colony) = self.state.colonies.iter().find(|c| c.id == colony_id) else {
             return Vec::new();
         };
+        let owner = colony.owner;
 
         self.db
             .buildings
             .iter()
             .filter(|def| {
-                def.required_tech
+                if !def
+                    .required_tech
                     .as_ref()
                     .is_none_or(|req| self.state.empire.research.is_unlocked(req))
-                    && !colony.buildings.contains(&def.id)
-                    && !colony
+                {
+                    return false;
+                }
+                if colony.buildings.contains(&def.id)
+                    || colony
                         .build_queue
                         .iter()
                         .any(|q| matches!(&q.target, BuildTarget::Building(id) if id == &def.id))
+                {
+                    return false;
+                }
+                if def.unique_per_empire && self.empire_has_or_queues_building(owner, &def.id) {
+                    return false;
+                }
+                if def.unique_per_galaxy && self.galaxy_has_or_queues_building(&def.id) {
+                    return false;
+                }
+                true
             })
             .collect()
+    }
+
+    fn empire_has_or_queues_building(&self, empire_id: EmpireId, building_id: &BuildingId) -> bool {
+        self.state.colonies.iter().any(|c| {
+            c.owner == empire_id
+                && (c.buildings.contains(building_id)
+                    || c.build_queue
+                        .iter()
+                        .any(|q| matches!(&q.target, BuildTarget::Building(id) if id == building_id)))
+        })
+    }
+
+    fn galaxy_has_or_queues_building(&self, building_id: &BuildingId) -> bool {
+        self.state.colonies.iter().any(|c| {
+            c.buildings.contains(building_id)
+                || c.build_queue
+                    .iter()
+                    .any(|q| matches!(&q.target, BuildTarget::Building(id) if id == building_id))
+        })
     }
 
     /// Liefert alle für das Imperium freigeschalteten Schiffsrümpfe.
@@ -1306,6 +1341,20 @@ impl GameEngine {
                     def.name, req_tech.0
                 )));
             }
+        }
+
+        if def.unique_per_empire && self.empire_has_or_queues_building(empire_id, &building_id) {
+            return Err(GameError::InvalidCommand(format!(
+                "Reichs-Wunder '{}' darf pro Imperium nur einmal gebaut werden.",
+                def.name
+            )));
+        }
+
+        if def.unique_per_galaxy && self.galaxy_has_or_queues_building(&building_id) {
+            return Err(GameError::InvalidCommand(format!(
+                "Galaktisches Wunder '{}' darf in der gesamten Galaxie nur einmal gebaut werden.",
+                def.name
+            )));
         }
 
         let Some(colony) = self
