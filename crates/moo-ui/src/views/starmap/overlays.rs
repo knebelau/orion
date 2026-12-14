@@ -604,11 +604,11 @@ pub(super) fn draw_political_borders(
     camera: &StarmapCamera,
     rect: Rect,
 ) {
-    let (fill_alpha, stroke_alpha) = match camera.lens {
-        MapLens::Standard => (34_u8, 115_u8),
-        MapLens::Diplomacy => (62_u8, 175_u8),
-        MapLens::TradePiracy => (12_u8, 42_u8),
-        MapLens::Resources | MapLens::RangeSensors => (18_u8, 60_u8),
+    let (fill_alpha, stroke_alpha, stroke_width) = match camera.lens {
+        MapLens::Standard => (11_u8, 46_u8, 1.0_f32),
+        MapLens::Diplomacy => (26_u8, 95_u8, 1.2_f32),
+        MapLens::TradePiracy => (5_u8, 22_u8, 0.8_f32),
+        MapLens::Resources | MapLens::RangeSensors => (8_u8, 30_u8, 0.9_f32),
     };
 
     for poly in &camera.border_cache.polygons {
@@ -623,7 +623,7 @@ pub(super) fn draw_political_borders(
         let base = empire_border_color(state, poly.owner, camera.lens);
         let fill = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), fill_alpha);
         let stroke = Stroke::new(
-            1.4_f32,
+            stroke_width,
             Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), stroke_alpha),
         );
         painter.add(egui::Shape::convex_polygon(screen_pts, fill, stroke));

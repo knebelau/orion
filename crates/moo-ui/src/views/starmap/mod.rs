@@ -15,7 +15,7 @@ const MAX_ZOOM: f32 = 3.5;
 const CLICK_RADIUS_PX: f32 = 20.0;
 const TOUCH_CLICK_RADIUS_PX: f32 = 32.0;
 const TERRITORY_RADIUS_WORLD: f32 = 92.0;
-const TERRITORY_SEGMENTS: usize = 24;
+const TERRITORY_SEGMENTS: usize = 48;
 
 /// Umschaltbare Karten-Linse auf der Galaxiekarte (M130).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
