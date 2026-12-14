@@ -471,7 +471,9 @@ pub fn draw_starmap(
     // Treibstoff-Reichweiten-Kreise & Sensorradien (bei gewählter Flotte ODER in der Linse „Reichweite & Sensoren“, M130)
     let range_lens = camera.lens == MapLens::RangeSensors;
     if selected_fleet.is_some() || range_lens {
-        let range_px = engine.player_fuel_range() * camera.zoom;
+        let range_world = selected_fleet
+            .map_or_else(|| engine.player_fuel_range(), |fid| state.fleet_fuel_range(fid));
+        let range_px = range_world * camera.zoom;
         let range_stroke = Stroke::new(
             if range_lens { 1.8_f32 } else { 1.2_f32 },
             Color32::from_rgba_unmultiplied(90, 210, 255, if range_lens { 145 } else { 70 }),
@@ -550,7 +552,7 @@ pub fn draw_starmap(
                     {
                         let p0 = camera.world_to_screen(Pos2::new(origin.x, origin.y), rect);
                         let p1 = camera.world_to_screen(Pos2::new(dest.x, dest.y), rect);
-                        let in_range = engine.is_system_in_player_fuel_range(target_id);
+                        let in_range = state.is_system_in_fleet_fuel_range(fleet_id, target_id);
                         let line_color = if in_range {
                             Color32::from_rgb(255, 220, 95)
                         } else {

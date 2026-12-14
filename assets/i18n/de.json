@@ -1094,7 +1094,7 @@
   "hazard.pulsar.tag": "⚡ Pulsar (Schilde deaktiviert)",
   "hazard.black_hole.tag": "◉ Schwarzes Loch (+4 Forschung)",
   "hazard.neutron_star.tag": "✦ Neutronenstern (+2 Waffenreichweite)",
-  "hazard.ion_storm.tag": "⛈ Ionen-Sturm (+1 Reise-Runde)",
+  "hazard.ion_storm.tag": "◆ Ionen-Sturm (+1 Reise-Runde)",
   "empire.timelapse.heading": "Galaxie-Zeitraffer (Gebietsausbreitung)",
   "empire.timelapse.turn": "Runde {turn}",
   "empire.chronicle.heading": "Kampagnen-Chronik",

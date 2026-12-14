@@ -300,6 +300,15 @@ pub fn draw_system_view(
                 }
 
                 // Planeten auf ihren Umlaufbahnen verteilen
+                if system.planets.is_empty() {
+                    painter.text(
+                        Pos2::new(rect.center().x + 40.0, rect.center().y),
+                        Align2::CENTER_CENTER,
+                        i18n.t("system.no_planets"),
+                        FontId::proportional(14.0),
+                        Color32::from_rgb(165, 180, 205),
+                    );
+                }
                 let count = system.planets.len().max(1);
                 let usable_w = (rect.width() - 170.0).max(160.0);
                 let step_x = usable_w / count as f32;

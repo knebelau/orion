@@ -1094,7 +1094,7 @@
   "hazard.pulsar.tag": "⚡ Pulsar (Escudos desativados)",
   "hazard.black_hole.tag": "◉ Buraco Negro (+4 Pesquisa)",
   "hazard.neutron_star.tag": "✦ Estrela de Nêutrons (+2 Alcance de Arma)",
-  "hazard.ion_storm.tag": "⛈ Tempestade Iônica (+1 Turno de Viagem)",
+  "hazard.ion_storm.tag": "◆ Tempestade Iônica (+1 Turno de Viagem)",
   "empire.timelapse.heading": "Timelapse Galáctico (Expansão Territorial)",
   "empire.timelapse.turn": "Turno {turn}",
   "empire.chronicle.heading": "Crônica da Campanha",

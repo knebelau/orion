@@ -1094,7 +1094,7 @@
   "hazard.pulsar.tag": "⚡ Pulsar (Boucliers désactivés)",
   "hazard.black_hole.tag": "◉ Trou noir (+4 Recherche)",
   "hazard.neutron_star.tag": "✦ Étoile à neutrons (+2 Portée d'arme)",
-  "hazard.ion_storm.tag": "⛈ Tempête ionique (+1 Tour de voyage)",
+  "hazard.ion_storm.tag": "◆ Tempête ionique (+1 Tour de voyage)",
   "empire.timelapse.heading": "Chronologie galactique (Expansion territoriale)",
   "empire.timelapse.turn": "Tour {turn}",
   "empire.chronicle.heading": "Chronique de la campagne",
