@@ -1313,3 +1313,93 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - Unit-Tests für Relikt-Aktivierung, Cooldowns, Besitzwechsel bei Eroberung eines Naturwunder-Systems und `serde`-Persistenz.
 - **UI (`crates/moo-ui`):**
   - Relikt-Kammer im Reichs-Screen (mit Pixelart-Icons, Passiv-Text und Aktivieren-Button); auffällige Spezial-Marker für Galaktische Naturwunder auf der Sternenkarte und in der System-Ansicht.
+
+---
+
+## [ ] M119: Flotten- & Schiffsübersicht als Grid View (MoO2-Stil)
+**Status:** Offen
+**Ziel:** Die bisherige Tab-Leiste pro Flotte/Schiff im Flotten-Inspektor durch eine übersichtliche, skalierbare Kachel-Ansicht (Grid View) ersetzen, die auch bei großen Flotten (20+ Schiffe) komfortabel bedienbar bleibt.
+
+- **Core (`crates/moo-core` – nur falls noch nicht vorhanden):**
+  - Sicherstellen, dass Flotten-Befehle für Mehrfachauswahl bzw. Flotten-Management existieren: `SplitFleet` (einzelne Schiffe abspalten), `MergeFleets` (Flotten im selben System zusammenlegen) und `ScrapShips` (mehrere ausgewählte Schiffe verschrotten).
+  - Unit-Tests für Split/Merge-Validierung (nur im selben System) und `serde`-Konsistenz.
+- **UI (`crates/moo-ui` – Umbau Flotten-Inspektor):**
+  - **Oberer Filter- & Aktionsbalken:**
+    - Filter-Chips statt einzelner Flotten-Tabs: *Alle Schiffe*, *Im aktuellen System*, *Im Flug*, *Untätig* sowie Sortierung (nach System, Schiffsklasse, Kampfkraft, HP).
+    - Kompakte Reichs-Kennzahlen: Gesamtanzahl Schiffe, Flottenlimit/Kommandopunkte und Unterhalt.
+  - **Kachel-Raster (Responsive Grid View):**
+    - Alle passenden Schiffe werden in einem scrollbaren Kachel-Raster dargestellt (Desktop: 4–6 Spalten, Mobile: 2–3 Spalten).
+    - Inhalt pro Schiffs-Kachel:
+      - Pixelart-Schiffssprite (`TextureOptions::NEAREST`), Schiffsname & Klasse.
+      - Kompakte HP-Leiste, Rang-Abzeichen (z. B. *Rekrut / Veteran / Elite*) und Standort- bzw. Flugziel-Badge (z. B. *Orbit Sol* oder *→ Alpha Centauri (2 R)*).
+      - Optische Hervorhebung bei Auswahl (heller Rahmen); Klick wählt ein Schiff aus, `Shift`/Toggle-Klick erlaubt Mehrfachauswahl (auch per Touch auf Mobile via „Auswahl-Modus“).
+  - **Detail- & Befehls-Panel (rechts oder unten fixiert):**
+    - Zeigt für das aktuell fokussierte Schiff bzw. die gewählte Gruppe alle Detailwerte (HP, Angriff, Schilde, Panzerung, Tempo, Waffenliste, ggf. zugewiesener Admiral).
+    - Direkte Aktions-Buttons für die aktuelle Auswahl: *Bewegen*, *Auto-Erkunden*, *Umbenennen*, *Flotte teilen / zusammenlegen* und *Verschrotten* (mit Sicherheitsabfrage bei mehreren Schiffen).
+  - Alle neuen Filter-, Sortier- und Button-Texte in `assets/i18n/{de,en}.json` ergänzen.
+- **Akzeptanzkriterium:** Statt einzelner Tabs pro Flotte erscheinen alle Schiffe übersichtlich im Grid View; Mehrfachauswahl, Bewegen, Zusammenlegen/Teilen und Verschrotten funktionieren flüssig auf Desktop und Mobile (`cargo check --target wasm32-unknown-unknown` & `cargo test --workspace` grün).
+
+---
+
+## [ ] M120: Interaktiver 2D-Taktikkampf (MoO2-Stil)
+**Status:** Offen
+**Ziel:** Statt nur einen textbasierten Kampfbericht anzuzeigen, öffnet sich bei einem Flottentreffen eine interaktive 2D-Weltraum-Arena, in der Schiffe rundenbasiert über das Spielfeld gesteuert, ausgerichtet und Waffen gezielt abgefeuert werden.
+
+- **Core (`crates/moo-core`):**
+  - **2D-Gefechts-Engine (`CombatState`):**
+    - 2D-Spielfeld (klassisches MoO2-Raster, z. B. 20×14 Felder) mit deterministischer Logik und vollständiger `serde`-Persistenz (Browser-Reload mitten im Gefecht bleibt erhalten).
+    - **Aufstellung:** Angreifer links, Verteidiger rechts; bei Kämpfen um eine Kolonie stehen Planet und ggf. Sternenbasis/Orbitalgeschütze auf der Verteidigerseite. Zufällige Asteroidenfelder als Deckung/Hindernisse.
+    - **Zugreihenfolge & Bewegung:** Initiative nach Antrieb/Computer; jedes Schiff hat Bewegungspunkte (MP), eine Blickrichtung (8 Richtungen) und 4 Schild-Quadranten (Front, Heck, Backbord, Steuerbord).
+    - **Waffen & Feuerkontrolle:** Einzelne Waffengruppen an-/abschaltbar, Reichweiten-Abzug für Strahlenwaffen, Raketen/Torpedos als eigene 2D-Projektile auf dem Feld, Punktverteidigung gegen anfliegende Raketen.
+    - **Aktionen (`CombatCommand`):** `MoveTo(x, y)`, `FireWeapon { target_id, weapon_slots }`, `Wait` (Zug ans Rundenende schieben), `Done` (Zug beenden), `Retreat` (Flucht nach X Runden), `ToggleAutoCombat`.
+  - **KI-Steuerung im 2D-Kampf:** Deterministische Taktik-KI für feindliche Schiffe (und den Auto-Kampf-Modus), die optimale Waffenreichweite sucht, beschädigte Schildseiten wegdreht und Fokusfeuer nutzt.
+  - Unit-Tests: 2D-Pfadfindung um Asteroiden, Schild-Quadranten-Berechnung, Reichweiten-Modifikator, Flucht-Logik, Auto-Kampf-Abschluss und `serde`-Roundtrip.
+- **UI (`crates/moo-ui` – neue `View::TacticalCombat`):**
+  - **2D-Arena (`egui::Painter` + Pixelart-Sprites):**
+    - Sternenhintergrund mit optionalem Nebel/Planeten-Hintergrund, feines ein-/ausblendbares 2D-Raster.
+    - Alle Schiffe als gedrehte Pixelart-Sprites (`TextureOptions::NEAREST`) mit kompakter HP-/Schild-Anzeige und Hervorhebung des aktuell aktiven Schiffs.
+    - **Interaktive Vorschau:** Hover über ein Feld zeigt die Bewegungsroute und verbleibende MP; Hover über ein feindliches Schiff zeigt Trefferchance, Distanz und erwarteten Schaden.
+  - **2D-Kampf-Animationen:**
+    - Fließende Schiffsbewegung von Feld zu Feld, leuchtende Laser-/Plasmastrahlen, fliegende Raketen mit Rauchspur, aufblitzende Schildkuppeln, Pixel-Explosionen und aufsteigende Schadenszahlen.
+    - Geschwindigkeits-Toggle (`1x / 2x / Instant`).
+  - **MoO2-HUD am unteren Rand:**
+    - *Links:* Ausgewähltes Schiff (Sprite, HP, 4-Quadranten-Schildgrafik, MP).
+    - *Mitte:* Anklickbare Waffen- & Spezialsystem-Buttons (mit Munitions-/Cooldown-Anzeige).
+    - *Rechts:* Befehle *Warten*, *Fertig*, *Auto*, *Rückzug* sowie die Initiative-Leiste oben.
+  - **Nach dem Gefecht:** Der bestehende Kampfbericht dient als kompakte Abschluss-Zusammenfassung (Sieger, Verluste, gewonnene XP) statt als einziger Kampf-Screen.
+  - Alle neuen Kampf-Labels und Tooltips in `assets/i18n/{de,en}.json`; Touch-Steuerung (Tap zum Bewegen/Feuern, Pinch-Zoom) für Mobile.
+- **Akzeptanzkriterium:** Bei einem Flottentreffen startet das 2D-Gefecht direkt auf der Weltraum-Karte; Schiffe lassen sich sichtbar bewegen, drehen und feuern animierte Salven ab; „Auto“ übernimmt jederzeit nahtlos bis zum Abschluss-Kampfbericht (`cargo test --workspace` & `cargo check --target wasm32-unknown-unknown` grün).
+
+---
+
+## [ ] M121: Rework Planeten-Screen mit separatem Gebäude- & Schiffs-Baumenü
+**Status:** Offen
+**Ziel:** Der Planeten-Screen wird optisch aufgeräumt (mehr Raum für das Pixelart-Panorama samt gebauter Gebäude), während Bauen von Gebäuden und Schiffen in zwei eigene, übersichtliche Spezial-Menüs ausgelagert wird.
+
+- **Core (`crates/moo-core` – nur falls noch nicht vollständig vorhanden):**
+  - Sicherstellen, dass die Kolonie-Bauschleife alle Projekttypen sauber trägt (`BuildQueueItem::Building`, `BuildQueueItem::ShipDesign`, `BuildQueueItem::RepeatProject` wie *Wohlstand* / *Forschung*).
+  - Commands für Bauschleifen-Komfort: `EnqueueBuildItem`, `CancelBuildQueueItem { index }`, `ReorderBuildQueue { from, to }`, `BuyoutCurrentBuild` (Sofortkauf mit Credits) und `DemolishBuilding`.
+  - Helper-Funktionen für die UI, die pro Kolonie sauber getrennt zurückgeben:
+    1. alle baubaren/gesperrten Gebäude inkl. Begründung (bereits gebaut, Tech fehlt, Limit erreicht),
+    2. alle baubaren Schiffsentwürfe (Standard- & eigene Designs aus M11) inkl. Bauzeit auf dieser Kolonie und Werft-Anforderungen.
+  - Unit-Tests für gemischte Bauschleifen, Reihenfolge-Änderung, Sofortkauf-Kosten und Abbruch ohne Verlust-Bugs.
+- **UI (`crates/moo-ui` – Umbau `View::Colony`):**
+  - **1. Aufgeräumter Planeten-Hauptscreen:**
+    - **Kopfzeile:** Planetenname, Biom, Größe, Schwerkraft, Moral sowie Netto-Ertrag pro Runde (Nahrung, Produktion, Forschung, Credits, ggf. Energie/Umwelt).
+    - **Großes Pixelart-Panorama im Zentrum:** Mehr sichtbare Baufläche, auf der bereits errichtete Gebäude als Pixelart-Sprites dargestellt werden; Hover zeigt Gebäude-Tooltip (Effekt & Unterhalt), Klick erlaubt optionalen Abriss (mit Bestätigung).
+    - **Kompakte Steuerleiste (unten/seitlich):**
+      - Bevölkerung & Arbeiter-Verteilung (Nahrung / Industrie / Forschung) mit schnellen `+/-`-Steuerungen (inkl. Gouverneur-Fokus-Slot).
+      - Bauschleife: Aktuelles Projekt mit Sprite, Fortschrittsbalken, Restrunden, Sofortkauf-Button sowie kompakte Warteschlange (Hoch/Runter/Entfernen).
+      - Zwei klare Haupt-Buttons direkt an der Bauschleife: **„Gebäude bauen“** und **„Schiffe bauen“** (plus schneller Wechsel zu Dauerprojekten wie *Handelsgüter* / *Forschung*).
+  - **2. Separates Gebäude-Baumenü (Overlay / Modal):**
+    - Kategorie-Filter (*Alle, Nahrung, Industrie, Forschung, Wirtschaft, Verteidigung, Wunder*) + Toggle „Bereits gebaute ausblenden“.
+    - Karten- oder Listenansicht mit Pixelart-Sprite (`NEAREST`), Name, Produktionskosten, berechneter Bauzeit in Runden, Unterhalt (Credits/Energie) und kompakten Effekt-Icons.
+    - Klick fügt das Gebäude direkt an die Bauschleife an (optional `Shift`-Klick / Button für „An Position 1 setzen“); aktuell nicht baubare Gebäude zeigen klar den Grund (z. B. fehlende Ressource).
+  - **3. Separates Schiffs-Baumenü / Werft-Menü (Overlay / Modal):**
+    - Filter nach Typ (*Alle, Zivil, Eskorte, Großkampfschiff*) mit allen verfügbaren Standard-Schiffen und eigenen Entwürfen aus dem Schiffsdesigner.
+    - Zeigt pro Schiff: Pixelart-Sprite, Klasse, Kernwerte (HP, Angriff, Schilde, Panzerung, Tempo), Baukosten, Bauzeit in Runden und ggf. strategische Ressourcen.
+    - Direkter „+1“ / „+5“-Button für die Bauschleife sowie ein Absprung-Button „Schiffsdesigner öffnen“.
+    - Klare Kennzeichnung, falls für größere Rümpfe noch eine Raumwerft auf der Kolonie fehlt.
+  - **Mobile & Lokalisierung:**
+    - Beide Baumenüs sind auf schmalen Bildschirmen als sauber scrollbare Fullscreen-/Sheet-Overlays bedienbar; alle neuen Labels und Filter in `assets/i18n/{de,en}.json`.
+- **Akzeptanzkriterium:** Der Planeten-Screen wirkt luftig und zeigt gebaute Gebäude prominent auf der Oberfläche; Gebäude und Schiffe werden über zwei getrennte, filterbare Baumenüs in dieselbe Bauschleife eingereiht und korrekt fertiggestellt (`cargo test --workspace` & `cargo check --target wasm32-unknown-unknown` grün).
