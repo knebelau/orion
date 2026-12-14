@@ -605,10 +605,10 @@ pub(super) fn draw_political_borders(
     rect: Rect,
 ) {
     let (fill_alpha, stroke_alpha, stroke_width) = match camera.lens {
-        MapLens::Standard => (11_u8, 46_u8, 1.0_f32),
-        MapLens::Diplomacy => (26_u8, 95_u8, 1.2_f32),
-        MapLens::TradePiracy => (5_u8, 22_u8, 0.8_f32),
-        MapLens::Resources | MapLens::RangeSensors => (8_u8, 30_u8, 0.9_f32),
+        MapLens::Standard => (5_u8, 24_u8, 0.8_f32),
+        MapLens::Diplomacy => (14_u8, 58_u8, 1.0_f32),
+        MapLens::TradePiracy => (3_u8, 14_u8, 0.7_f32),
+        MapLens::Resources | MapLens::RangeSensors => (4_u8, 18_u8, 0.75_f32),
     };
 
     for poly in &camera.border_cache.polygons {
