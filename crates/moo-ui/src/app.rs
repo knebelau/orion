@@ -170,6 +170,9 @@ impl OrionApp {
                 has_started_game = true;
             }
         }
+        if !has_started_game {
+            let _ = engine.execute(GameCommand::SetTacticalCombatMode { enabled: true });
+        }
         let sprites = SpriteAtlas::load(&cc.egui_ctx);
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
         let mut event_log = EventLog::default();
@@ -280,6 +283,11 @@ impl OrionApp {
                     .set_mood(AudioManager::mood_for_state(self.engine.state()));
                 self.status_error = None;
                 self.status_notice = None;
+                if is_new_game {
+                    let _ = self
+                        .engine
+                        .execute(GameCommand::SetTacticalCombatMode { enabled: true });
+                }
                 if is_new_game || is_load_game {
                     self.camera.reset();
                     self.selected_system =
@@ -865,6 +873,13 @@ impl eframe::App for OrionApp {
                     {
                         self.show_empire_ledger = !self.show_empire_ledger;
                         self.show_mobile_menu = false;
+                    }
+                    let mut tac_enabled = self.engine.state().tactical_combat_enabled;
+                    if ui
+                        .checkbox(&mut tac_enabled, self.i18n.t("tactical.toggle"))
+                        .changed()
+                    {
+                        toggle_tactical = Some(tac_enabled);
                     }
                     if ui
                         .selectable_label(
