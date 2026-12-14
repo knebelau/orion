@@ -1285,8 +1285,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M117: Tiefere Anno-Produktionsketten, Kolonie-Edikte & Reichs-Politiken
-**Status:** Offen
+## [x] M117: Tiefere Anno-Produktionsketten, Kolonie-Edikte & Reichs-Politiken
+**Status:** Erledigt
 **Ziel:** Wirtschaft und Verwaltung gewinnen durch mehrstufige Güterketten und aktive politische Verordnungen deutlich an taktischer Tiefe.
 
 - **Data (`assets/data/goods.json` & `assets/data/edicts.json`):**

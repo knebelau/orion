@@ -140,6 +140,119 @@ impl EmpireEdict {
     }
 }
 
+/// Cooldown in Runden gegen ständiges Hin- und Herschalten von Kolonie-Edikten & Reichs-Politiken (M117).
+pub const EDICT_COOLDOWN_TURNS: u32 = 5;
+
+/// Lokales Kolonie-Edikt mit klaren Vor- und Nachteilen (M117).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ColonyEdict {
+    /// Kriegswirtschaft: +25 % Schiffsbau, -15 % Moral.
+    WarEconomy,
+    /// Forschungs-Offensive: +20 % Forschung, +20 % Gebäude-Unterhalt.
+    ResearchDrive,
+    /// Freihandelszone: +25 % Credits, -10 % Produktion.
+    FreeTradeZone,
+    /// Umweltschutz-Pakt: -50 % Verschmutzung, -10 % Produktion.
+    EcoProtectionPact,
+    /// Kriegsrecht: +20 Verteidigung, -15 % Forschung, -10 % Moral.
+    MartialLaw,
+    /// Sonderschichten: +20 % Produktion, -10 % Moral, +2 Verschmutzung.
+    OvertimeShifts,
+    /// Agrar-Förderung: +3 Nahrung, -3 Credits.
+    AgriculturalSubsidies,
+    /// Kulturfestival: +15 % Moral, -4 Credits.
+    CulturalFestival,
+}
+
+impl ColonyEdict {
+    /// Alle 8 Kolonie-Edikte in fester Reihenfolge.
+    pub const ALL: [Self; 8] = [
+        Self::WarEconomy,
+        Self::ResearchDrive,
+        Self::FreeTradeZone,
+        Self::EcoProtectionPact,
+        Self::MartialLaw,
+        Self::OvertimeShifts,
+        Self::AgriculturalSubsidies,
+        Self::CulturalFestival,
+    ];
+
+    /// i18n-Schlüssel-Suffix.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::WarEconomy => "war_economy",
+            Self::ResearchDrive => "research_drive",
+            Self::FreeTradeZone => "free_trade_zone",
+            Self::EcoProtectionPact => "eco_protection_pact",
+            Self::MartialLaw => "martial_law",
+            Self::OvertimeShifts => "overtime_shifts",
+            Self::AgriculturalSubsidies => "agricultural_subsidies",
+            Self::CulturalFestival => "cultural_festival",
+        }
+    }
+}
+
+/// Globale Reichs-Politik mit Cooldown gegen ständiges Umschalten (M117).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum EmpirePolicy {
+    /// Ausgewogene Verwaltung (Standard).
+    #[default]
+    Balanced,
+    /// Totale Mobilmachung: +15 % Flotten-Angriff, +1 Prod./Arb., -1 Cr/Pop.
+    TotalMobilization,
+    /// Wissenschafts-Vorrang: +2 Forschung/Wiss., -1 Prod./Arb.
+    ScientificPriority,
+    /// Handels-Offensive: +2 Cr/Pop, +10 % Wachstum, -10 % Flotten-Angriff.
+    MercantileBoom,
+}
+
+impl EmpirePolicy {
+    /// Alle 4 Reichs-Politiken.
+    pub const ALL: [Self; 4] = [
+        Self::Balanced,
+        Self::TotalMobilization,
+        Self::ScientificPriority,
+        Self::MercantileBoom,
+    ];
+
+    /// i18n-Schlüssel-Suffix.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Balanced => "balanced",
+            Self::TotalMobilization => "total_mobilization",
+            Self::ScientificPriority => "scientific_priority",
+            Self::MercantileBoom => "mercantile_boom",
+        }
+    }
+
+    /// Globale Modifikatoren dieser Reichs-Politik.
+    #[must_use]
+    pub fn modifiers(self) -> RaceModifiers {
+        match self {
+            Self::Balanced => RaceModifiers::default(),
+            Self::TotalMobilization => RaceModifiers {
+                combat_attack_bonus_pct: 15,
+                production_per_worker_bonus: 1,
+                credits_per_pop_bonus: -1,
+                ..RaceModifiers::default()
+            },
+            Self::ScientificPriority => RaceModifiers {
+                research_per_scientist_bonus: 2,
+                production_per_worker_bonus: -1,
+                ..RaceModifiers::default()
+            },
+            Self::MercantileBoom => RaceModifiers {
+                credits_per_pop_bonus: 2,
+                growth_bonus_pct: 10,
+                combat_attack_bonus_pct: -10,
+                ..RaceModifiers::default()
+            },
+        }
+    }
+}
+
 /// Addiert zwei `RaceModifiers`-Sets zusammen.
 #[must_use]
 pub const fn combine_modifiers(a: RaceModifiers, b: RaceModifiers) -> RaceModifiers {
@@ -1071,5 +1184,85 @@ mod tests {
             Some((AscensionPath::Psionic, 2))
         );
         assert!(engine.state().empire.effective_modifiers().espionage_bonus >= 30);
+    }
+
+    #[test]
+    fn m117_colony_edicts_empire_policies_cooldowns_and_three_tier_goods_work() {
+        use super::{ColonyEdict, EmpirePolicy, EDICT_COOLDOWN_TURNS};
+        use crate::{GameCommand, GameEngine, GoodId};
+
+        let mut engine = GameEngine::new(99).expect("engine");
+        // 1. 3-Stufen-Güterkette (Rohstoff -> Zwischenprodukt -> High-Tech) existiert in DB
+        let db = engine.db();
+        assert!(db.goods.len() >= 15, "M117: erwartete mind. 15 Güter");
+        let sc = db
+            .good(&GoodId("superconductors".to_string()))
+            .expect("Supraleiter");
+        assert!(sc.inputs.iter().any(|(id, _)| id.as_str() == "silicon_wafers"));
+        let qc = db
+            .good(&GoodId("quantum_chips".to_string()))
+            .expect("Quantenchips");
+        assert!(qc.inputs.iter().any(|(id, _)| id.as_str() == "silicon_wafers"));
+
+        // 2. Kolonie-Edikt aktivieren -> Modifikatoren greifen & Cooldown sperrt sofortiges Umschalten
+        let home_id = engine.player_colony_ids()[0];
+        let before = engine.colony_overview(home_id).expect("overview").yields;
+        engine
+            .execute(GameCommand::ToggleColonyEdict {
+                colony_id: home_id,
+                edict: ColonyEdict::WarEconomy,
+            })
+            .expect("WarEconomy aktivieren");
+        let after = engine.colony_overview(home_id).expect("overview").yields;
+        assert_eq!(after.ship_build_bonus_pct, before.ship_build_bonus_pct + 25);
+        assert!(after.morale_pct < before.morale_pct);
+
+        // Sofortiges Umschalten scheitert am Cooldown
+        assert!(engine
+            .execute(GameCommand::ToggleColonyEdict {
+                colony_id: home_id,
+                edict: ColonyEdict::WarEconomy,
+            })
+            .is_err());
+
+        // 3. Reichs-Politik setzen -> Modifikatoren greifen & Cooldown sperrt
+        let base_mods = engine.state().empire.effective_modifiers();
+        engine
+            .execute(GameCommand::SetEmpirePolicy {
+                policy: EmpirePolicy::TotalMobilization,
+            })
+            .expect("TotalMobilization setzen");
+        let mob_mods = engine.state().empire.effective_modifiers();
+        assert_eq!(
+            mob_mods.combat_attack_bonus_pct,
+            base_mods.combat_attack_bonus_pct + 15
+        );
+        assert!(engine
+            .execute(GameCommand::SetEmpirePolicy {
+                policy: EmpirePolicy::MercantileBoom,
+            })
+            .is_err());
+
+        // Nach Ablauf von EDICT_COOLDOWN_TURNS ist Umschalten wieder erlaubt
+        for _ in 0..EDICT_COOLDOWN_TURNS {
+            while let Some(ev) = engine.state().pending_events.first().cloned() {
+                engine
+                    .execute(GameCommand::ResolveEvent {
+                        active_id: ev.id,
+                        choice_index: 0,
+                    })
+                    .expect("event");
+            }
+            engine.execute(GameCommand::EndTurn).expect("turn");
+        }
+        engine
+            .execute(GameCommand::SetEmpirePolicy {
+                policy: EmpirePolicy::ScientificPriority,
+            })
+            .expect("Umschalten nach Cooldown");
+        assert_eq!(
+            engine.state().empire.active_policy,
+            EmpirePolicy::ScientificPriority
+        );
     }
 }

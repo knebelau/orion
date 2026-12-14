@@ -15,7 +15,10 @@ use crate::{
     leaders::{LeaderAssignment, LeaderId, LeaderSpecialization},
     market::{DeliveryContractId, GoodId, TradeRouteId},
     megastructures::MegastructureId,
-    politics::{AscensionPath, AscensionPerk, EmpireEdict, GalacticResolution, TraditionTree},
+    politics::{
+        AscensionPath, AscensionPerk, ColonyEdict, EmpireEdict, EmpirePolicy, GalacticResolution,
+        TraditionTree,
+    },
     state::GameResult,
     tactical::{TacticalAbility, TacticalFacing},
     tech::RepeatableTech,
@@ -230,6 +233,13 @@ pub enum GameCommand {
     },
     /// Aktiviert oder deaktiviert ein Imperiums-Edikt (M67).
     ToggleEmpireEdict { edict: EmpireEdict },
+    /// Aktiviert oder deaktiviert ein lokales Kolonie-Edikt mit Cooldown (M117).
+    ToggleColonyEdict {
+        colony_id: ColonyId,
+        edict: ColonyEdict,
+    },
+    /// Wechselt die strategische Reichs-Politik mit Cooldown (M117).
+    SetEmpirePolicy { policy: EmpirePolicy },
     /// Schaltet die nächste Stufe eines Traditionsbaums gegen Einfluss frei (M68).
     AdoptTradition { tree: TraditionTree },
     /// Schaltet einen Aufstiegspfad nach Abschluss eines Traditionsbaums frei (M68).
@@ -735,6 +745,14 @@ pub enum GameEvent {
         system_id: SystemId,
         planet_id: PlanetId,
     },
+    /// Ein lokales Kolonie-Edikt wurde aktiviert oder deaktiviert (M117).
+    ColonyEdictToggled {
+        colony_id: ColonyId,
+        edict: ColonyEdict,
+        enabled: bool,
+    },
+    /// Die strategische Reichs-Politik wurde gewechselt (M117).
+    EmpirePolicyChanged { policy: EmpirePolicy },
     /// Ein serialisierter Spielstand wurde erfolgreich geladen.
     GameLoaded { turn: u32, seed: u64 },
     /// Die Partie wurde durch eine Sieg- oder Niederlage-Bedingung beendet.

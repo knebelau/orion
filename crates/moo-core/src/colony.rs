@@ -11,8 +11,8 @@ use crate::{
         SystemId,
     },
     politics::{
-        combine_modifiers, next_tradition_cost, AscensionPerk, EmpireEdict, EmpireEthic,
-        GalacticResolution, TraditionTree, MAX_TRADITION_LEVEL,
+        combine_modifiers, next_tradition_cost, AscensionPerk, ColonyEdict, EmpireEdict,
+        EmpireEthic, EmpirePolicy, GalacticResolution, TraditionTree, MAX_TRADITION_LEVEL,
     },
     race::{RaceId, RaceModifiers, TraitId},
     tech::ResearchState,
@@ -169,6 +169,12 @@ pub struct Empire {
     /// Individuelles Imperiums-Wappen (M94).
     #[serde(default)]
     pub emblem: EmpireEmblem,
+    /// Aktive strategische Reichs-Politik (M117).
+    #[serde(default)]
+    pub active_policy: EmpirePolicy,
+    /// Früheste Runde, ab der die Reichs-Politik wieder geändert werden darf (M117).
+    #[serde(default)]
+    pub policy_cooldown_until: u32,
     pub research: ResearchState,
 }
 
@@ -194,6 +200,8 @@ impl Empire {
             unlocked_relics: BTreeSet::new(),
             active_resolutions: BTreeSet::new(),
             emblem: EmpireEmblem::default(),
+            active_policy: EmpirePolicy::Balanced,
+            policy_cooldown_until: 0,
             research: ResearchState::default(),
         }
     }
@@ -219,6 +227,8 @@ impl Empire {
             unlocked_relics: BTreeSet::new(),
             active_resolutions: BTreeSet::new(),
             emblem: EmpireEmblem::default(),
+            active_policy: EmpirePolicy::Balanced,
+            policy_cooldown_until: 0,
             research: ResearchState::default(),
         }
     }
@@ -261,6 +271,7 @@ impl Empire {
     #[must_use]
     pub fn effective_modifiers(&self) -> RaceModifiers {
         let mut mods = combine_modifiers(self.modifiers, self.ethic.modifiers());
+        mods = combine_modifiers(mods, self.active_policy.modifiers());
         for edict in &self.active_edicts {
             mods = combine_modifiers(mods, edict.modifiers());
         }
@@ -529,6 +540,12 @@ pub struct Colony {
     /// Ob diese Kolonie zur Hochdichte-Ökopolis ausgebaut wurde (M84).
     #[serde(default)]
     pub is_ecopolis: bool,
+    /// Aktive lokale Kolonie-Edikte (M117).
+    #[serde(default)]
+    pub active_edicts: BTreeSet<ColonyEdict>,
+    /// Früheste Runde, ab der lokale Edikte wieder umgeschaltet werden dürfen (M117).
+    #[serde(default)]
+    pub edict_cooldown_until: u32,
 }
 
 impl Colony {
@@ -567,6 +584,8 @@ impl Colony {
             citizen_tier: CitizenTier::Pioneers,
             goods_supplied: false,
             is_ecopolis: false,
+            active_edicts: BTreeSet::new(),
+            edict_cooldown_until: 0,
         }
     }
 
@@ -601,6 +620,8 @@ impl Colony {
             citizen_tier: CitizenTier::Pioneers,
             goods_supplied: false,
             is_ecopolis: false,
+            active_edicts: BTreeSet::new(),
+            edict_cooldown_until: 0,
         }
     }
 
@@ -724,23 +745,77 @@ impl Colony {
             }
         }
 
+        // M117: Lokale Kolonie-Edikte (klare Vor- und Nachteile)
+        let mut edict_morale = 0_i32;
+        let mut edict_prod_pct = 100_i32;
+        let mut edict_res_pct = 100_i32;
+        let mut edict_cred_pct = 100_i32;
+        let mut edict_maint_pct = 100_i32;
+        let mut edict_poll_halved = false;
+        let mut edict_poll_add = 0_i32;
+        for &edict in &self.active_edicts {
+            match edict {
+                ColonyEdict::WarEconomy => {
+                    ship_build_bonus_pct += 25;
+                    edict_morale -= 15;
+                }
+                ColonyEdict::ResearchDrive => {
+                    edict_res_pct += 20;
+                    edict_maint_pct += 20;
+                }
+                ColonyEdict::FreeTradeZone => {
+                    edict_cred_pct += 25;
+                    edict_prod_pct -= 10;
+                }
+                ColonyEdict::EcoProtectionPact => {
+                    edict_poll_halved = true;
+                    edict_prod_pct -= 10;
+                }
+                ColonyEdict::MartialLaw => {
+                    defense_bonus += 20;
+                    edict_res_pct -= 15;
+                    edict_morale -= 10;
+                }
+                ColonyEdict::OvertimeShifts => {
+                    edict_prod_pct += 20;
+                    edict_morale -= 10;
+                    edict_poll_add += 2;
+                }
+                ColonyEdict::AgriculturalSubsidies => {
+                    food_bonus += 3;
+                    credits_bonus -= 3;
+                }
+                ColonyEdict::CulturalFestival => {
+                    edict_morale += 15;
+                    credits_bonus -= 4;
+                }
+            }
+        }
+        maintenance = (maintenance * edict_maint_pct) / 100;
+
         let clamped_tax = i32::from(tax_rate.min(MAX_TAX_RATE));
         let base_morale_pct =
-            (100 - clamped_tax + tier_morale_bonus + building_morale_bonus).clamp(50, 130);
+            (100 - clamped_tax + tier_morale_bonus + building_morale_bonus + edict_morale)
+                .clamp(40, 135);
 
         let raw_production =
-            (((self.workers as i32) * prod_per_worker + production_bonus) * base_morale_pct) / 100;
+            ((((self.workers as i32) * prod_per_worker + production_bonus) * base_morale_pct) / 100
+                * edict_prod_pct)
+                / 100;
         let industrial_pollution = if raw_production > POLLUTION_TOLERANCE {
             (raw_production - POLLUTION_TOLERANCE) / 2
         } else {
             0
         };
-        let pollution = (industrial_pollution + building_pollution_delta).max(0);
+        let mut pollution = (industrial_pollution + building_pollution_delta + edict_poll_add).max(0);
+        if edict_poll_halved {
+            pollution /= 2;
+        }
         let pollution_limit = pollution_limit_for_size(planet.size);
         let pollution_excess = (pollution - pollution_limit).max(0);
         let pollution_morale_penalty = (pollution_excess * 2).min(30);
         let pollution_food_penalty = (pollution_excess + 2) / 3;
-        let morale_pct = (base_morale_pct - pollution_morale_penalty).clamp(40, 130);
+        let morale_pct = (base_morale_pct - pollution_morale_penalty).clamp(40, 135);
 
         let food_produced =
             ((self.farmers as i32) * food_per_farmer + food_bonus - pollution_food_penalty).max(0);
@@ -749,7 +824,10 @@ impl Colony {
         let production = (raw_production - pollution).max(0);
 
         let mut research =
-            (((self.scientists as i32) * research_per_scientist + research_bonus) * morale_pct) / 100;
+            ((((self.scientists as i32) * research_per_scientist + research_bonus) * morale_pct)
+                / 100
+                * edict_res_pct)
+                / 100;
         if modifiers.creative && research > 0 {
             research += (research * 15 + 99) / 100;
         }
@@ -771,11 +849,11 @@ impl Colony {
             0
         };
         let tax_credits = ((self.population as i32) * clamped_tax) / 10;
-        let credits = (self.population as i32) * credits_per_pop
+        let gross_credits = (self.population as i32) * credits_per_pop
             + tax_credits
             + trade_goods
-            + credits_bonus
-            - maintenance;
+            + credits_bonus;
+        let credits = (gross_credits * edict_cred_pct) / 100 - maintenance;
 
         ColonyYields {
             food_produced,

@@ -735,6 +735,9 @@ impl EventLog {
                         args: vec![("turn", turn.to_string()), ("system", sys)],
                     })
                 }
+                GameEvent::ColonyEdictToggled { .. } | GameEvent::EmpirePolicyChanged { .. } => {
+                    None
+                }
             };
 
             if let Some(entry) = entry {

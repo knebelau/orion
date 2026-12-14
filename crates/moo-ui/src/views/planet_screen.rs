@@ -618,6 +618,48 @@ fn draw_population_and_focus_card(
                     }
                 });
         });
+
+        // M117: Lokale Kolonie-Edikte mit Cooldown-Anzeige & Vor-/Nachteil-Tooltip
+        ui.add_space(8.0);
+        ui.separator();
+        let turn = engine.state().turn;
+        let cd_left = colony.edict_cooldown_until.saturating_sub(turn);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(i18n.t("colony.edicts.heading"))
+                    .small()
+                    .strong(),
+            );
+            if cd_left > 0 {
+                ui.colored_label(
+                    Color32::from_rgb(245, 190, 95),
+                    RichText::new(i18n.tf(
+                        "colony.edicts.cooldown",
+                        &[("turns", &cd_left.to_string())],
+                    ))
+                    .small(),
+                );
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for edict in moo_core::ColonyEdict::ALL {
+                let active = colony.active_edicts.contains(&edict);
+                let name_key = format!("colony.edict.{}", edict.key());
+                let tip_key = format!("colony.edict.{}_tip", edict.key());
+                let resp = ui
+                    .add_enabled(
+                        cd_left == 0,
+                        egui::Button::new(i18n.t(&name_key)).selected(active),
+                    )
+                    .on_hover_text(i18n.t(&tip_key));
+                if resp.clicked() {
+                    cmd = Some(GameCommand::ToggleColonyEdict {
+                        colony_id: colony.id,
+                        edict,
+                    });
+                }
+            }
+        });
     });
 
     cmd

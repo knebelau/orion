@@ -924,6 +924,46 @@ fn draw_politics_tab(
             ui.add_space(4.0);
         }
 
+        // M117: Strategische Reichs-Politik mit Cooldown
+        ui.add_space(6.0);
+        ui.separator();
+        let policy_cd = empire
+            .policy_cooldown_until
+            .saturating_sub(engine.state().turn);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(i18n.t("politics.policy.heading"))
+                    .strong()
+                    .color(Color32::from_rgb(255, 215, 110)),
+            );
+            if policy_cd > 0 {
+                ui.colored_label(
+                    Color32::from_rgb(245, 190, 95),
+                    i18n.tf(
+                        "colony.edicts.cooldown",
+                        &[("turns", &policy_cd.to_string())],
+                    ),
+                );
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for policy in moo_core::EmpirePolicy::ALL {
+                let active = empire.active_policy == policy;
+                let name_key = format!("politics.policy.{}", policy.key());
+                let tip_key = format!("politics.policy.{}_tip", policy.key());
+                let resp = ui
+                    .add_enabled(
+                        policy_cd == 0 || active,
+                        egui::Button::new(i18n.t(&name_key)).selected(active),
+                    )
+                    .on_hover_text(i18n.t(&tip_key));
+                if resp.clicked() && !active {
+                    command = Some(GameCommand::SetEmpirePolicy { policy });
+                }
+            }
+        });
+        ui.add_space(6.0);
+
         // M68: Einfluss, Traditionsbäume & Aufstiegspfade
         let player_colonies = engine
             .state()

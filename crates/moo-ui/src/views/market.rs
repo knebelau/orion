@@ -68,6 +68,47 @@ pub fn draw_market_window(
             }
 
             ScrollArea::vertical().show(ui, |ui| {
+                // M117: Visuelle 3-Stufen-Produktionsketten-Übersicht (Input -> Fabrik -> Output)
+                egui::CollapsingHeader::new(
+                    RichText::new(i18n.t("market.chains_heading"))
+                        .strong()
+                        .color(theme::ACCENT_CYAN),
+                )
+                .default_open(false)
+                .show(ui, |ui| {
+                    for good in db.goods.iter().filter(|g| !g.is_raw) {
+                        let inputs_txt: Vec<String> = good
+                            .inputs
+                            .iter()
+                            .map(|(in_id, qty)| {
+                                let name = db
+                                    .good(in_id)
+                                    .map_or(in_id.as_str(), |g| g.name.as_str());
+                                format!("{qty}× {name}")
+                            })
+                            .collect();
+                        let bld_name = good
+                            .producer_building
+                            .as_ref()
+                            .and_then(|bid| db.building(bid))
+                            .map_or("—", |b| i18n.building_name(b));
+                        let out_stock = state.market.stock(&good.id);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(inputs_txt.join(" + "));
+                            ui.weak("→");
+                            ui.colored_label(
+                                Color32::from_rgb(245, 210, 105),
+                                format!("[{bld_name}]"),
+                            );
+                            ui.weak("→");
+                            ui.label(
+                                RichText::new(format!("{} ({out_stock})", good.name)).strong(),
+                            );
+                        });
+                    }
+                });
+                ui.add_space(6.0);
+
                 for good in &db.goods {
                     let stock = state.market.stock(&good.id);
                     let buy_p = state.market.buy_price(good);

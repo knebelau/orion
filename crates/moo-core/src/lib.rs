@@ -98,9 +98,10 @@ pub use megastructures::{
 };
 pub use politics::{
     can_call_federation_fleet, evaluate_domestic_factions, influence_per_turn_for_colonies,
-    total_faction_influence_delta, AscensionPath, AscensionPerk, EmpireEdict, EmpireEthic,
-    FactionStatus, GalacticResolution, PoliticalFaction, TraditionTree, FEDERATION_FLEET_COOLDOWN,
-    FEDERATION_FLEET_COST, MAX_TRADITION_LEVEL, RESOLUTION_PROPOSAL_COST,
+    total_faction_influence_delta, AscensionPath, AscensionPerk, ColonyEdict, EmpireEdict,
+    EmpireEthic, EmpirePolicy, FactionStatus, GalacticResolution, PoliticalFaction, TraditionTree,
+    EDICT_COOLDOWN_TURNS, FEDERATION_FLEET_COOLDOWN, FEDERATION_FLEET_COST, MAX_TRADITION_LEVEL,
+    RESOLUTION_PROPOSAL_COST,
 };
 pub use race::{
     validate_trait_selection, RaceDef, RaceId, RaceModifiers, RaceSelection, TraitDef, TraitId,
@@ -716,6 +717,54 @@ impl GameEngine {
             ),
             GameCommand::ToggleEmpireEdict { edict } => {
                 politics::toggle_empire_edict(&mut self.state, edict)
+            }
+            GameCommand::ToggleColonyEdict { colony_id, edict } => {
+                let turn = self.state.turn;
+                let Some(colony) = self
+                    .state
+                    .colonies
+                    .iter_mut()
+                    .find(|c| c.id == colony_id && c.owner == player_id)
+                else {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Kolonie {:?} nicht gefunden.",
+                        colony_id
+                    )));
+                };
+                if turn < colony.edict_cooldown_until {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Kolonie-Edikte befinden sich noch {} Runden im Cooldown.",
+                        colony.edict_cooldown_until - turn
+                    )));
+                }
+                let enabled = if colony.active_edicts.contains(&edict) {
+                    colony.active_edicts.remove(&edict);
+                    false
+                } else {
+                    colony.active_edicts.insert(edict);
+                    true
+                };
+                colony.edict_cooldown_until = turn + politics::EDICT_COOLDOWN_TURNS;
+                Ok(vec![GameEvent::ColonyEdictToggled {
+                    colony_id,
+                    edict,
+                    enabled,
+                }])
+            }
+            GameCommand::SetEmpirePolicy { policy } => {
+                let turn = self.state.turn;
+                if self.state.empire.active_policy == policy {
+                    return Ok(Vec::new());
+                }
+                if turn < self.state.empire.policy_cooldown_until {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Reichs-Politik befindet sich noch {} Runden im Cooldown.",
+                        self.state.empire.policy_cooldown_until - turn
+                    )));
+                }
+                self.state.empire.active_policy = policy;
+                self.state.empire.policy_cooldown_until = turn + politics::EDICT_COOLDOWN_TURNS;
+                Ok(vec![GameEvent::EmpirePolicyChanged { policy }])
             }
             GameCommand::AdoptTradition { tree } => politics::adopt_tradition(&mut self.state, tree),
             GameCommand::UnlockAscensionPerk { perk } => {
