@@ -1372,8 +1372,8 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
 
 ---
 
-## [ ] M121: Rework Planeten-Screen mit separatem Gebäude- & Schiffs-Baumenü
-**Status:** Offen
+## [x] M121: Rework Planeten-Screen mit separatem Gebäude- & Schiffs-Baumenü
+**Status:** Erledigt
 **Ziel:** Der Planeten-Screen wird optisch aufgeräumt (mehr Raum für das Pixelart-Panorama samt gebauter Gebäude), während Bauen von Gebäuden und Schiffen in zwei eigene, übersichtliche Spezial-Menüs ausgelagert wird.
 
 - **Core (`crates/moo-core` – nur falls noch nicht vollständig vorhanden):**

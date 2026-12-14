@@ -60,6 +60,18 @@ pub enum GameCommand {
         colony_id: ColonyId,
         queue_index: usize,
     },
+    /// Verschiebt einen Bauauftrag in der Kolonie-Bauschleife von `from` nach `to` (M121).
+    ReorderBuildQueue {
+        colony_id: ColonyId,
+        from: usize,
+        to: usize,
+    },
+    /// Reiht mehrere Schiffe desselben Designs (z. B. +1 / +5) in die Bauschleife ein (M121).
+    QueueShipBatch {
+        colony_id: ColonyId,
+        design_id: ShipDesignId,
+        count: u8,
+    },
     /// Schließt das vorderste Bauprojekt einer Kolonie sofort gegen Credits ab (Buyout).
     BuyoutBuildItem { colony_id: ColonyId },
     /// Reiht eine Frachter-Flottille (+5 Frachter) in die Bauqueue ein.

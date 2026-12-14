@@ -1408,5 +1408,20 @@
   "tactical.hover_fire": "Range {dist} · Hit {hit}% · ~{dmg} DMG",
   "tactical.hud.shields": "4-Quadrant Shields",
   "tactical.hud.weapons_systems": "Facing & Special Systems",
-  "tactical.hud.commands": "Battle Orders"
+  "tactical.hud.commands": "Battle Orders",
+  "planet_screen.btn_open_buildings": "🏗 Build Buildings",
+  "planet_screen.btn_open_ships": "🚀 Build Ships",
+  "planet_screen.building_modal_title": "Building Menu — {planet}",
+  "planet_screen.ship_modal_title": "Shipyard & Ship Menu — {planet}",
+  "planet_screen.hide_built": "Hide already built",
+  "planet_screen.badge_built": "Built",
+  "planet_screen.badge_queued": "Queued",
+  "planet_screen.ship_filter.all": "All",
+  "planet_screen.ship_filter.civil": "Civil",
+  "planet_screen.ship_filter.escort": "Escort",
+  "planet_screen.ship_filter.capital": "Capital Ship",
+  "planet_screen.ship_stats_full": "HP {hp} · Atk {atk} · Shd {sh} · Arm {arm} · Spd {spd}",
+  "planet_screen.shipyard_hint": "Note: Orbital Shipyard speeds up capital ships.",
+  "planet_screen.queue_up": "▲",
+  "planet_screen.queue_down": "▼"
 }

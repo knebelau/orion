@@ -548,6 +548,45 @@ impl GameEngine {
                 colony_id,
                 queue_index,
             } => self.cancel_build_item(colony_id, queue_index),
+            GameCommand::ReorderBuildQueue {
+                colony_id,
+                from,
+                to,
+            } => {
+                let Some(colony) = self
+                    .state
+                    .colonies
+                    .iter_mut()
+                    .find(|c| c.id == colony_id && c.owner == player_id)
+                else {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Kolonie {:?} nicht gefunden.",
+                        colony_id
+                    )));
+                };
+                if from >= colony.build_queue.len() || to >= colony.build_queue.len() {
+                    return Err(GameError::InvalidCommand(
+                        "Ungültiger Bauschleifen-Index zum Verschieben.".to_string(),
+                    ));
+                }
+                if from != to {
+                    let item = colony.build_queue.remove(from);
+                    colony.build_queue.insert(to, item);
+                }
+                Ok(Vec::new())
+            }
+            GameCommand::QueueShipBatch {
+                colony_id,
+                design_id,
+                count,
+            } => {
+                let n = count.clamp(1, 10);
+                let mut evs = Vec::new();
+                for _ in 0..n {
+                    evs.extend(self.queue_ship_for(player_id, colony_id, design_id)?);
+                }
+                Ok(evs)
+            }
             GameCommand::BuyoutBuildItem { colony_id } => self.buyout_build_item(colony_id),
             GameCommand::QueueFreighter { colony_id } => self.queue_freighter(colony_id),
             GameCommand::QueueEndlessProject { colony_id, project } => {

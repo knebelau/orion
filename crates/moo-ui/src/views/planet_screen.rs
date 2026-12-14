@@ -7,6 +7,42 @@ use moo_core::{
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
 
+/// Aktives Sub-Modal im Planeten-Screen (M121: getrenntes Gebäude- & Schiffs-Baumenü).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum PlanetBuildModal {
+    #[default]
+    None,
+    Buildings,
+    Ships,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum ShipBuildFilter {
+    #[default]
+    All,
+    Civil,
+    Escort,
+    Capital,
+}
+
+fn ship_filter_matches(hull_id: &moo_core::HullId, filter: ShipBuildFilter) -> bool {
+    match filter {
+        ShipBuildFilter::All => true,
+        ShipBuildFilter::Civil => matches!(
+            hull_id.as_str(),
+            "scout_hull" | "colony_hull" | "troop_transport_hull" | "science_vessel_hull"
+        ),
+        ShipBuildFilter::Escort => matches!(
+            hull_id.as_str(),
+            "corvette_hull" | "frigate_hull" | "destroyer_hull"
+        ),
+        ShipBuildFilter::Capital => matches!(
+            hull_id.as_str(),
+            "cruiser_hull" | "battleship_hull" | "titan_hull" | "doom_star_hull"
+        ),
+    }
+}
+
 /// Zeichnet den dedizierten Planeten-Screen (Vollbild-Modal über der Galaxie)
 /// für eine eigene Kolonie. Enthält keine Spiellogik – sendet `GameCommand`s zurück.
 pub fn draw_planet_screen(
@@ -18,8 +54,17 @@ pub fn draw_planet_screen(
 ) -> Option<GameCommand> {
     let colony_id = (*open_colony)?;
 
-    // Escape schließt den Planeten-Screen.
+    let modal_id = egui::Id::new("planet_screen_active_build_modal");
+    let mut active_modal: PlanetBuildModal = ctx
+        .data(|d| d.get_temp::<PlanetBuildModal>(modal_id))
+        .unwrap_or(PlanetBuildModal::None);
+
+    // Escape schließt zuerst ein offenes Baumenü-Overlay, sonst den Planeten-Screen.
     if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if active_modal != PlanetBuildModal::None {
+            ctx.data_mut(|d| d.insert_temp(modal_id, PlanetBuildModal::None));
+            return None;
+        }
         *open_colony = None;
         return None;
     }
@@ -297,27 +342,25 @@ pub fn draw_planet_screen(
 
         ui.add_space(6.0);
 
-        // Responsive Hauptlayout: Mobile einspaltig scrollbar, Desktop zweispaltig
+        // M121: Aufgeräumtes Hauptlayout (Panorama groß im Zentrum, kompakte Steuerleiste darunter;
+        // Gebäude- und Schiffsbau öffnen eigene Spezial-Overlays).
         let body_height = (ui.available_height() - 4.0).max(180.0);
         if layout.is_mobile {
             ScrollArea::vertical()
                 .id_salt("planet_screen_mobile_scroll")
                 .show(ui, |ui| {
+                    if let Some(cmd) = draw_queue_card(
+                        ui,
+                        engine,
+                        sprites,
+                        i18n,
+                        colony,
+                        &mut active_modal,
+                    ) {
+                        command = Some(cmd);
+                    }
+                    ui.add_space(10.0);
                     if let Some(cmd) = draw_population_and_focus_card(ui, engine, i18n, colony) {
-                        command = Some(cmd);
-                    }
-                    ui.add_space(10.0);
-                    if let Some(cmd) = draw_queue_card(ui, engine, sprites, i18n, colony) {
-                        command = Some(cmd);
-                    }
-                    ui.add_space(10.0);
-                    if let Some(cmd) =
-                        draw_available_buildings_card(ui, engine, sprites, i18n, colony)
-                    {
-                        command = Some(cmd);
-                    }
-                    ui.add_space(10.0);
-                    if let Some(cmd) = draw_shipbuilding_card(ui, engine, sprites, i18n, colony) {
                         command = Some(cmd);
                     }
                     ui.add_space(10.0);
@@ -325,7 +368,7 @@ pub fn draw_planet_screen(
                 });
         } else {
             ui.columns(2, |columns| {
-                // Linke Spalte
+                // Linke Spalte: Bevölkerung, Fokus, Gouverneur, Edikte & gebaute Übersicht
                 columns[0].set_min_height(body_height);
                 ScrollArea::vertical()
                     .id_salt("planet_screen_left")
@@ -337,29 +380,63 @@ pub fn draw_planet_screen(
                         draw_built_structures_card(ui, engine, sprites, i18n, colony);
                     });
 
-                // Rechte Spalte
+                // Rechte Spalte: Kompakte Bauschleife + Haupt-Buttons „Gebäude bauen“ / „Schiffe bauen“
                 columns[1].set_min_height(body_height);
                 ScrollArea::vertical()
                     .id_salt("planet_screen_right")
                     .show(&mut columns[1], |ui| {
-                        if let Some(cmd) = draw_queue_card(ui, engine, sprites, i18n, colony) {
-                            command = Some(cmd);
-                        }
-                        ui.add_space(10.0);
-                        if let Some(cmd) =
-                            draw_available_buildings_card(ui, engine, sprites, i18n, colony)
-                        {
-                            command = Some(cmd);
-                        }
-                        ui.add_space(10.0);
-                        if let Some(cmd) = draw_shipbuilding_card(ui, engine, sprites, i18n, colony)
-                        {
+                        if let Some(cmd) = draw_queue_card(
+                            ui,
+                            engine,
+                            sprites,
+                            i18n,
+                            colony,
+                            &mut active_modal,
+                        ) {
                             command = Some(cmd);
                         }
                     });
             });
         }
     });
+
+    // M121: Separate Baumenü-Overlays (Gebäude-Baumenü & Schiffs-/Werft-Menü)
+    match active_modal {
+        PlanetBuildModal::None => {}
+        PlanetBuildModal::Buildings => {
+            if let Some(cmd) = draw_building_menu_modal(
+                ctx,
+                engine,
+                sprites,
+                i18n,
+                colony,
+                &overview.planet_name,
+                &layout,
+                &mut active_modal,
+            ) {
+                command = Some(cmd);
+            }
+        }
+        PlanetBuildModal::Ships => {
+            if let Some(cmd) = draw_ship_menu_modal(
+                ctx,
+                engine,
+                sprites,
+                i18n,
+                colony,
+                &overview.planet_name,
+                &layout,
+                &mut active_modal,
+            ) {
+                command = Some(cmd);
+            }
+        }
+    }
+
+    if close_clicked || !window_open {
+        active_modal = PlanetBuildModal::None;
+    }
+    ctx.data_mut(|d| d.insert_temp(modal_id, active_modal));
 
     if close_clicked || !window_open {
         *open_colony = None;
@@ -1381,18 +1458,44 @@ fn draw_queue_card(
     sprites: &SpriteAtlas,
     i18n: &I18n,
     colony: &Colony,
+    active_modal: &mut PlanetBuildModal,
 ) -> Option<GameCommand> {
     let mut cmd = None;
 
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(
-            RichText::new(i18n.t("colony.queue.heading"))
-                .strong()
-                .size(15.0),
-        );
-        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(i18n.t("colony.queue.heading"))
+                    .strong()
+                    .size(15.0),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(egui::Button::new(
+                        RichText::new(i18n.t("planet_screen.btn_open_ships"))
+                            .strong()
+                            .color(Color32::from_rgb(130, 220, 255)),
+                    ))
+                    .clicked()
+                {
+                    *active_modal = PlanetBuildModal::Ships;
+                }
+                if ui
+                    .add(egui::Button::new(
+                        RichText::new(i18n.t("planet_screen.btn_open_buildings"))
+                            .strong()
+                            .color(Color32::from_rgb(145, 235, 165)),
+                    ))
+                    .clicked()
+                {
+                    *active_modal = PlanetBuildModal::Buildings;
+                }
+            });
+        });
+        ui.add_space(6.0);
 
+        let queue_len = colony.build_queue.len();
         if colony.build_queue.is_empty() {
             ui.weak(i18n.t("colony.queue.empty"));
         } else {
@@ -1459,6 +1562,22 @@ fn draw_queue_card(
                             cmd = Some(GameCommand::CancelBuildItem {
                                 colony_id: colony.id,
                                 queue_index: idx,
+                            });
+                        }
+                        if idx + 1 < queue_len
+                            && ui.small_button(i18n.t("planet_screen.queue_down")).clicked()
+                        {
+                            cmd = Some(GameCommand::ReorderBuildQueue {
+                                colony_id: colony.id,
+                                from: idx,
+                                to: idx + 1,
+                            });
+                        }
+                        if idx > 0 && ui.small_button(i18n.t("planet_screen.queue_up")).clicked() {
+                            cmd = Some(GameCommand::ReorderBuildQueue {
+                                colony_id: colony.id,
+                                from: idx,
+                                to: idx - 1,
                             });
                         }
                         ui.label(turns_text);
@@ -1564,31 +1683,44 @@ fn draw_queue_card(
     cmd
 }
 
-fn draw_available_buildings_card(
-    ui: &mut egui::Ui,
+/// M121: Separates Gebäude-Baumenü-Overlay mit Kategorie-Filter & „Bereits gebaute ausblenden“-Toggle.
+#[allow(clippy::too_many_arguments)]
+fn draw_building_menu_modal(
+    ctx: &egui::Context,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
     i18n: &I18n,
     colony: &Colony,
+    planet_name: &str,
+    layout: &UiLayout,
+    active_modal: &mut PlanetBuildModal,
 ) -> Option<GameCommand> {
     let mut cmd = None;
+    let mut open = true;
+    let size = layout.modal_size(780.0, 580.0);
 
-    egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(
-            RichText::new(i18n.t("colony.buildings.available"))
-                .strong()
-                .size(15.0),
-        );
-        ui.add_space(4.0);
-
+    egui::Window::new(i18n.tf(
+        "planet_screen.building_modal_title",
+        &[("planet", planet_name)],
+    ))
+    .id(egui::Id::new("orion_building_build_modal"))
+    .open(&mut open)
+    .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+    .collapsible(false)
+    .resizable(false)
+    .fixed_size(size)
+    .show(ctx, |ui| {
         let filter_id = egui::Id::new("planet_screen_building_category_filter");
+        let hide_built_id = egui::Id::new("planet_screen_hide_built_buildings");
         let mut selected_cat: Option<BuildingCategory> = ui
             .ctx()
             .data(|d| d.get_temp::<Option<BuildingCategory>>(filter_id))
             .unwrap_or(None);
+        let mut hide_built: bool = ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(hide_built_id))
+            .unwrap_or(true);
 
-        // M114: Kategorie-Filter-Leiste im Bau-Menü
         ui.horizontal_wrapped(|ui| {
             if ui
                 .selectable_label(selected_cat.is_none(), i18n.t("colony.filter.all"))
@@ -1612,127 +1744,265 @@ fn draw_available_buildings_card(
                     selected_cat = Some(cat);
                 }
             }
+            ui.separator();
+            ui.checkbox(&mut hide_built, i18n.t("planet_screen.hide_built"));
         });
-        ui.ctx().data_mut(|d| d.insert_temp(filter_id, selected_cat));
-        ui.add_space(4.0);
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(filter_id, selected_cat);
+            d.insert_temp(hide_built_id, hide_built);
+        });
+        ui.separator();
 
-        let available: Vec<&BuildingDef> = engine
+        let available_ids: std::collections::HashSet<&str> = engine
             .available_buildings_for_colony(colony.id)
             .into_iter()
-            .filter(|def| selected_cat.is_none_or(|cat| def.category == cat))
+            .map(|b| b.id.as_str())
             .collect();
-        if available.is_empty() {
-            ui.weak(i18n.t("colony.buildings.all_built"));
-        } else {
-            for def in available {
-                let turns_text = match engine.estimated_turns_to_build(colony.id, def.cost) {
-                    Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
-                    None => "∞".to_string(),
-                };
-                ui.horizontal(|ui| {
-                    if let Some(tex) = sprites.building(&def.id) {
-                        ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
-                    }
-                    ui.label(RichText::new(i18n.building_name(def)).strong());
-                    if def.unique_per_galaxy {
-                        ui.colored_label(
-                            Color32::from_rgb(255, 205, 85),
-                            RichText::new(format!("[{}]", i18n.t("colony.wonder.galaxy")))
-                                .small()
-                                .strong(),
-                        );
-                    } else if def.unique_per_empire {
-                        ui.colored_label(
-                            Color32::from_rgb(245, 215, 115),
-                            RichText::new(format!("[{}]", i18n.t("colony.wonder.empire")))
-                                .small()
-                                .strong(),
-                        );
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(i18n.t("colony.buildings.build")).clicked() {
-                            cmd = Some(GameCommand::QueueBuilding {
-                                colony_id: colony.id,
-                                building_id: def.id.clone(),
-                            });
+
+        ScrollArea::vertical()
+            .id_salt("building_modal_scroll")
+            .show(ui, |ui| {
+                let mut shown = 0_usize;
+                for def in &engine.db().buildings {
+                    if let Some(cat) = selected_cat {
+                        if def.category != cat {
+                            continue;
                         }
-                        ui.label(i18n.tf(
-                            "colony.buildings.cost_turns",
-                            &[("cost", &def.cost.to_string()), ("turns", &turns_text)],
-                        ));
+                    }
+                    let tech_ok = def
+                        .required_tech
+                        .as_ref()
+                        .is_none_or(|t| engine.state().empire.research.is_unlocked(t));
+                    if !tech_ok {
+                        continue;
+                    }
+                    let is_built = colony.buildings.contains(&def.id);
+                    let is_queued = colony.build_queue.iter().any(|q| {
+                        matches!(&q.target, BuildTarget::Building(id) if id == &def.id)
                     });
-                });
-                ui.small(i18n.building_desc(def));
-                ui.label(
-                    RichText::new(building_bonus_summary(def, i18n))
-                        .small()
-                        .color(Color32::from_rgb(135, 210, 175)),
-                );
-                ui.add_space(4.0);
-                ui.separator();
-            }
-        }
+                    let can_build = available_ids.contains(def.id.as_str());
+                    if hide_built && (is_built || (!can_build && !is_queued)) {
+                        continue;
+                    }
+                    shown += 1;
+
+                    let turns_text = match engine.estimated_turns_to_build(colony.id, def.cost) {
+                        Some(turns) => {
+                            i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())])
+                        }
+                        None => "∞".to_string(),
+                    };
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            if let Some(tex) = sprites.building(&def.id) {
+                                ui.add(egui::Image::new((tex.id(), Vec2::splat(38.0))));
+                            }
+                            ui.vertical(|ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new(i18n.building_name(def)).strong());
+                                    if def.unique_per_galaxy {
+                                        ui.colored_label(
+                                            Color32::from_rgb(255, 205, 85),
+                                            RichText::new(format!(
+                                                "[{}]",
+                                                i18n.t("colony.wonder.galaxy")
+                                            ))
+                                            .small()
+                                            .strong(),
+                                        );
+                                    } else if def.unique_per_empire {
+                                        ui.colored_label(
+                                            Color32::from_rgb(245, 215, 115),
+                                            RichText::new(format!(
+                                                "[{}]",
+                                                i18n.t("colony.wonder.empire")
+                                            ))
+                                            .small()
+                                            .strong(),
+                                        );
+                                    }
+                                });
+                                ui.small(i18n.building_desc(def));
+                                ui.label(
+                                    RichText::new(building_bonus_summary(def, i18n))
+                                        .small()
+                                        .color(Color32::from_rgb(135, 210, 175)),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if is_built {
+                                    ui.colored_label(
+                                        Color32::from_rgb(120, 225, 150),
+                                        i18n.t("planet_screen.badge_built"),
+                                    );
+                                } else if is_queued {
+                                    ui.colored_label(
+                                        Color32::from_rgb(130, 210, 255),
+                                        i18n.t("planet_screen.badge_queued"),
+                                    );
+                                } else if can_build
+                                    && ui.button(i18n.t("colony.buildings.build")).clicked()
+                                {
+                                    cmd = Some(GameCommand::QueueBuilding {
+                                        colony_id: colony.id,
+                                        building_id: def.id.clone(),
+                                    });
+                                }
+                                ui.label(i18n.tf(
+                                    "colony.buildings.cost_turns",
+                                    &[("cost", &def.cost.to_string()), ("turns", &turns_text)],
+                                ));
+                            });
+                        });
+                    });
+                    ui.add_space(3.0);
+                }
+                if shown == 0 {
+                    ui.weak(i18n.t("colony.buildings.all_built"));
+                }
+            });
     });
 
+    if !open {
+        *active_modal = PlanetBuildModal::None;
+    }
     cmd
 }
 
-fn draw_shipbuilding_card(
-    ui: &mut egui::Ui,
+/// M121: Separates Schiffs- & Werft-Baumenü-Overlay mit Typ-Filter & +1/+5-Buttons.
+#[allow(clippy::too_many_arguments)]
+fn draw_ship_menu_modal(
+    ctx: &egui::Context,
     engine: &GameEngine,
     sprites: &SpriteAtlas,
     i18n: &I18n,
     colony: &Colony,
+    planet_name: &str,
+    layout: &UiLayout,
+    active_modal: &mut PlanetBuildModal,
 ) -> Option<GameCommand> {
     let mut cmd = None;
+    let mut open = true;
+    let size = layout.modal_size(760.0, 560.0);
 
-    egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(
-            RichText::new(i18n.t("colony.shipbuilding"))
-                .strong()
-                .size(15.0),
-        );
-        ui.add_space(4.0);
+    egui::Window::new(i18n.tf(
+        "planet_screen.ship_modal_title",
+        &[("planet", planet_name)],
+    ))
+    .id(egui::Id::new("orion_ship_build_modal"))
+    .open(&mut open)
+    .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+    .collapsible(false)
+    .resizable(false)
+    .fixed_size(size)
+    .show(ctx, |ui| {
+        let filter_id = egui::Id::new("planet_screen_ship_type_filter");
+        let mut filter: ShipBuildFilter = ui
+            .ctx()
+            .data(|d| d.get_temp::<ShipBuildFilter>(filter_id))
+            .unwrap_or(ShipBuildFilter::All);
 
-        for design in &engine.state().ship_designs {
-            let turns_text = match engine.estimated_turns_to_build(colony.id, design.cost) {
-                Some(turns) => i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())]),
-                None => "∞".to_string(),
-            };
-            ui.horizontal(|ui| {
-                if let Some(tex) = sprites.ship(&design.hull_id, false) {
-                    ui.add(egui::Image::new((tex.id(), Vec2::splat(34.0))));
+        let has_shipyard = colony
+            .buildings
+            .iter()
+            .any(|b| b.as_str() == "orbital_shipyard" || b.as_str() == "grand_shipyard");
+
+        ui.horizontal_wrapped(|ui| {
+            for (val, key) in [
+                (ShipBuildFilter::All, "planet_screen.ship_filter.all"),
+                (ShipBuildFilter::Civil, "planet_screen.ship_filter.civil"),
+                (ShipBuildFilter::Escort, "planet_screen.ship_filter.escort"),
+                (ShipBuildFilter::Capital, "planet_screen.ship_filter.capital"),
+            ] {
+                if ui.selectable_label(filter == val, i18n.t(key)).clicked() {
+                    filter = val;
                 }
-                let speed_str = format!("{:.0}", design.speed);
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(i18n.display_ship_name(&design.name)).strong());
-                    ui.weak(i18n.tf(
-                        "colony.ship_hover",
-                        &[
-                            ("hp", &design.max_hp.to_string()),
-                            ("atk", &design.attack.to_string()),
-                            ("speed", &speed_str),
-                        ],
-                    ));
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(i18n.t("colony.buildings.build")).clicked() {
-                        cmd = Some(GameCommand::QueueShip {
-                            colony_id: colony.id,
-                            design_id: design.id,
-                        });
+            }
+            if !has_shipyard {
+                ui.separator();
+                ui.colored_label(
+                    Color32::from_rgb(245, 195, 95),
+                    RichText::new(i18n.t("planet_screen.shipyard_hint")).small(),
+                );
+            }
+        });
+        ui.ctx().data_mut(|d| d.insert_temp(filter_id, filter));
+        ui.separator();
+
+        ScrollArea::vertical()
+            .id_salt("ship_modal_scroll")
+            .show(ui, |ui| {
+                for design in &engine.state().ship_designs {
+                    if !ship_filter_matches(&design.hull_id, filter) {
+                        continue;
                     }
-                    ui.label(i18n.tf(
-                        "colony.buildings.cost_turns",
-                        &[("cost", &design.cost.to_string()), ("turns", &turns_text)],
-                    ));
-                });
+                    let turns_text = match engine.estimated_turns_to_build(colony.id, design.cost) {
+                        Some(turns) => {
+                            i18n.tf("starmap.turns_short", &[("turns", &turns.to_string())])
+                        }
+                        None => "∞".to_string(),
+                    };
+                    let hull_name = engine.db().hull(&design.hull_id).map_or_else(
+                        || design.hull_id.as_str().to_string(),
+                        |h| i18n.hull_name(h).to_string(),
+                    );
+                    let speed_str = format!("{:.0}", design.speed);
+
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            if let Some(tex) = sprites.ship(&design.hull_id, false) {
+                                ui.add(egui::Image::new((tex.id(), Vec2::splat(42.0))));
+                            }
+                            ui.vertical(|ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        RichText::new(i18n.display_ship_name(&design.name))
+                                            .strong(),
+                                    );
+                                    ui.weak(format!("({hull_name})"));
+                                });
+                                ui.small(i18n.tf(
+                                    "planet_screen.ship_stats_full",
+                                    &[
+                                        ("hp", &design.max_hp.to_string()),
+                                        ("atk", &design.attack.to_string()),
+                                        ("sh", &design.shields.to_string()),
+                                        ("arm", &design.armor.to_string()),
+                                        ("spd", &speed_str),
+                                    ],
+                                ));
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("+5").clicked() {
+                                    cmd = Some(GameCommand::QueueShipBatch {
+                                        colony_id: colony.id,
+                                        design_id: design.id,
+                                        count: 5,
+                                    });
+                                }
+                                if ui.button("+1").clicked() {
+                                    cmd = Some(GameCommand::QueueShip {
+                                        colony_id: colony.id,
+                                        design_id: design.id,
+                                    });
+                                }
+                                ui.label(i18n.tf(
+                                    "colony.buildings.cost_turns",
+                                    &[("cost", &design.cost.to_string()), ("turns", &turns_text)],
+                                ));
+                            });
+                        });
+                    });
+                    ui.add_space(3.0);
+                }
             });
-            ui.add_space(3.0);
-        }
     });
 
+    if !open {
+        *active_modal = PlanetBuildModal::None;
+    }
     cmd
 }
 

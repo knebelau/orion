@@ -1755,4 +1755,67 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn m121_mixed_build_queue_reorder_batch_ships_and_cancel_work() {
+        use super::*;
+        let mut engine = GameEngine::new(121).expect("engine");
+        let home_id = engine.player_colony_ids()[0];
+        let ship_design_id = engine.state().ship_designs[0].id;
+
+        // Gemischte Bauschleife: Gebäude + 3 Schiffe (Batch) + zweites Gebäude
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id: home_id,
+                building_id: BuildingId("hydroponic_farm".to_string()),
+            })
+            .expect("farm");
+        engine
+            .execute(GameCommand::QueueShipBatch {
+                colony_id: home_id,
+                design_id: ship_design_id,
+                count: 3,
+            })
+            .expect("ship batch");
+        engine
+            .execute(GameCommand::QueueBuilding {
+                colony_id: home_id,
+                building_id: BuildingId("research_lab".to_string()),
+            })
+            .expect("lab");
+
+        let q_len = engine.state().colonies[0].build_queue.len();
+        assert_eq!(q_len, 5);
+
+        // Letzten Eintrag (research_lab) auf Position 0 verschieben
+        engine
+            .execute(GameCommand::ReorderBuildQueue {
+                colony_id: home_id,
+                from: 4,
+                to: 0,
+            })
+            .expect("reorder to front");
+        assert!(matches!(
+            &engine.state().colonies[0].build_queue[0].target,
+            BuildTarget::Building(id) if id.as_str() == "research_lab"
+        ));
+
+        // Ungültiger Index wird sauber abgelehnt
+        assert!(engine
+            .execute(GameCommand::ReorderBuildQueue {
+                colony_id: home_id,
+                from: 0,
+                to: 99,
+            })
+            .is_err());
+
+        // Abbruch ohne Verlust anderer Einträge
+        engine
+            .execute(GameCommand::CancelBuildItem {
+                colony_id: home_id,
+                queue_index: 0,
+            })
+            .expect("cancel");
+        assert_eq!(engine.state().colonies[0].build_queue.len(), 4);
+    }
 }

@@ -1408,5 +1408,20 @@
   "tactical.hover_fire": "Distanz {dist} · Treffer {hit}% · ~{dmg} Schaden",
   "tactical.hud.shields": "4-Quadranten-Schilde",
   "tactical.hud.weapons_systems": "Ausrichtung & Spezialsysteme",
-  "tactical.hud.commands": "Gefechtsbefehle"
+  "tactical.hud.commands": "Gefechtsbefehle",
+  "planet_screen.btn_open_buildings": "🏗 Gebäude bauen",
+  "planet_screen.btn_open_ships": "🚀 Schiffe bauen",
+  "planet_screen.building_modal_title": "Gebäude-Baumenü — {planet}",
+  "planet_screen.ship_modal_title": "Schiffs- & Werft-Menü — {planet}",
+  "planet_screen.hide_built": "Bereits gebaute ausblenden",
+  "planet_screen.badge_built": "Gebaut",
+  "planet_screen.badge_queued": "In Warteschlange",
+  "planet_screen.ship_filter.all": "Alle",
+  "planet_screen.ship_filter.civil": "Zivil",
+  "planet_screen.ship_filter.escort": "Eskorte",
+  "planet_screen.ship_filter.capital": "Großkampfschiff",
+  "planet_screen.ship_stats_full": "HP {hp} · Angr. {atk} · Schild {sh} · Panz. {arm} · Tempo {spd}",
+  "planet_screen.shipyard_hint": "Hinweis: Orbitalwerft beschleunigt Großkampfschiffe.",
+  "planet_screen.queue_up": "▲",
+  "planet_screen.queue_down": "▼"
 }
