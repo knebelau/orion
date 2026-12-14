@@ -204,7 +204,7 @@ pub fn draw_empire_ledger_window(
                                 }
                             }
                         });
-                    let dir_label = if ui_state.sort_desc { "▼" } else { "▲" };
+                    let dir_label = if ui_state.sort_desc { "v" } else { "^" };
                     if ui.button(dir_label).clicked() {
                         ui_state.sort_desc = !ui_state.sort_desc;
                     }
@@ -275,7 +275,7 @@ fn draw_desktop_table(
             for col in LedgerSortColumn::ALL {
                 let active = ui_state.sort_by == col;
                 let arrow = if active {
-                    if ui_state.sort_desc { " ▼" } else { " ▲" }
+                    if ui_state.sort_desc { " v" } else { " ^" }
                 } else {
                     ""
                 };

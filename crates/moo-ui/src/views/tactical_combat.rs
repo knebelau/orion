@@ -144,10 +144,10 @@ pub fn draw_tactical_combat_modal(
                         ));
                         if u.is_attacker && u.is_active() {
                             for (lbl, f) in [
-                                ("←", moo_core::TacticalFacing::West),
-                                ("↑", moo_core::TacticalFacing::North),
-                                ("↓", moo_core::TacticalFacing::South),
-                                ("→", moo_core::TacticalFacing::East),
+                                ("◀", moo_core::TacticalFacing::West),
+                                ("^", moo_core::TacticalFacing::North),
+                                ("v", moo_core::TacticalFacing::South),
+                                ("▶", moo_core::TacticalFacing::East),
                             ] {
                                 if ui.selectable_label(u.facing == f, lbl).clicked() {
                                     command = Some(GameCommand::TacticalRotate {

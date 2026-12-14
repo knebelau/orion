@@ -862,4 +862,101 @@ mod tests {
             assert_eq!(i18n.tech_category(de_cat), en_cat);
         }
     }
+
+    #[test]
+    fn all_i18n_and_ui_glyphs_exist_in_egui_default_fonts() {
+        let ctx = egui::Context::default();
+        // Trigger font initialization via an empty pass
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+
+        let mut missing: Vec<String> = Vec::new();
+        let files: &[(&str, &str)] = &[
+            ("de.json", DE_JSON),
+            ("en.json", EN_JSON),
+            ("es.json", ES_JSON),
+            ("pt.json", PT_JSON),
+            ("it.json", IT_JSON),
+            ("fr.json", FR_JSON),
+        ];
+
+        ctx.fonts(|fonts| {
+            let font_id = egui::FontId::proportional(14.0);
+            let mut checked = std::collections::BTreeSet::new();
+
+            // 1. Alle Werte in allen 6 i18n-Dateien prüfen
+            for &(fname, raw) in files {
+                let map = parse_flat_json_object(raw).expect("valid i18n json");
+                for (k, val) in &map {
+                    for ch in val.chars() {
+                        if ch.is_control() || ch.is_whitespace() {
+                            continue;
+                        }
+                        if checked.insert(ch) {
+                            let galley = fonts.layout_no_wrap(
+                                ch.to_string(),
+                                font_id.clone(),
+                                egui::Color32::WHITE,
+                            );
+                            let has = galley
+                                .rows
+                                .first()
+                                .and_then(|r| r.glyphs.first())
+                                .is_some_and(|g| g.uv_rect.size.x > 0.0);
+                            // Also check via glyph replacement: compare with U+FFFD
+                            let fffd = fonts.layout_no_wrap(
+                                "\u{FFFD}".to_string(),
+                                font_id.clone(),
+                                egui::Color32::WHITE,
+                            );
+                            let same_as_fffd = galley
+                                .rows
+                                .first()
+                                .and_then(|r| r.glyphs.first())
+                                .zip(fffd.rows.first().and_then(|r| r.glyphs.first()))
+                                .is_some_and(|(a, b)| a.uv_rect == b.uv_rect);
+                            if !has || same_as_fffd {
+                                missing.push(format!(
+                                    "U+{:04X} '{}' in {fname} ({k})",
+                                    ch as u32, ch
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Alle bekannten UI-Symbole aus dem Rust-Code prüfen
+            for ch in [
+                '•', '↔', '−', '∞', '⌖', '⏭', '▶', '◀', '★', '⚠', '⚡', '×', '·', '–', '—', 'Ø',
+            ] {
+                if checked.insert(ch) {
+                    let galley = fonts.layout_no_wrap(
+                        ch.to_string(),
+                        font_id.clone(),
+                        egui::Color32::WHITE,
+                    );
+                    let fffd = fonts.layout_no_wrap(
+                        "\u{FFFD}".to_string(),
+                        font_id.clone(),
+                        egui::Color32::WHITE,
+                    );
+                    let same_as_fffd = galley
+                        .rows
+                        .first()
+                        .and_then(|r| r.glyphs.first())
+                        .zip(fffd.rows.first().and_then(|r| r.glyphs.first()))
+                        .is_some_and(|(a, b)| a.uv_rect == b.uv_rect);
+                    if same_as_fffd {
+                        missing.push(format!("U+{:04X} '{}' in UI code", ch as u32, ch));
+                    }
+                }
+            }
+        });
+
+        assert!(
+            missing.is_empty(),
+            "Fehlende Glyphen in egui-Standardfont gefunden:\n{}",
+            missing.join("\n")
+        );
+    }
 }

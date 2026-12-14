@@ -703,7 +703,7 @@ pub fn draw_starmap(
                 painter.text(
                     Pos2::new(pos.x, pos.y - core_radius - 12.0),
                     Align2::CENTER_BOTTOM,
-                    "✦",
+                    "★",
                     FontId::proportional(13.0),
                     Color32::from_rgb(255, 230, 110),
                 );

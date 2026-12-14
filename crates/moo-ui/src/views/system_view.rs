@@ -107,7 +107,7 @@ pub fn draw_system_view(
                     let w_desc = format!("wonder.{}.desc", wonder.key());
                     ui.colored_label(
                         Color32::from_rgb(255, 222, 95),
-                        RichText::new(format!("✦ {}", i18n.t(&w_name))).strong(),
+                        RichText::new(format!("★ {}", i18n.t(&w_name))).strong(),
                     )
                     .on_hover_text(i18n.t(&w_desc));
                 }

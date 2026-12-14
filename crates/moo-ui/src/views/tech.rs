@@ -910,7 +910,7 @@ fn draw_tech_card(
                         .tech(id)
                         .map_or_else(|| id.as_str().to_string(), |t| t.name.clone());
                     if research_state.is_unlocked(id) {
-                        format!("{name} ✓")
+                        format!("{name} [OK]")
                     } else {
                         name
                     }

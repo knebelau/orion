@@ -218,7 +218,7 @@ fn draw_colonies_tab(
         ] {
             let active = ui_state.colony_sort == col;
             let arrow = if active {
-                if ui_state.sort_desc { " ▼" } else { " ▲" }
+                if ui_state.sort_desc { " v" } else { " ^" }
             } else {
                 ""
             };

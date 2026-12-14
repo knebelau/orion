@@ -95,12 +95,12 @@ pub fn draw_market_window(
                         let out_stock = state.market.stock(&good.id);
                         ui.horizontal_wrapped(|ui| {
                             ui.label(inputs_txt.join(" + "));
-                            ui.weak("→");
+                            ui.weak("->");
                             ui.colored_label(
                                 Color32::from_rgb(245, 210, 105),
                                 format!("[{bld_name}]"),
                             );
-                            ui.weak("→");
+                            ui.weak("->");
                             ui.label(
                                 RichText::new(format!("{} ({out_stock})", good.name)).strong(),
                             );

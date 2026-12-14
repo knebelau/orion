@@ -193,7 +193,7 @@ pub fn draw_event_ticker(
                             .color(Color32::from_rgb(165, 215, 255)),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let toggle = if ticker.collapsed { "▲" } else { "▼" };
+                            let toggle = if ticker.collapsed { "^" } else { "v" };
                             if ui.small_button(toggle).clicked() {
                                 ticker.collapsed = !ticker.collapsed;
                             }
