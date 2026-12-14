@@ -1604,3 +1604,67 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
     - Aufsteigende, farbcodierte Schadenszahlen (Cyan = Schild, Orange/Rot = Hülle, `KRIT!` / `ABGEFANGEN`) sowie dezenter, optionaler Hit-Shake.
   - **Geschwindigkeit & Performance:** Respektiert `1x / 2x / Instant`-Toggle, fordert `ctx.request_repaint()` nur solange aktive Partikel/Effekte laufen (keine unnötige CPU-Last im Ruhezustand).
 - **Akzeptanzkriterium:** Jeder Waffentyp ist in der 2D-Arena optisch sofort erkennbar; Treffer erzeugen gerichtete Schildblitze, beschädigte Schiffe brennen/funken sichtbar, Zerstörungen explodieren mit Schockwelle und Trümmern (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` & `cargo clippy --workspace --all-targets -- -D warnings` grün).
+
+---
+
+## [ ] M134: Custom Sci-Fi UI-Theme, Typografie & 16×16-Icon-Set
+**Status:** Offen
+**Ziel:** Weg vom Standard-`egui`-Look hin zu einem eigenständigen, konsistenten Retro-Sci-Fi-Interface mit sofort erfassbaren Icons statt langer Textzeilen.
+
+- **Assets (`assets/sprites/icons/` & `assets/fonts/`):**
+  - Einheitliches `16x16`-Pixelart-Icon-Set (PNG, transparent, `TextureOptions::NEAREST`) für alle Kernwerte: *Nahrung, Produktion, Forschung, Credits, Bevölkerung, Moral, HP, Angriff, Schilde, Panzerung, Tempo, Warnung, Rundenzeit*.
+  - Eingebettete Schriftarten (via `include_bytes!`, WASM-sicher): eine gut lesbare Sci-Fi-/Sans-Serif-Font für Fließtext/Überschriften sowie Tabular-Numbers/Monospace für Zahlenwerte, damit Bilanzen beim Rundenwechsel nicht springen.
+- **UI (`crates/moo-ui/src/theme.rs`):**
+  - Zentrales `OrionTheme` (`egui::Visuals` + Farbkonstanten): tiefes Weltraum-Anthrazit/Blau als Hintergrund, dezente Cyan-/Stahlblau-Rahmen, einheitliche Zustandsfarben (*Grün = Überschuss/Bereit, Gelb = Warnung, Rot = Defizit/Gefahr, Gedimmt = Inaktiv*).
+  - Wiederverwendbare Mini-Widgets (`widgets/stat_badge.rs`): Icon + Wert-Chip für Topbar, Planeten-Screen, Schiffs-Kacheln und Kampfbericht.
+  - Einheitliche Fenster-/Modal-Rahmen (konsistente Kopfzeile, Schließen-Button immer oben rechts, saubere Abstände auf Desktop & Mobile).
+- **Akzeptanzkriterium:** Alle Haupt-Screens nutzen das zentrale Theme und die `16x16`-Icons; alle Zahlen bleiben stabil ausgerichtet; `cargo check --target wasm32-unknown-unknown` & `trunk build --release` grün.
+
+---
+
+## [ ] M135: Lebendige Sternenkarte („Game Juice“ & Kamera-Komfort)
+**Status:** Offen
+**Ziel:** Die Galaxiekarte wirkt durch subtile Animationen, Tiefenwirkung und weiche Kamera-Übergänge deutlich hochwertiger, ohne neue Spielregeln einzuführen.
+
+- **UI (`crates/moo-ui` – Erweiterung `views/galaxy.rs`):**
+  - **Parallax-Sternenhintergrund:** 2–3 Ebenen prozeduraler Hintergrundsterne (deterministisch aus dem Galaxie-Seed), die sich beim Panning mit leicht unterschiedlicher Geschwindigkeit bewegen.
+  - **Weiche Kamera (Lerp) & Zustandserhalt:** Zentrieren auf ein System (z. B. per Klick, Event oder Hotkey) gleitet sanft statt hart zu springen; Zoom-Stufe und Kamera-Position bleiben beim Wechsel in den System-/Planeten-Screen und zurück exakt erhalten.
+  - **Flugrouten & ETA direkt auf der Karte:** Fliegende Flotten zeigen eine gestrichelte, leicht animierte Bewegungslinie mit Pfeilspitze und kleinem Runden-Badge (`2 R`) direkt auf der Strecke.
+  - **Subtiles visuelles Feedback:** Sanftes Pulsieren um das aktuell ausgewählte System, dezenter Lichtkranz um besiedelte Systeme und klares Hover-Highlight an Sternen und Flotten-Icons.
+  - **Performance-Check:** Hintergrundsterne und statische Geometrie effizient zeichnen, sodass Zoom/Pan in WASM (Desktop & Mobile) konstant flüssig laufen.
+- **Akzeptanzkriterium:** Die Galaxiekarte fühlt sich beim Zoomen, Verschieben und Verfolgen von Flotten geschmeidig an; Kamera-Position geht bei Screen-Wechseln nicht mehr verloren.
+
+---
+
+## [ ] M136: Aufgeschlüsselte Tooltips & System-Hover-Vorschau
+**Status:** Offen
+**Ziel:** Jede wichtige Zahl im Spiel ist per Hover sofort nachvollziehbar, und Systeme lassen sich auf der Sternenkarte ohne unnötiges Hineinklicken bewerten.
+
+- **Core (`crates/moo-core` – reine Read-Only-Helper):**
+  - Kompakte `Breakdown`-Strukturen für Ressourcen-Bilanzen (Credits, Nahrung, Produktion, Forschung) mit einzelnen Posten (*Basis, Gebäude, Spezies-Traits, Unterhalt, Netto*).
+  - Unit-Tests stellen sicher, dass die Summe aller Breakdown-Posten exakt dem tatsächlichen Runden-Ertrag entspricht.
+- **UI (`crates/moo-ui`):**
+  - **Bilanz-Tooltips:** Hover über jede Ressource in der Topbar und im Planeten-Screen zeigt die vollständige Aufschlüsselung mit farbcodierten Plus-/Minus-Werten.
+  - **System-Hover-Karte:** Hover über ein bekanntes Sternensystem auf der Galaxiekarte zeigt ein kompaktes Vorschau-Panel: Systemname, Besitzer, kleine Planeten-Icons (Biom & Größe) sowie stationierte Flotten – respektiert Fog of War.
+  - **Gebäude-/Schiffs-Tooltips:** Klare, einheitlich formatierte Tooltips für Kosten, Bauzeit, Unterhalt und Effekte; auf Mobile per kurzem Info-Icon (`i`) abrufbar.
+  - Alle Breakdown-Labels in `assets/i18n/{de,en}.json`.
+- **Akzeptanzkriterium:** Alle Kern-Bilanzen lassen sich per Hover exakt nachrechnen; bekannte Systeme zeigen ihre Planeten-Zusammensetzung direkt im Karten-Tooltip.
+
+---
+
+## [ ] M137: Tastatur-Shortcuts, Maus-Komfort & UX-Feinschliff
+**Status:** Offen
+**Ziel:** Deutlich schnellere und flüssigere Bedienung für Desktop- und Power-User bei gleichzeitig sauberem Touch-Fallback.
+
+- **UI (`crates/moo-ui`):**
+  - **Globale Tastatur-Shortcuts** (automatisch deaktiviert, solange ein Texteingabefeld wie Umbenennen/Suche aktiv ist):
+    - `Enter` / `Leertaste`: Nächste Runde (mit Schutz vor versehentlichem Doppel-Trigger).
+    - `Esc`: Schließt das oberste offene Modal/Overlay oder kehrt eine Ebene zurück (Planet → System → Galaxie).
+    - `WASD` / Pfeiltasten: Galaxiekarte verschieben; `+`/`-`: Zoom.
+    - `H` / `Pos1`: Kamera sanft auf das Heimatsystem zentrieren.
+    - `1`–`5`: Schneller Wechsel zwischen den Haupt-Screens (Galaxie, Kolonien, Flotten, Forschung, Handel/Diplomatie).
+  - **Maus-Komfort:**
+    - Doppelklick auf einen Stern öffnet direkt die System-Ansicht (bei nur einer eigenen Kolonie optional direkt den Planeten-Screen).
+    - Rechtsklick bricht aktive Modi ab (z. B. Flotten-Bewegungsmodus) oder hebt die aktuelle Auswahl auf.
+  - **Shortcut-Hilfe:** Kleiner `?`-Button in der Topbar (oder Taste `F1`), der ein kompaktes Overlay mit allen Tastaturkürzeln anzeigt (DE/EN).
+- **Akzeptanzkriterium:** Alle Shortcuts funktionieren zuverlässig, blockieren keine Texteingaben und `Esc` führt aus jedem beliebigen Untermenü sauber zurück zur Galaxiekarte (`cargo test --workspace` & `cargo check --target wasm32-unknown-unknown` grün).
