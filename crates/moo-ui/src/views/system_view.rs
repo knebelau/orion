@@ -319,12 +319,12 @@ pub fn draw_system_view(
                         Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(90, 115, 160, 75)),
                     );
 
-                    // Planet leicht versetzt auf dem Orbit-Bogen platzieren
-                    let angle = ((idx as f32 * 0.45) - 0.35).clamp(-0.45, 0.45);
-                    let px = star_center.x + orbit_r * angle.cos();
-                    let py = (star_center.y + orbit_r * angle.sin() * 0.45)
-                        .clamp(rect.min.y + 52.0, rect.max.y - 60.0);
-                    let center = Pos2::new(px, py);
+                    // Planet exakt auf dem gezeichneten Orbit-Kreisbogen platzieren (dx² + dy² == orbit_r²)
+                    let max_dy = (rect.height() * 0.5 - 64.0).max(20.0).min(orbit_r * 0.85);
+                    let raw_angle = ((idx as f32 * 0.35) - 0.25).clamp(-0.42, 0.42);
+                    let dy = (orbit_r * raw_angle.sin()).clamp(-max_dy, max_dy);
+                    let dx = (orbit_r * orbit_r - dy * dy).max(0.0).sqrt();
+                    let center = Pos2::new(star_center.x + dx, star_center.y + dy);
 
                     let radius = match planet.size {
                         PlanetSize::Tiny => 14.0_f32,
