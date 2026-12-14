@@ -1403,3 +1403,17 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - **Mobile & Lokalisierung:**
     - Beide Baumenüs sind auf schmalen Bildschirmen als sauber scrollbare Fullscreen-/Sheet-Overlays bedienbar; alle neuen Labels und Filter in `assets/i18n/{de,en}.json`.
 - **Akzeptanzkriterium:** Der Planeten-Screen wirkt luftig und zeigt gebaute Gebäude prominent auf der Oberfläche; Gebäude und Schiffe werden über zwei getrennte, filterbare Baumenüs in dieselbe Bauschleife eingereiht und korrekt fertiggestellt (`cargo test --workspace` & `cargo check --target wasm32-unknown-unknown` grün).
+
+---
+
+## [x] M122: Modernisierung & ausgewogenes Dashboard-Layout für den Planeten-Screen
+**Status:** Erledigt
+**Ziel:** Das Ungleichgewicht im Planeten-Screen nach der Auslagerung der Baumenüs (M121) beseitigen – keine leere rechte Spalte und kein unnötiges Scrollen auf der linken Seite – sowie das gesamte Fenster optisch modernisieren.
+
+- **UI (`crates/moo-ui` – `planet_screen.rs`):**
+  - **Moderne KPI-Badge-Leiste in der Kopfzeile:** Nahrung, Produktion, Forschung, Credits, Moral, Energie und Umwelt als klar gerahmte, farbcodierte Stat-Pills statt unruhiger Trennstrich-Zeilen.
+  - **Ausgewogenes 2-Spalten-Dashboard (Desktop):**
+    - *Linke Spalte:* Kompakte Bevölkerungs- & Arbeiter-Karte (inkl. Gouverneur/Auto-Build & Sammelpunkt).
+    - *Rechte Spalte:* Bauschleifen-Karte (inkl. prominenter „+ Gebäude bauen“ / „+ Schiffe bauen“-Buttons ohne fehlende Emoji-Glyphen, Reorder & Dauerprojekte), darunter eine eigene, modern gerahmte **Kolonie-Edikte-Karte** mit aktiven Toggle-Chips und Cooldown-Anzeige sowie die **Errichteten Gebäude** als kompaktes **2-Spalten-Kachel-Grid** mit Pixelart-Sprites und Hover-Details statt einer langen vertikalen Liste.
+  - **Modernes Karten-Styling:** Einheitliche abgerundete Karten-Frames (`corner_radius`), dezente Akzentrahmen, saubere Abstände und klar strukturierte Überschriften auf Desktop und Mobile.
+- **Akzeptanzkriterium:** Linke und rechte Spalte unter dem Planeten-Panorama sind optisch ausgewogen, alle KPIs und gebauten Strukturen auf einen Blick lesbar, und `cargo test --workspace`, `cargo check --target wasm32-unknown-unknown` & `cargo clippy --workspace --all-targets -- -D warnings` laufen ohne Fehler durch.

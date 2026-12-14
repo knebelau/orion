@@ -43,6 +43,32 @@ fn ship_filter_matches(hull_id: &moo_core::HullId, filter: ShipBuildFilter) -> b
     }
 }
 
+fn modern_card_frame() -> egui::Frame {
+    egui::Frame::NONE
+        .fill(Color32::from_rgb(16, 23, 38))
+        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(48, 66, 98)))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::same(10))
+}
+
+fn draw_kpi_pill(ui: &mut egui::Ui, text: &str, color: Color32, tooltip: Option<&str>) {
+    let resp = egui::Frame::NONE
+        .fill(Color32::from_rgb(20, 29, 48))
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 85),
+        ))
+        .corner_radius(5.0)
+        .inner_margin(egui::Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).small().strong().color(color));
+        })
+        .response;
+    if let Some(tip) = tooltip {
+        resp.on_hover_text(tip);
+    }
+}
+
 /// Zeichnet den dedizierten Planeten-Screen (Vollbild-Modal über der Galaxie)
 /// für eine eigene Kolonie. Enthält keine Spiellogik – sendet `GameCommand`s zurück.
 pub fn draw_planet_screen(
@@ -169,51 +195,54 @@ pub fn draw_planet_screen(
                     )
                     .on_hover_text(i18n.t(tier_tip_key));
                 });
+                ui.add_space(3.0);
                 ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(5.0, 4.0);
                     let yields = overview.yields;
                     let food_color = if yields.food_net > 0 {
-                        Color32::from_rgb(100, 225, 120)
+                        Color32::from_rgb(105, 230, 130)
                     } else if yields.food_net < 0 {
                         Color32::from_rgb(255, 110, 110)
                     } else {
-                        Color32::from_rgb(200, 200, 200)
+                        Color32::from_rgb(200, 208, 222)
                     };
                     let food_str = format!("{:+}", yields.food_net);
                     let cr_str = format!("{:+}", yields.credits);
-                    ui.colored_label(
+                    draw_kpi_pill(
+                        ui,
+                        &i18n.tf("colony.yield.food", &[("val", &food_str)]),
                         food_color,
-                        RichText::new(i18n.tf("colony.yield.food", &[("val", &food_str)])).strong(),
+                        None,
                     );
-                    ui.separator();
-                    ui.label(
-                        RichText::new(i18n.tf(
-                            "colony.yield.prod",
-                            &[("val", &yields.production.to_string())],
-                        ))
-                        .strong(),
+                    draw_kpi_pill(
+                        ui,
+                        &i18n.tf("colony.yield.prod", &[("val", &yields.production.to_string())]),
+                        Color32::from_rgb(240, 190, 115),
+                        None,
                     );
-                    ui.separator();
-                    ui.label(
-                        RichText::new(i18n.tf(
-                            "colony.yield.research",
-                            &[("val", &yields.research.to_string())],
-                        ))
-                        .strong(),
+                    draw_kpi_pill(
+                        ui,
+                        &i18n.tf("colony.yield.research", &[("val", &yields.research.to_string())]),
+                        Color32::from_rgb(125, 200, 255),
+                        None,
                     );
-                    ui.separator();
-                    ui.colored_label(
+                    draw_kpi_pill(
+                        ui,
+                        &i18n.tf("colony.yield.credits", &[("val", &cr_str)]),
                         Color32::from_rgb(255, 215, 95),
-                        RichText::new(i18n.tf("colony.yield.credits", &[("val", &cr_str)]))
-                            .strong(),
+                        None,
                     );
                     if yields.maintenance > 0 {
-                        ui.separator();
-                        ui.weak(i18n.tf(
-                            "planet_screen.maintenance_total",
-                            &[("val", &yields.maintenance.to_string())],
-                        ));
+                        draw_kpi_pill(
+                            ui,
+                            &i18n.tf(
+                                "planet_screen.maintenance_total",
+                                &[("val", &yields.maintenance.to_string())],
+                            ),
+                            Color32::from_rgb(175, 185, 205),
+                            None,
+                        );
                     }
-                    ui.separator();
                     let morale_color = if yields.morale_pct >= 90 {
                         Color32::from_rgb(120, 230, 145)
                     } else if yields.morale_pct >= 70 {
@@ -221,24 +250,27 @@ pub fn draw_planet_screen(
                     } else {
                         Color32::from_rgb(255, 115, 115)
                     };
-                    ui.colored_label(
+                    draw_kpi_pill(
+                        ui,
+                        &i18n.tf("planet_screen.morale", &[("val", &yields.morale_pct.to_string())]),
                         morale_color,
-                        i18n.tf(
-                            "planet_screen.morale",
-                            &[("val", &yields.morale_pct.to_string())],
-                        ),
+                        None,
                     );
                     // M114: Energie-Bilanz pro Kolonie
-                    ui.separator();
                     let energy_net_str = format!("{:+}", yields.energy_net);
                     let energy_color = if yields.energy_deficit {
                         Color32::from_rgb(255, 105, 105)
                     } else {
                         Color32::from_rgb(110, 220, 255)
                     };
-                    let energy_resp = ui.colored_label(
-                        energy_color,
-                        i18n.tf(
+                    let energy_tip = if yields.energy_deficit {
+                        Some(i18n.t("planet_screen.energy_deficit_tip"))
+                    } else {
+                        None
+                    };
+                    draw_kpi_pill(
+                        ui,
+                        &i18n.tf(
                             "planet_screen.energy",
                             &[
                                 ("net", &energy_net_str),
@@ -246,34 +278,36 @@ pub fn draw_planet_screen(
                                 ("used", &yields.energy_consumed.to_string()),
                             ],
                         ),
+                        energy_color,
+                        energy_tip,
                     );
-                    if yields.energy_deficit {
-                        energy_resp.on_hover_text(i18n.t("planet_screen.energy_deficit_tip"));
-                    }
                     // M114: Umwelt-Bilanz inkl. Planeten-Limit
                     if yields.pollution > 0 {
-                        ui.separator();
                         let poll_color = if yields.pollution_excess > 0 {
                             Color32::from_rgb(255, 95, 95)
                         } else {
                             Color32::from_rgb(235, 165, 85)
                         };
-                        let poll_resp = ui.colored_label(
-                            poll_color,
-                            i18n.tf(
+                        let poll_tip = if yields.pollution_excess > 0 {
+                            Some(i18n.tf(
+                                "planet_screen.pollution_excess_tip",
+                                &[("excess", &yields.pollution_excess.to_string())],
+                            ))
+                        } else {
+                            None
+                        };
+                        draw_kpi_pill(
+                            ui,
+                            &i18n.tf(
                                 "planet_screen.pollution_limit",
                                 &[
                                     ("val", &yields.pollution.to_string()),
                                     ("limit", &yields.pollution_limit.to_string()),
                                 ],
                             ),
+                            poll_color,
+                            poll_tip.as_deref(),
                         );
-                        if yields.pollution_excess > 0 {
-                            poll_resp.on_hover_text(i18n.tf(
-                                "planet_screen.pollution_excess_tip",
-                                &[("excess", &yields.pollution_excess.to_string())],
-                            ));
-                        }
                     }
                     // M84: Ökopolis-Ausbau & Gaia-Synthese
                     let res = &engine.state().empire.research;
@@ -342,8 +376,8 @@ pub fn draw_planet_screen(
 
         ui.add_space(6.0);
 
-        // M121: Aufgeräumtes Hauptlayout (Panorama groß im Zentrum, kompakte Steuerleiste darunter;
-        // Gebäude- und Schiffsbau öffnen eigene Spezial-Overlays).
+        // M122: Ausgewogenes 2-Spalten-Dashboard (Desktop: Links Bevölkerung & Fokus,
+        // Rechts Bauqueue + Kolonie-Edikte + kompaktes Gebäude-Grid; keine leere rechte Spalte).
         let body_height = (ui.available_height() - 4.0).max(180.0);
         if layout.is_mobile {
             ScrollArea::vertical()
@@ -359,16 +393,22 @@ pub fn draw_planet_screen(
                     ) {
                         command = Some(cmd);
                     }
-                    ui.add_space(10.0);
+                    ui.add_space(8.0);
                     if let Some(cmd) = draw_population_and_focus_card(ui, engine, i18n, colony) {
                         command = Some(cmd);
                     }
-                    ui.add_space(10.0);
-                    draw_built_structures_card(ui, engine, sprites, i18n, colony);
+                    ui.add_space(8.0);
+                    if let Some(cmd) = draw_colony_edicts_card(ui, engine, i18n, colony) {
+                        command = Some(cmd);
+                    }
+                    if !colony.buildings.is_empty() {
+                        ui.add_space(8.0);
+                        draw_built_structures_card(ui, engine, sprites, i18n, colony);
+                    }
                 });
         } else {
             ui.columns(2, |columns| {
-                // Linke Spalte: Bevölkerung, Fokus, Gouverneur, Edikte & gebaute Übersicht
+                // Linke Spalte: Bevölkerung, Arbeiter-Fokus, Auto-Verwalter & Sammelpunkt
                 columns[0].set_min_height(body_height);
                 ScrollArea::vertical()
                     .id_salt("planet_screen_left")
@@ -376,11 +416,9 @@ pub fn draw_planet_screen(
                         if let Some(cmd) = draw_population_and_focus_card(ui, engine, i18n, colony) {
                             command = Some(cmd);
                         }
-                        ui.add_space(10.0);
-                        draw_built_structures_card(ui, engine, sprites, i18n, colony);
                     });
 
-                // Rechte Spalte: Kompakte Bauschleife + Haupt-Buttons „Gebäude bauen“ / „Schiffe bauen“
+                // Rechte Spalte: Bauschleife + Kolonie-Edikte + kompaktes 2-Spalten-Gebäude-Grid
                 columns[1].set_min_height(body_height);
                 ScrollArea::vertical()
                     .id_salt("planet_screen_right")
@@ -394,6 +432,14 @@ pub fn draw_planet_screen(
                             &mut active_modal,
                         ) {
                             command = Some(cmd);
+                        }
+                        ui.add_space(8.0);
+                        if let Some(cmd) = draw_colony_edicts_card(ui, engine, i18n, colony) {
+                            command = Some(cmd);
+                        }
+                        if !colony.buildings.is_empty() {
+                            ui.add_space(8.0);
+                            draw_built_structures_card(ui, engine, sprites, i18n, colony);
                         }
                     });
             });
@@ -455,13 +501,14 @@ fn draw_population_and_focus_card(
 ) -> Option<GameCommand> {
     let mut cmd = None;
 
-    egui::Frame::group(ui.style()).show(ui, |ui| {
+    modern_card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(i18n.t("planet_screen.section.population"))
                     .strong()
-                    .size(15.0),
+                    .size(14.5)
+                    .color(Color32::from_rgb(135, 215, 255)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
@@ -695,17 +742,30 @@ fn draw_population_and_focus_card(
                     }
                 });
         });
+    });
 
-        // M117: Lokale Kolonie-Edikte mit Cooldown-Anzeige & Vor-/Nachteil-Tooltip
-        ui.add_space(8.0);
-        ui.separator();
-        let turn = engine.state().turn;
-        let cd_left = colony.edict_cooldown_until.saturating_sub(turn);
+    cmd
+}
+
+/// M122: Eigene, modern gerahmte Kolonie-Edikte-Karte (rechts unter der Bauqueue für 50/50-Balance).
+fn draw_colony_edicts_card(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+    colony: &Colony,
+) -> Option<GameCommand> {
+    let mut cmd = None;
+    let turn = engine.state().turn;
+    let cd_left = colony.edict_cooldown_until.saturating_sub(turn);
+
+    modern_card_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(i18n.t("colony.edicts.heading"))
-                    .small()
-                    .strong(),
+                    .strong()
+                    .size(14.5)
+                    .color(Color32::from_rgb(135, 215, 255)),
             );
             if cd_left > 0 {
                 ui.colored_label(
@@ -718,7 +778,9 @@ fn draw_population_and_focus_card(
                 );
             }
         });
+        ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(5.0, 5.0);
             for edict in moo_core::ColonyEdict::ALL {
                 let active = colony.active_edicts.contains(&edict);
                 let name_key = format!("colony.edict.{}", edict.key());
@@ -726,7 +788,8 @@ fn draw_population_and_focus_card(
                 let resp = ui
                     .add_enabled(
                         cd_left == 0,
-                        egui::Button::new(i18n.t(&name_key)).selected(active),
+                        egui::Button::new(RichText::new(i18n.t(&name_key)).small())
+                            .selected(active),
                     )
                     .on_hover_text(i18n.t(&tip_key));
                 if resp.clicked() {
@@ -1418,35 +1481,58 @@ fn draw_built_structures_card(
     i18n: &I18n,
     colony: &Colony,
 ) {
-    egui::Frame::group(ui.style()).show(ui, |ui| {
+    modern_card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(
-            RichText::new(i18n.t("colony.buildings.built"))
-                .strong()
-                .size(15.0),
+            RichText::new(format!(
+                "{} ({})",
+                i18n.t("colony.buildings.built"),
+                colony.buildings.len()
+            ))
+            .strong()
+            .size(14.5)
+            .color(Color32::from_rgb(135, 215, 255)),
         );
-        ui.add_space(4.0);
+        ui.add_space(5.0);
 
         if colony.buildings.is_empty() {
             ui.weak(i18n.t("planet_screen.no_buildings"));
         } else {
-            for building_id in &colony.buildings {
-                if let Some(def) = engine.db().building(building_id) {
-                    ui.horizontal(|ui| {
-                        if let Some(tex) = sprites.building(building_id) {
-                            ui.add(egui::Image::new((tex.id(), Vec2::splat(32.0))));
+            // M122: Kompaktes 2-Spalten-Kachel-Grid statt langer vertikaler Liste
+            for pair in colony.buildings.chunks(2) {
+                ui.columns(2, |cols| {
+                    for (ci, building_id) in pair.iter().enumerate() {
+                        if let Some(def) = engine.db().building(building_id) {
+                            let tip = building_bonus_summary(def, i18n);
+                            egui::Frame::NONE
+                                .fill(Color32::from_rgb(22, 31, 50))
+                                .corner_radius(5.0)
+                                .inner_margin(egui::Margin::same(5))
+                                .show(&mut cols[ci], |ui| {
+                                    ui.horizontal(|ui| {
+                                        if let Some(tex) = sprites.building(building_id) {
+                                            ui.add(egui::Image::new((tex.id(), Vec2::splat(26.0))));
+                                        }
+                                        ui.vertical(|ui| {
+                                            ui.label(
+                                                RichText::new(i18n.building_name(def))
+                                                    .small()
+                                                    .strong(),
+                                            );
+                                            ui.label(
+                                                RichText::new(&tip)
+                                                    .size(10.0)
+                                                    .color(Color32::from_rgb(155, 185, 215)),
+                                            );
+                                        });
+                                    });
+                                })
+                                .response
+                                .on_hover_text(i18n.building_desc(def));
                         }
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(i18n.building_name(def)).strong());
-                            ui.label(
-                                RichText::new(building_bonus_summary(def, i18n))
-                                    .small()
-                                    .color(Color32::from_rgb(165, 185, 210)),
-                            );
-                        });
-                    });
-                    ui.add_space(3.0);
-                }
+                    }
+                });
+                ui.add_space(4.0);
             }
         }
     });
@@ -1462,13 +1548,14 @@ fn draw_queue_card(
 ) -> Option<GameCommand> {
     let mut cmd = None;
 
-    egui::Frame::group(ui.style()).show(ui, |ui| {
+    modern_card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(i18n.t("colony.queue.heading"))
                     .strong()
-                    .size(15.0),
+                    .size(14.5)
+                    .color(Color32::from_rgb(135, 215, 255)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
