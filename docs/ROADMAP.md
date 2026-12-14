@@ -1436,3 +1436,18 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
     - `altair.png` (Altair-Hegemonie – pragmatische Sternenbaumeister)
   - Einheitliche Aufbereitung als scharfe `96x96`-Pixelart-PNGs (`TextureOptions::NEAREST`, kompakte Dateigröße für WASM, 100% eigene Designs ohne geschützte Fremd-IP).
 - **Akzeptanzkriterium:** Alle 8 Porträts liegen als scharfe `96x96`-Pixelart-PNGs vor, passen stilistisch zueinander und alle Checks (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown`, `cargo clippy --workspace --all-targets -- -D warnings`) laufen grün durch.
+
+---
+
+## [x] M124: Modernisierung & 2-Spalten-Dashboard für den „Neues Spiel“-Screen
+**Status:** Erledigt
+**Ziel:** Die bisherige, lange einspaltige Konfigurationsliste im „Neues Spiel“-Screen durch ein modernes, zentriertes 2-Spalten-Dashboard mit thematisch sauber getrennten Karten ersetzen, sodass Galaxie-Regeln und Imperiums-Erstellung auf einen Blick (ohne unnötiges Scrollen auf Desktop) bedienbar sind.
+
+- **UI (`crates/moo-ui` – `menu.rs`):**
+  - **Thematisches 2-Spalten-Layout (Desktop, max. ~980 px zentriert; Mobile einspaltig):**
+    - *Linke Karte („Galaxie & Spielregeln“):* Galaxie-Größe, Galaxie-Form, Spieleranzahl, Schwierigkeitsgrad (inkl. Start-Credits), Endgame-Krise, Hyperraum-Korridore und Galaxie-Seed logisch vereint.
+    - *Rechte Karte („Dein Imperium“):* Volk & Spezies-Traits prominent oben mit vergrößertem `96×96`-Pixelart-Porträt und klar strukturierten Trait-Badges, darunter Imperiums-Wappen (große Vorschau + `44×44` Bevel-Buttons + Farbwahl) sowie Imperiums-Ethik & Ausrichtung.
+  - **Einheitliches modernes Karten-Styling:** Abgerundete Karten-Frames, Cyan-Sektionsüberschriften, dezente Trennlinien und klare visuelle Hierarchie.
+  - **Kompakte Fußzeile:** `Zurück`-Button links, Live-Zusammenfassung der gewählten Konfiguration in der Mitte (Desktop) und prominenter `Spiel starten`-Button rechts.
+- **Lokalisierung (`assets/i18n/{de,en}.json`):** Neue Sektions-Titel für beide Setup-Karten ergänzen.
+- **Akzeptanzkriterium:** Der „Neues Spiel“-Screen wirkt aufgeräumt, modern und zentriert; Galaxie- und Imperiums-Optionen sind sauber getrennt und alle Pflicht-Checks (`cargo test --workspace`, `cargo check --target wasm32-unknown-unknown`, `cargo clippy --workspace --all-targets -- -D warnings`) laufen ohne Fehler durch.

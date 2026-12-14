@@ -24,6 +24,8 @@
   "menu.new_game": "Neues Spiel",
   "menu.continue": "Weiterspielen",
   "setup.title": "Neues Spiel konfigurieren",
+  "setup.section.galaxy": "Galaxie & Spielregeln",
+  "setup.section.empire": "Dein Imperium",
   "setup.galaxy_size": "Galaxie-Größe:",
   "setup.hyperlane_mode": "Hyperraum-Korridore (Strategische Engpässe)",
   "setup.ethic": "Imperiums-Ethik & Ausrichtung",

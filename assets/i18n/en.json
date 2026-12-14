@@ -24,6 +24,8 @@
   "menu.new_game": "New Game",
   "menu.continue": "Continue",
   "setup.title": "New Game Setup",
+  "setup.section.galaxy": "Galaxy & Match Rules",
+  "setup.section.empire": "Your Empire",
   "setup.galaxy_size": "Galaxy Size:",
   "setup.hyperlane_mode": "Hyperlane Corridors (Strategic Chokepoints)",
   "setup.ethic": "Empire Ethic & Governance",
