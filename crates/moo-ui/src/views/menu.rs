@@ -325,16 +325,23 @@ pub fn draw_new_game_setup(
         .frame(egui::Frame::NONE.fill(theme::BG_SPACE))
         .show(ctx, |ui| {
             draw_menu_galaxy_backdrop(ui, sprites, 125);
+            let viewport_h = ui.available_height();
+            let card_h_id = egui::Id::new("new_game_setup_card_height");
+            let prev_card_h: f32 = ui
+                .ctx()
+                .data(|d| d.get_temp::<f32>(card_h_id))
+                .unwrap_or(720.0);
+
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
                     let top_pad = if layout.is_mobile {
                         12.0
                     } else {
-                        ((ui.available_height() - 480.0) * 0.35).max(20.0)
+                        ((viewport_h - prev_card_h) * 0.5).max(16.0)
                     };
                     ui.add_space(top_pad);
 
-                    egui::Frame::group(ui.style())
+                    let card_resp = egui::Frame::group(ui.style())
                         .fill(Color32::from_rgba_unmultiplied(14, 20, 34, 232))
                         .stroke(egui::Stroke::new(
                             1.0_f32,
@@ -344,6 +351,7 @@ pub fn draw_new_game_setup(
                         .inner_margin(egui::Margin::same(if layout.is_mobile { 14 } else { 24 }))
                         .show(ui, |ui| {
                             ui.set_width(card_w);
+                            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
 
                             ui.horizontal(|ui| {
                                 ui.heading(
@@ -769,7 +777,11 @@ pub fn draw_new_game_setup(
                                     },
                                 );
                             });
+                            });
                         });
+                    ui.ctx()
+                        .data_mut(|d| d.insert_temp(card_h_id, card_resp.response.rect.height()));
+                    ui.add_space(16.0);
                 });
             });
         });
