@@ -50,10 +50,17 @@ pub fn draw_system_view(
 
     let screen = ctx.screen_rect();
     let margin = if layout.is_mobile { 6.0 } else { 20.0 };
-    let win_size = Vec2::new(
-        (screen.width() - margin * 2.0).max(300.0),
-        (screen.height() - margin * 2.0).max(360.0),
-    );
+    let win_size = if layout.is_mobile {
+        Vec2::new(
+            (screen.width() - margin * 2.0).max(300.0),
+            (screen.height() - margin * 2.0).max(360.0),
+        )
+    } else {
+        Vec2::new(
+            (screen.width() - margin * 2.0).clamp(320.0, 1120.0),
+            (screen.height() - margin * 2.0).clamp(360.0, 620.0),
+        )
+    };
 
     egui::Window::new(i18n.tf("sysview.title", &[("name", &system.name)]))
         .id(egui::Id::new("orion_system_orbit_view"))
