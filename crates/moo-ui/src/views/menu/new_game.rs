@@ -63,46 +63,63 @@ fn draw_galaxy_settings_card(
         setup_option_divider(ui);
         ui.label(RichText::new(i18n.t("setup.galaxy_shape")).strong());
         ui.add_space(6.0);
+        let avail_w = ui.available_width();
+        let gap = 6.0_f32;
+        let tile_w = ((avail_w - gap * 4.0) / 5.0).clamp(68.0, 86.0);
+        let tile_h = 74.0_f32;
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+            ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
             for shape in moo_core::GalaxyShape::all() {
                 let key = format!("setup.shape.{}", shape.key());
+                let label = i18n.t(&key);
                 let selected = setup.galaxy_shape == shape;
+                let (rect, resp) =
+                    ui.allocate_exact_size(egui::vec2(tile_w, tile_h), egui::Sense::click());
+                let hovered = resp.hovered();
                 let border = if selected {
                     egui::Stroke::new(2.0_f32, Color32::from_rgb(105, 215, 255))
+                } else if hovered {
+                    egui::Stroke::new(1.2_f32, Color32::from_rgb(95, 145, 200))
                 } else {
                     egui::Stroke::new(1.0_f32, Color32::from_rgb(48, 66, 98))
                 };
                 let fill = if selected {
                     Color32::from_rgb(24, 44, 72)
+                } else if hovered {
+                    Color32::from_rgb(19, 30, 50)
                 } else {
                     Color32::from_rgb(14, 21, 35)
                 };
-                let resp = egui::Frame::NONE
-                    .fill(fill)
-                    .stroke(border)
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::symmetric(6, 5))
-                    .show(ui, |ui| {
-                        ui.vertical_centered(|ui| {
-                            if let Some(tex) = sprites.galaxy_shape(shape) {
-                                ui.add(egui::Image::new((tex.id(), egui::vec2(48.0, 48.0))));
-                            }
-                            ui.add_space(2.0);
-                            ui.label(
-                                RichText::new(i18n.t(&key))
-                                    .small()
-                                    .color(if selected {
-                                        Color32::from_rgb(225, 245, 255)
-                                    } else {
-                                        Color32::from_rgb(175, 195, 220)
-                                    }),
-                            );
-                        });
-                    })
-                    .response
-                    .interact(egui::Sense::click());
-                if resp.clicked() {
+                let painter = ui.painter();
+                painter.rect_filled(rect, 6.0, fill);
+                painter.rect_stroke(rect, 6.0, border, egui::StrokeKind::Inside);
+
+                if let Some(tex) = sprites.galaxy_shape(shape) {
+                    let img_rect = egui::Rect::from_center_size(
+                        egui::pos2(rect.center().x, rect.top() + 29.0),
+                        egui::vec2(46.0, 46.0),
+                    );
+                    painter.image(
+                        tex.id(),
+                        img_rect,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+                let text_col = if selected {
+                    Color32::from_rgb(225, 245, 255)
+                } else {
+                    Color32::from_rgb(175, 195, 220)
+                };
+                painter.text(
+                    egui::pos2(rect.center().x, rect.bottom() - 10.0),
+                    egui::Align2::CENTER_CENTER,
+                    label,
+                    egui::FontId::proportional(10.5),
+                    text_col,
+                );
+
+                if resp.on_hover_text(label).clicked() {
                     setup.galaxy_shape = shape;
                 }
             }
