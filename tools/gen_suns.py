@@ -4,7 +4,7 @@
 One sprite per spectral class (blue, white, yellow, orange, red).
 Drawn at 64x64 (crisp retro pixels), upscaled 2x to 128x128 with NEAREST.
 Transparent background; the core is a dithered radial gradient with a hot
-white-hot center, a hard darker rim and a sparse corona of glow pixels.
+white-hot center, a soft rim transition and a smooth quadratic alpha glow.
 """
 
 import math
@@ -33,11 +33,6 @@ def bayer2(x, y):
     return m[y % 2][x % 2] / 4.0
 
 
-def hash2(x, y):
-    h = (x * 73856093 ^ y * 19349663) & 0xFFFF
-    return h / 65535.0
-
-
 def lerp(a, b, t):
     return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
 
@@ -57,7 +52,6 @@ def draw_sun(hot, mid, rim, glow):
             dx = x - cx
             dy = y - cy
             r = math.hypot(dx, dy)
-            n = hash2(x, y)
             b = bayer2(x, y)
             if r <= 15.5:
                 # Kern: quantisierter Gradient mit Dithering

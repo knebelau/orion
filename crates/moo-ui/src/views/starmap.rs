@@ -45,7 +45,7 @@ impl StarmapCamera {
         let avail_h = (rect.height() - pad * 2.0).max(100.0);
         let zoom_x = avail_w / galaxy.width.max(1.0);
         let zoom_y = avail_h / galaxy.height.max(1.0);
-        zoom_x.min(zoom_y)
+        zoom_x.min(zoom_y).clamp(f32::EPSILON, MAX_ZOOM)
     }
 
     /// Zoomt um den angegebenen Faktor um das aktuelle Kamera-Zentrum.
@@ -56,7 +56,7 @@ impl StarmapCamera {
 
     fn fit_to_galaxy(&mut self, galaxy: &Galaxy, rect: Rect) {
         self.center = Pos2::new(galaxy.width * 0.5, galaxy.height * 0.5);
-        self.zoom = Self::fit_zoom(galaxy, rect).clamp(f32::EPSILON, MAX_ZOOM);
+        self.zoom = Self::fit_zoom(galaxy, rect);
         self.initialized = true;
     }
 
@@ -124,8 +124,13 @@ pub fn draw_starmap(
     let available = ui.available_size();
     let (rect, response) = ui.allocate_exact_size(available, Sense::click_and_drag());
 
-    if !camera.initialized && rect.width() > 10.0 && rect.height() > 10.0 {
-        camera.fit_to_galaxy(galaxy, rect);
+    if rect.width() > 10.0 && rect.height() > 10.0 {
+        if !camera.initialized {
+            camera.fit_to_galaxy(galaxy, rect);
+        } else {
+            let min_zoom = StarmapCamera::fit_zoom(galaxy, rect);
+            camera.zoom = camera.zoom.clamp(min_zoom, MAX_ZOOM);
+        }
     }
 
     // Escape bricht aktive Flotten-Zielwahl ab.
@@ -1218,5 +1223,23 @@ pub const fn star_color(star_type: StarType) -> Color32 {
         StarType::Yellow => Color32::from_rgb(255, 224, 115),
         StarType::Orange => Color32::from_rgb(255, 160, 80),
         StarType::Red => Color32::from_rgb(235, 90, 80),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starmap_camera_zoom_never_panics_on_large_viewport() {
+        let galaxy = Galaxy::generate(42, 8);
+        let huge_viewport = Rect::from_min_size(Pos2::ZERO, Vec2::new(3840.0, 2160.0));
+        let mut cam = StarmapCamera::default();
+        cam.fit_to_galaxy(&galaxy, huge_viewport);
+        assert!(cam.zoom <= MAX_ZOOM && cam.zoom > 0.0);
+        cam.zoom_by(0.8, &galaxy, huge_viewport);
+        cam.zoom_by(1.25, &galaxy, huge_viewport);
+        assert!(cam.zoom <= MAX_ZOOM && cam.zoom > 0.0);
+        cam.clamp_center(&galaxy, huge_viewport);
     }
 }

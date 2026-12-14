@@ -26,12 +26,15 @@ pub fn draw_tech_window(
     let layout = UiLayout::from_ctx(ctx);
     let size = layout.modal_size(920.0, 620.0);
 
-    egui::Window::new(i18n.t("tech.window_title"))
+    let mut window = egui::Window::new(i18n.t("tech.window_title"))
         .id(egui::Id::new("orion_tech_window"))
         .open(open)
         .default_size(size)
-        .resizable(true)
-        .show(ctx, |ui| {
+        .resizable(true);
+    if layout.is_mobile {
+        window = window.max_size(size);
+    }
+    window.show(ctx, |ui| {
             let research_state = &engine.state().empire.research;
             let is_creative = engine.state().empire.modifiers.creative;
             let income = engine.empire_income();
