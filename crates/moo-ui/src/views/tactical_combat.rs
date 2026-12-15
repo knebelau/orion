@@ -576,10 +576,20 @@ pub fn draw_tactical_combat_modal(
                     );
                     qp.circle_filled(qc, 6.0_f32, Color32::from_rgb(120, 225, 160));
                 }
+                let active_player_units = battle
+                    .units
+                    .iter()
+                    .filter(|u| u.is_attacker && u.is_active())
+                    .count();
                 if let Some(sel_id) = ui_state.selected_unit_id {
                     if ui.button(i18n.t("tactical.btn_retreat")).clicked() {
                         command = Some(GameCommand::TacticalRetreat { unit_id: sel_id });
                     }
+                }
+                if active_player_units > 1
+                    && ui.button(i18n.t("tactical.btn_retreat_all")).clicked()
+                {
+                    command = Some(GameCommand::TacticalRetreatAll);
                 }
                 if ui
                     .button(

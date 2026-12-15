@@ -47,6 +47,7 @@ pub fn draw_fleet_view(
     open_fleet: &mut Option<FleetId>,
     selected_fleet: &mut Option<FleetId>,
     open_system_view: &mut Option<SystemId>,
+    jump_to_system: &mut Option<SystemId>,
 ) -> Option<GameCommand> {
     let focus_fleet_id = (*open_fleet)?;
 
@@ -365,6 +366,7 @@ pub fn draw_fleet_view(
                             &selected_ships,
                             &mut confirm_scrap,
                             &mut activate_move_fleet,
+                            jump_to_system,
                         ) {
                             command = Some(cmd);
                         }
@@ -411,6 +413,7 @@ pub fn draw_fleet_view(
                                         &selected_ships,
                                         &mut confirm_scrap,
                                         &mut activate_move_fleet,
+                                        jump_to_system,
                                     ) {
                                         command = Some(cmd);
                                     }
@@ -429,8 +432,14 @@ pub fn draw_fleet_view(
         d.insert_temp(confirm_scrap_id, confirm_scrap);
     });
 
-    if let Some(move_fid) = activate_move_fleet {
+    if jump_to_system.is_some() {
+        *open_fleet = None;
+        *open_system_view = None;
+    } else if let Some(move_fid) = activate_move_fleet {
         *selected_fleet = Some(move_fid);
+        if let Some(sys_id) = state.fleet(move_fid).and_then(|f| f.orbiting_system()) {
+            *jump_to_system = Some(sys_id);
+        }
         *open_fleet = None;
         *open_system_view = None;
     } else if close_clicked || !window_open {
@@ -571,6 +580,7 @@ fn draw_detail_panel(
     selected_ships: &[(FleetId, ShipId)],
     confirm_scrap: &mut bool,
     activate_move_fleet: &mut Option<FleetId>,
+    jump_to_system: &mut Option<SystemId>,
 ) -> Option<GameCommand> {
     let mut cmd = None;
     let state = engine.state();
@@ -616,6 +626,17 @@ fn draw_detail_panel(
                     i18n.t(&format!("ship.rank.{}", primary.ship.rank().key()))
                 ));
                 ui.small(&primary.location_badge);
+                if let Some(sys_id) = primary.system_id {
+                    if ui
+                        .small_button(
+                            RichText::new(i18n.t("fleet_view.btn_jump_system"))
+                                .color(theme::ACCENT_CYAN),
+                        )
+                        .clicked()
+                    {
+                        *jump_to_system = Some(sys_id);
+                    }
+                }
             });
         });
 

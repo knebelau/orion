@@ -194,6 +194,14 @@ impl GameState {
             if self.empire_exploration_state(viewer, sys_id) != ExplorationState::Explored {
                 return false;
             }
+            // Stationäre Wächter & Monster (Orion-Wächter, Piraten-Wächter) in bereits erkundeten
+            // Systemen bleiben dauerhaft sichtbar, auch wenn kein eigenes Schiff mehr in Sensorreichweite ist.
+            if matches!(
+                fleet.owner,
+                crate::GUARDIAN_EMPIRE_ID | crate::PIRATE_EMPIRE_ID
+            ) {
+                return true;
+            }
         }
 
         let Some((fx, fy)) = self.fleet_world_position(fleet) else {

@@ -175,6 +175,8 @@ pub enum GameCommand {
     },
     /// Zieht eine eigene Einheit aus der 2D-Taktikschlacht zurück.
     TacticalRetreat { unit_id: u32 },
+    /// Zieht alle eigenen aktiven Schiffe aus der 2D-Taktikschlacht zurück.
+    TacticalRetreatAll,
     /// Beendet die Spieler-Phase der aktuellen 2D-Taktikrunde (Gegner zieht & feuert).
     TacticalEndRound,
     /// Löst den Rest einer laufenden 2D-Taktikschlacht automatisch auf.

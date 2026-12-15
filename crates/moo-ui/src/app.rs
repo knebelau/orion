@@ -1547,6 +1547,7 @@ impl eframe::App for OrionApp {
             self.execute_command(col_cmd);
         }
 
+        let mut fleet_jump_sys = None;
         if let Some(fleet_cmd) = draw_fleet_view(
             ctx,
             &self.engine,
@@ -1555,8 +1556,13 @@ impl eframe::App for OrionApp {
             &mut self.open_fleet_view,
             &mut self.selected_fleet,
             &mut self.open_system_view,
+            &mut fleet_jump_sys,
         ) {
             self.execute_command(fleet_cmd);
+        }
+        if let Some(sid) = fleet_jump_sys {
+            self.selected_system = Some(sid);
+            self.camera.focus_on_system(&self.engine.state().galaxy, sid);
         }
 
         if let Some(planet_cmd) = draw_planet_screen(

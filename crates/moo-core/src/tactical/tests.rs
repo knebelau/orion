@@ -104,6 +104,64 @@ fn tactical_combat_move_fire_retreat_and_auto_resolve_are_deterministic() {
 }
 
 #[test]
+fn tactical_retreat_all_saves_fleet_even_from_only_colony() {
+    let mut engine = GameEngine::new(42).expect("Engine");
+    let mut state = engine.state().clone();
+    let player_id = state.empire.id;
+    let home_sys = state.colonies[0].system_id;
+
+    // Kampf direkt im einzigen eigenen Koloniesystem (Heimatwelt) mit 2 Spielerschiffen
+    let mut ship_a = crate::Ship::new_scout(crate::ShipId(801));
+    ship_a.name = "Retreat Scout A".to_string();
+    let mut ship_b = crate::Ship::new_scout(crate::ShipId(802));
+    ship_b.name = "Retreat Scout B".to_string();
+    state.fleets.retain(|f| f.owner != player_id);
+    state.fleets.push(crate::Fleet {
+        id: crate::FleetId(801),
+        owner: player_id,
+        name: "Heimatflotte".to_string(),
+        ships: vec![ship_a, ship_b],
+        status: crate::FleetStatus::Orbiting(home_sys),
+    });
+    state.fleets.push(crate::Fleet {
+        id: crate::FleetId(802),
+        owner: PIRATE_EMPIRE_ID,
+        name: "Angreifer".to_string(),
+        ships: vec![crate::Ship::new_orion_guardian(crate::ShipId(803))],
+        status: crate::FleetStatus::Orbiting(home_sys),
+    });
+    state.tactical_combat_enabled = true;
+    let ron = ron::to_string(&state).expect("ser");
+    engine
+        .execute(GameCommand::LoadGame {
+            serialized_state: ron,
+        })
+        .expect("load");
+
+    engine.execute(GameCommand::EndTurn).expect("start battle");
+    assert!(engine.state().active_tactical_combat.is_some());
+
+    // Alle Schiffe auf einmal zurückziehen -> beide überleben in einem sicheren Nachbarsystem (!= home_sys)
+    engine
+        .execute(GameCommand::TacticalRetreatAll)
+        .expect("retreat all");
+    assert!(engine.state().active_tactical_combat.is_none());
+
+    let retreated = engine
+        .state()
+        .fleets
+        .iter()
+        .find(|f| f.owner == player_id && f.name == "Rückzugsflotte")
+        .expect("Rückzugsflotte muss existieren");
+    assert_eq!(retreated.ships.len(), 2, "Beide Schiffe müssen überleben");
+    assert_ne!(
+        retreated.orbiting_system(),
+        Some(home_sys),
+        "Flotte darf nicht im umkämpften Heimatsystem steckenbleiben"
+    );
+}
+
+#[test]
 fn orbital_bombardment_and_ground_invasion_capture_enemy_colony() {
     let mut engine = GameEngine::new(42).expect("Engine");
     let mut state = engine.state().clone();

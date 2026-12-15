@@ -164,13 +164,16 @@ pub fn draw_empire_screens_window(
                     }
                 }
                 EmpireTab::Fleets => {
-                    let (cmd, pick_fleet) = draw_fleets_tab(ui, engine, sprites, i18n);
+                    let (cmd, pick_fleet, jump_sys) = draw_fleets_tab(ui, engine, sprites, i18n);
                     if let Some(c) = cmd {
                         command = Some(c);
                     }
                     if let Some((sys_id, fleet_id)) = pick_fleet {
                         *selected_system = Some(sys_id);
                         *selected_fleet = Some(fleet_id);
+                        close_window = true;
+                    } else if let Some(sys_id) = jump_sys {
+                        *selected_system = Some(sys_id);
                         close_window = true;
                     }
                 }
@@ -336,9 +339,10 @@ fn draw_fleets_tab(
     engine: &GameEngine,
     sprites: &SpriteAtlas,
     i18n: &I18n,
-) -> (Option<GameCommand>, Option<(SystemId, FleetId)>) {
+) -> (Option<GameCommand>, Option<(SystemId, FleetId)>, Option<SystemId>) {
     let mut command = None;
     let mut pick_fleet = None;
+    let mut jump_sys = None;
     let state = engine.state();
     let player_id = state.empire.id;
 
@@ -380,7 +384,18 @@ fn draw_fleets_tab(
                                     .galaxy
                                     .system(sys_id)
                                     .map_or_else(|| format!("#{}", sys_id.0), |s| s.name.clone());
-                                ui.label(i18n.tf("empire.fleets.orbiting", &[("system", &sys_name)]));
+                                if ui
+                                    .small_button(
+                                        RichText::new(format!(
+                                            "⌖ {}",
+                                            i18n.tf("empire.fleets.orbiting", &[("system", &sys_name)])
+                                        ))
+                                        .color(Color32::from_rgb(135, 215, 255)),
+                                    )
+                                    .clicked()
+                                {
+                                    jump_sys = Some(sys_id);
+                                }
 
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
@@ -445,13 +460,24 @@ fn draw_fleets_tab(
                                     .galaxy
                                     .system(destination)
                                     .map_or_else(|| format!("#{}", destination.0), |s| s.name.clone());
-                                ui.weak(i18n.tf(
-                                    "empire.fleets.in_transit",
-                                    &[
-                                        ("dest", &dest_name),
-                                        ("turns", &turns_remaining.to_string()),
-                                    ],
-                                ));
+                                if ui
+                                    .small_button(
+                                        RichText::new(format!(
+                                            "⌖ {}",
+                                            i18n.tf(
+                                                "empire.fleets.in_transit",
+                                                &[
+                                                    ("dest", &dest_name),
+                                                    ("turns", &turns_remaining.to_string()),
+                                                ],
+                                            )
+                                        ))
+                                        .color(Color32::from_rgb(135, 215, 255)),
+                                    )
+                                    .clicked()
+                                {
+                                    jump_sys = Some(destination);
+                                }
                             }
                         }
                     });
@@ -500,7 +526,7 @@ fn draw_fleets_tab(
             }
         });
 
-    (command, pick_fleet)
+    (command, pick_fleet, jump_sys)
 }
 
 fn draw_planets_tab(

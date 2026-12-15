@@ -317,6 +317,11 @@ impl GameEngine {
             .fleet_routes
             .retain(|fid, hops| !hops.is_empty() && self.state.fleets.iter().any(|f| f.id == *fid));
 
+        let active_battle_sys = self
+            .state
+            .active_tactical_combat
+            .as_ref()
+            .map(|b| b.system_id);
         let routed_ids: Vec<FleetId> = self.state.fleet_routes.keys().copied().collect();
         for fleet_id in routed_ids {
             let Some(fleet_idx) = self.state.fleets.iter().position(|f| f.id == fleet_id) else {
@@ -326,6 +331,9 @@ impl GameEngine {
             let Some(origin_id) = self.state.fleets[fleet_idx].orbiting_system() else {
                 continue;
             };
+            if active_battle_sys == Some(origin_id) {
+                continue;
+            }
             let next_hop = self
                 .state
                 .fleet_routes
@@ -389,8 +397,22 @@ impl GameEngine {
                 .iter()
                 .any(|f| f.id == *fid && f.owner == player_id)
         });
+        let active_battle_sys = self
+            .state
+            .active_tactical_combat
+            .as_ref()
+            .map(|b| b.system_id);
         let active_ids: Vec<FleetId> = self.state.auto_explore_fleets.iter().copied().collect();
         for fleet_id in active_ids {
+            if let Some(sys_id) = active_battle_sys {
+                if self
+                    .state
+                    .fleet(fleet_id)
+                    .is_some_and(|f| f.orbiting_system() == Some(sys_id))
+                {
+                    continue;
+                }
+            }
             self.dispatch_auto_explore_fleet(fleet_id, events);
         }
     }

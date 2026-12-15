@@ -311,7 +311,26 @@ pub fn validate_ship_design(
         cost = cost.saturating_add(weapon.cost);
     }
 
-    let mut used_slots = HashSet::new();
+    let blueprint_slots = hull.blueprint_slots();
+    let max_slots_for = |slot: crate::data::ShipSystemSlot| -> usize {
+        use crate::data::{HullSlotKind, ShipSystemSlot};
+        let target_kind = match slot {
+            ShipSystemSlot::Shield => HullSlotKind::Shield,
+            ShipSystemSlot::Armor => HullSlotKind::Armor,
+            ShipSystemSlot::Computer => HullSlotKind::Computer,
+            ShipSystemSlot::Drive => HullSlotKind::Drive,
+            ShipSystemSlot::FuelCell => HullSlotKind::FuelCell,
+            ShipSystemSlot::Special => HullSlotKind::Special,
+        };
+        blueprint_slots
+            .iter()
+            .filter(|s| s.kind == target_kind)
+            .count()
+            .max(1)
+    };
+    let mut slot_counts: std::collections::HashMap<crate::data::ShipSystemSlot, usize> =
+        std::collections::HashMap::new();
+    let mut used_system_ids: HashSet<&ShipSystemId> = HashSet::new();
     for sys_id in systems {
         let Some(sys) = db.ship_system(sys_id) else {
             return Err(GameError::InvalidCommand(format!(
@@ -319,10 +338,19 @@ pub fn validate_ship_design(
                 sys_id.as_str()
             )));
         };
-        if !used_slots.insert(sys.slot) {
+        if !used_system_ids.insert(sys_id) {
             return Err(GameError::InvalidCommand(format!(
-                "Subsystem-Slot {:?} darf nur einmal belegt werden.",
-                sys.slot
+                "Subsystem '{}' darf nicht doppelt eingebaut werden.",
+                sys.name
+            )));
+        }
+        let count = slot_counts.entry(sys.slot).or_insert(0);
+        *count += 1;
+        let max_allowed = max_slots_for(sys.slot);
+        if *count > max_allowed {
+            return Err(GameError::InvalidCommand(format!(
+                "Subsystem-Slot {:?} darf auf '{}' maximal {}x belegt werden.",
+                sys.slot, hull.name, max_allowed
             )));
         }
         if let Some(req_tech) = &sys.required_tech {

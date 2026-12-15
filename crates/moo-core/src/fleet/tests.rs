@@ -216,6 +216,37 @@ fn exotic_special_modules_and_orbital_disruptor_equip_on_capital_ships() {
         assert!(design.hit_chance_bonus >= min_hit);
         assert!(design.shields >= min_shields);
     }
+
+    // Großkampfschiffe mit mehreren Spezial-Slots dürfen mehrere verschiedene Spezialmodule tragen
+    let multi_specials = vec![
+        ShipSystemId("phase_cloak".to_string()),
+        ShipSystemId("subspace_teleporter".to_string()),
+        ShipSystemId("time_dilation_field".to_string()),
+    ];
+    validate_ship_design(
+        "Multi-Spezial-Todesstern",
+        &doom_hull,
+        &weapons,
+        &multi_specials,
+        &research,
+        &db,
+    )
+    .expect("Doom Star with multiple distinct Special slots must validate");
+
+    // Dasselbe Spezialmodul doppelt bleibt unzulässig
+    let dup_specials = vec![
+        ShipSystemId("phase_cloak".to_string()),
+        ShipSystemId("phase_cloak".to_string()),
+    ];
+    assert!(validate_ship_design(
+        "Doppel-Tarnung",
+        &doom_hull,
+        &weapons,
+        &dup_specials,
+        &research,
+        &db,
+    )
+    .is_err());
 }
 
 #[test]

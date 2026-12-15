@@ -183,6 +183,7 @@ impl GameEngine {
             GameCommand::TacticalRetreat { unit_id } => {
                 tactical::tactical_retreat(&mut self.state, unit_id)
             }
+            GameCommand::TacticalRetreatAll => tactical::tactical_retreat_all(&mut self.state),
             GameCommand::TacticalEndRound => tactical::tactical_end_round(&mut self.state),
             GameCommand::TacticalAutoResolve => tactical::tactical_auto_resolve(&mut self.state),
             GameCommand::BombardColony {

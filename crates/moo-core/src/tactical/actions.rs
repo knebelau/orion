@@ -369,6 +369,30 @@ pub fn tactical_retreat(state: &mut GameState, unit_id: u32) -> Result<Vec<GameE
     Ok(vec![GameEvent::TacticalActionPerformed { system_id }])
 }
 
+/// Zieht alle aktiven eigenen Schiffe sofort aus der 2D-Taktikschlacht zurück.
+pub fn tactical_retreat_all(state: &mut GameState) -> Result<Vec<GameEvent>, GameError> {
+    let Some(battle) = state.active_tactical_combat.as_mut() else {
+        return Err(GameError::InvalidCommand(
+            "Keine aktive Taktikschlacht vorhanden.".to_string(),
+        ));
+    };
+
+    let mut any_retreated = false;
+    for unit in &mut battle.units {
+        if unit.is_attacker && unit.is_active() {
+            unit.retreated = true;
+            any_retreated = true;
+        }
+    }
+    if !any_retreated {
+        return Err(GameError::InvalidCommand(
+            "Keine eigenen aktiven Schiffe zum Zurückziehen vorhanden.".to_string(),
+        ));
+    }
+
+    Ok(vec![finalize_tactical_battle(state)])
+}
+
 /// Beendet die Spieler-Phase einer Taktikrunde: KI-Verteidiger ziehen & feuern, Schilde laden nach.
 pub fn tactical_end_round(state: &mut GameState) -> Result<Vec<GameEvent>, GameError> {
     let Some(battle) = state.active_tactical_combat.as_mut() else {
@@ -759,15 +783,9 @@ fn finalize_tactical_battle(state: &mut GameState) -> GameEvent {
         });
     }
 
-    // Nächstes eigenes Koloniesystem für zurückgezogene Schiffe ermitteln
+    // Nächstes sicheres Rückzugssystem ermitteln (1. eigene Kolonie, 2. erkundetes System, 3. beliebiges sicheres System)
     let player_id = state.empire.id;
-    let fallback_system = state
-        .colonies
-        .iter()
-        .find(|c| c.owner == player_id && c.system_id != battle.system_id)
-        .or_else(|| state.colonies.iter().find(|c| c.owner == player_id))
-        .map(|c| c.system_id)
-        .unwrap_or(battle.system_id);
+    let fallback_system = find_safe_retreat_system(state, player_id, battle.system_id);
 
     let starbase_id = BuildingId(STAR_BASE_BUILDING_ID.to_string());
     let mut retreated_ships: Vec<(FleetId, ShipId)> = Vec::new();
@@ -795,26 +813,30 @@ fn finalize_tactical_battle(state: &mut GameState) -> GameEvent {
         }
     }
 
-    // Zurückgezogene Schiffe in eigene Flotte am Rückzugssystem verlegen
-    if !retreated_ships.is_empty() && fallback_system != battle.system_id {
-        let mut extracted = Vec::new();
-        for (fid, sid) in retreated_ships {
-            if let Some(fleet) = state.fleets.iter_mut().find(|f| f.id == fid) {
-                if let Some(pos) = fleet.ships.iter().position(|s| s.id == sid) {
-                    extracted.push(fleet.ships.remove(pos));
+    // Zurückgezogene Schiffe in eigene Flotte am sicheren Rückzugssystem verlegen
+    if !retreated_ships.is_empty() {
+        if let Some(retreat_sys) = fallback_system {
+            let mut extracted = Vec::new();
+            for (fid, sid) in retreated_ships {
+                state.auto_explore_fleets.remove(&fid);
+                state.fleet_routes.remove(&fid);
+                if let Some(fleet) = state.fleets.iter_mut().find(|f| f.id == fid) {
+                    if let Some(pos) = fleet.ships.iter().position(|s| s.id == sid) {
+                        extracted.push(fleet.ships.remove(pos));
+                    }
                 }
             }
-        }
-        if !extracted.is_empty() {
-            let new_fid = FleetId(state.next_fleet_id);
-            state.next_fleet_id += 1;
-            state.fleets.push(crate::fleet::Fleet {
-                id: new_fid,
-                owner: player_id,
-                name: "Rückzugsflotte".to_string(),
-                ships: extracted,
-                status: FleetStatus::Orbiting(fallback_system),
-            });
+            if !extracted.is_empty() {
+                let new_fid = FleetId(state.next_fleet_id);
+                state.next_fleet_id += 1;
+                state.fleets.push(crate::fleet::Fleet {
+                    id: new_fid,
+                    owner: player_id,
+                    name: "Rückzugsflotte".to_string(),
+                    ships: extracted,
+                    status: FleetStatus::Orbiting(retreat_sys),
+                });
+            }
         }
     }
 
@@ -869,6 +891,76 @@ fn finalize_tactical_battle(state: &mut GameState) -> GameEvent {
         system_id,
         outcome,
     }
+}
+
+/// Ermittelt das nächste sichere Rückzugssystem für zurückgezogene Spieler-Schiffe:
+/// 1. Nächste eigene Kolonie ohne feindliche Flotten (`!= battle_system_id`),
+/// 2. Nächstes erkundetes System ohne feindliche Flotten/Sternenbasen,
+/// 3. Nächstes sicheres System in der Galaxie (`!= battle_system_id`).
+fn find_safe_retreat_system(
+    state: &GameState,
+    player_id: EmpireId,
+    battle_system_id: SystemId,
+) -> Option<SystemId> {
+    let origin = state.galaxy.system(battle_system_id)?;
+    let starbase_id = BuildingId(STAR_BASE_BUILDING_ID.to_string());
+    let is_safe = |sys_id: SystemId| -> bool {
+        if sys_id == battle_system_id {
+            return false;
+        }
+        let has_hostile_fleet = state.fleets.iter().any(|f| {
+            f.owner != player_id
+                && !state.is_peaceful_with(f.owner)
+                && f.orbiting_system() == Some(sys_id)
+                && !f.ships.is_empty()
+        });
+        if has_hostile_fleet {
+            return false;
+        }
+        !state.colonies.iter().any(|c| {
+            c.system_id == sys_id
+                && c.owner != player_id
+                && !state.is_peaceful_with(c.owner)
+                && c.buildings.contains(&starbase_id)
+        })
+    };
+    let dist_sq = |sys_id: SystemId| -> f32 {
+        state
+            .galaxy
+            .system(sys_id)
+            .map_or(f32::MAX, |s| (s.x - origin.x).powi(2) + (s.y - origin.y).powi(2))
+    };
+
+    // 1. Nächste sichere eigene Kolonie
+    if let Some(sys_id) = state
+        .colonies
+        .iter()
+        .filter(|c| c.owner == player_id && is_safe(c.system_id))
+        .map(|c| c.system_id)
+        .min_by(|&a, &b| dist_sq(a).total_cmp(&dist_sq(b)).then_with(|| a.cmp(&b)))
+    {
+        return Some(sys_id);
+    }
+
+    // 2. Nächstes sicheres erkundetes System
+    if let Some(sys_id) = state
+        .explored_systems
+        .iter()
+        .copied()
+        .filter(|&sid| is_safe(sid))
+        .min_by(|&a, &b| dist_sq(a).total_cmp(&dist_sq(b)).then_with(|| a.cmp(&b)))
+    {
+        return Some(sys_id);
+    }
+
+    // 3. Nächstes sicheres System in der Galaxie
+    state
+        .galaxy
+        .systems
+        .iter()
+        .map(|s| s.id)
+        .filter(|&sid| is_safe(sid))
+        .min_by(|&a, &b| dist_sq(a).total_cmp(&dist_sq(b)).then_with(|| a.cmp(&b)))
 }
 
 /// Verschlechtert ein Planeten-Biom bei schwerem Orbital-Bombardement um 1 Stufe (M99).

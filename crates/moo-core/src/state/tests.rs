@@ -462,4 +462,26 @@ fn hostile_fleet_at_unexplored_detected_system_stays_hidden_until_explored() {
     // Nach dem Erkunden des Systems innerhalb Sensorreichweite ist es sichtbar
     state.explored_systems.insert(target_sys);
     assert!(state.is_fleet_visible(&monster_fleet));
+
+    // Auch außerhalb der aktiven Sensorreichweite (z. B. nachdem der Aufklärer zerstört wurde)
+    // bleiben stationäre Wächter & Monster in bereits erkundeten Systemen sichtbar.
+    if let Some(sys) = state.galaxy.systems.iter_mut().find(|s| s.id == target_sys) {
+        sys.x = home_pos.0 + crate::BASE_SENSOR_RANGE * 4.0;
+        sys.y = home_pos.1 + crate::BASE_SENSOR_RANGE * 4.0;
+    }
+    let orion_guardian = Fleet {
+        id: FleetId(9998),
+        owner: crate::GUARDIAN_EMPIRE_ID,
+        name: "Orion-Wächter".to_string(),
+        ships: vec![crate::Ship::new_orion_guardian(ShipId(9998))],
+        status: FleetStatus::Orbiting(target_sys),
+    };
+    assert!(
+        state.is_fleet_visible(&monster_fleet),
+        "Piraten-Wächter in erkundetem System muss auch ohne Schiff vor Ort sichtbar bleiben"
+    );
+    assert!(
+        state.is_fleet_visible(&orion_guardian),
+        "Orion-Wächter in erkundetem System muss auch ohne Schiff vor Ort sichtbar bleiben"
+    );
 }
