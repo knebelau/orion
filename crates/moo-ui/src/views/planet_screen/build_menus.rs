@@ -813,6 +813,15 @@ mod tests {
                     i,
                     a.building_id.as_str()
                 );
+                if a.zone != BuildingSlotZone::Orbit {
+                    assert!(
+                        ra.min.y >= split_y,
+                        "{label}: ground building {} ({:?}) must stay in lower terrace (>= {split_y}), got top={}",
+                        a.building_id.as_str(),
+                        a.zone,
+                        ra.min.y
+                    );
+                }
                 for b in &slots[i + 1..] {
                     let rb = egui::Rect::from_center_size(b.center, Vec2::splat(b.size_px));
                     // M78: Strikte globale 2D-Überlappungsfreiheit über alle 4 Tiefenebenen!

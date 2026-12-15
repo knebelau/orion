@@ -115,12 +115,13 @@ pub(super) struct PlacedBuildingSlot {
 }
 
 /// Berechnet organische, tiefengestaffelte Panorama-Slots über 4 Landschaftsebenen (M78):
-/// Orbit/Himmel, Hintergrund-Horizont, Mittelgrund und Vordergrund – perspektivisch skaliert
+/// Orbit/Himmel oberhalb der Landschaft sowie 3 gestaffelte Terrassen-Ebenen (Hintergrund,
+/// Mittelgrund, Vordergrund) strikt im unteren Bodenbereich – perspektivisch skaliert
 /// und garantiert 2D-überlappungsfrei auf Desktop und Mobile.
 pub(super) fn compute_building_slots(
     buildings: &[moo_core::BuildingId],
     canvas_rect: egui::Rect,
-    _split_y: f32,
+    split_y: f32,
     is_mobile: bool,
 ) -> Vec<PlacedBuildingSlot> {
     let mut orbit_blds = Vec::new();
@@ -136,55 +137,84 @@ pub(super) fn compute_building_slots(
         }
     }
 
-    let h = canvas_rect.height().max(120.0);
-    let base_px = if is_mobile { 32.0_f32 } else { 54.0_f32 };
+    let clamped_split = split_y.clamp(
+        canvas_rect.min.y + 24.0,
+        (canvas_rect.max.y - 60.0).max(canvas_rect.min.y + 24.0),
+    );
+    let pano_h = (clamped_split - canvas_rect.min.y).max(24.0);
+    let terrace_h = (canvas_rect.max.y - clamped_split).max(60.0);
+
+    let base_px = if is_mobile { 32.0_f32 } else { 52.0_f32 };
     let min_gap = if is_mobile { 4.0_f32 } else { 10.0_f32 };
     let side_pad = if is_mobile { 10.0_f32 } else { 24.0_f32 };
     let usable_w = (canvas_rect.width() - side_pad * 2.0).max(32.0);
 
-    // 4 klar getrennte Tiefenebenen mit perspektivischer Skalierung & sanfter Landschafts-Welle:
-    // (zone, y_band_center_norm, y_wave_amp_norm, depth_scale, x_phase_offset, items)
+    // 4 klar getrennte Tiefenebenen:
+    // - Orbit bleibt hoch im Himmel (oberhalb der Berge/Gewässer).
+    // - Alle Bodengebäude (Horizon, Midground, Surface) stehen strikt auf der unteren Terrasse (>= split_y).
+    // (zone, band_center_y, band_max_h, y_min, y_max, wave_amp_px, depth_scale, x_phase_offset, items)
     let layers = [
         (
             BuildingSlotZone::Orbit,
-            0.13_f32,
-            0.025_f32,
+            canvas_rect.min.y + pano_h * 0.22,
+            (pano_h * 0.30).max(20.0),
+            canvas_rect.min.y + 2.0,
+            clamped_split - 2.0,
+            pano_h * 0.03,
             0.78_f32,
             0.0_f32,
             orbit_blds,
         ),
         (
             BuildingSlotZone::Horizon,
-            0.38_f32,
-            0.024_f32,
+            clamped_split + terrace_h * 0.19,
+            (terrace_h * 0.29).max(20.0),
+            clamped_split + 1.0,
+            canvas_rect.max.y - 2.0,
+            terrace_h * 0.025,
             0.74_f32,
             0.35_f32,
             horizon_blds,
         ),
         (
             BuildingSlotZone::Midground,
-            0.62_f32,
-            0.024_f32,
+            clamped_split + terrace_h * 0.50,
+            (terrace_h * 0.31).max(20.0),
+            clamped_split + 1.0,
+            canvas_rect.max.y - 2.0,
+            terrace_h * 0.025,
             0.88_f32,
             -0.30_f32,
             midground_blds,
         ),
         (
             BuildingSlotZone::Surface,
-            0.86_f32,
-            0.018_f32,
-            1.02_f32,
+            clamped_split + terrace_h * 0.82,
+            (terrace_h * 0.32).max(20.0),
+            clamped_split + 1.0,
+            canvas_rect.max.y - 2.0,
+            terrace_h * 0.02,
+            1.00_f32,
             0.20_f32,
             surface_blds,
         ),
     ];
 
-    // Maximale vertikale Bandhöhe pro Ebene, damit benachbarte Ebenen sich niemals vertikal schneiden.
-    let band_max_h = (h * 0.21).max(22.0);
     let max_per_layer = (((usable_w + min_gap) / (20.0 + min_gap)).floor() as usize).max(1);
     let mut placed = Vec::with_capacity(buildings.len().min(max_per_layer * 4));
 
-    for (zone, y_norm, wave_amp, depth_scale, phase_offset, mut items) in layers {
+    for (
+        zone,
+        band_center_y,
+        band_max_h,
+        y_min,
+        y_max,
+        wave_amp_px,
+        depth_scale,
+        phase_offset,
+        mut items,
+    ) in layers
+    {
         if items.len() > max_per_layer {
             items.truncate(max_per_layer);
         }
@@ -208,8 +238,7 @@ pub(super) fn compute_building_slots(
         let shift_px = (phase_offset * size_px * 0.55).clamp(-max_shift, max_shift);
         let start_x = canvas_rect.center().x - total_span * 0.5 + half + shift_px;
 
-        let band_center_y = canvas_rect.min.y + h * y_norm;
-        let max_wave = ((band_max_h - size_px) * 0.45).max(0.0).min(h * wave_amp);
+        let max_wave = ((band_max_h - size_px) * 0.40).max(0.0).min(wave_amp_px);
 
         for (idx, bid) in items.into_iter().enumerate() {
             let cx = (start_x + idx as f32 * step)
@@ -226,12 +255,9 @@ pub(super) fn compute_building_slots(
                 let dir = if idx % 2 == 0 { -1.0 } else { 0.85 };
                 (t.sin() * 0.65 + dir * 0.35) * max_wave
             };
-            let cy = (band_center_y + wave)
-                .clamp(
-                    canvas_rect.min.y + half + 2.0,
-                    canvas_rect.max.y - half - 2.0,
-                )
-                .round();
+            let min_cy = y_min + half;
+            let max_cy = (y_max - half).max(min_cy);
+            let cy = (band_center_y + wave).clamp(min_cy, max_cy).round();
             placed.push(PlacedBuildingSlot {
                 building_id: bid,
                 zone,
@@ -319,6 +345,258 @@ pub(super) fn draw_building_slot(
     slot_rect
 }
 
+/// Zeichnet ein vertikal interpoliertes Farbverlaufs-Rechteck (GPU-glatt ohne Stufen).
+fn paint_vertical_gradient(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    top_col: Color32,
+    bottom_col: Color32,
+) {
+    let mut mesh = egui::Mesh::default();
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_top(),
+        uv: egui::epaint::WHITE_UV,
+        color: top_col,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_top(),
+        uv: egui::epaint::WHITE_UV,
+        color: top_col,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_bottom(),
+        uv: egui::epaint::WHITE_UV,
+        color: bottom_col,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_bottom(),
+        uv: egui::epaint::WHITE_UV,
+        color: bottom_col,
+    });
+    mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// Zeichnet ein horizontal interpoliertes Farbverlaufs-Rechteck (z. B. für sanfte Rand-Vignette).
+fn paint_horizontal_gradient(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    left_col: Color32,
+    right_col: Color32,
+) {
+    let mut mesh = egui::Mesh::default();
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_top(),
+        uv: egui::epaint::WHITE_UV,
+        color: left_col,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_top(),
+        uv: egui::epaint::WHITE_UV,
+        color: right_col,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_bottom(),
+        uv: egui::epaint::WHITE_UV,
+        color: right_col,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_bottom(),
+        uv: egui::epaint::WHITE_UV,
+        color: left_col,
+    });
+    mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+fn scale_color(c: Color32, r_mul: f32, g_mul: f32, b_mul: f32) -> Color32 {
+    Color32::from_rgb(
+        (f32::from(c.r()) * r_mul).clamp(0.0, 255.0) as u8,
+        (f32::from(c.g()) * g_mul).clamp(0.0, 255.0) as u8,
+        (f32::from(c.b()) * b_mul).clamp(0.0, 255.0) as u8,
+    )
+}
+
+/// Zeichnet die weich verlaufende, atmosphärische Kolonie-Terrasse im unteren Panorama-Bereich.
+fn draw_colony_terrace_ground(
+    painter: &egui::Painter,
+    canvas_rect: egui::Rect,
+    terrace_rect: egui::Rect,
+    split_y: f32,
+    hill_col: Color32,
+    ground_col: Color32,
+    colony_seed: u64,
+) {
+    let th = terrace_rect.height().max(1.0);
+    let tw = terrace_rect.width().max(1.0);
+    let cx = terrace_rect.center().x;
+
+    // 1. Durchgehend weicher 4-Stopp-Farbverlauf ohne harte Kanten
+    let top_ground = scale_color(
+        crate::theme::lerp_color(ground_col, hill_col, 0.25),
+        0.72,
+        0.75,
+        0.70,
+    );
+    let upper_mid = scale_color(ground_col, 0.54, 0.57, 0.56);
+    let lower_mid = scale_color(ground_col, 0.38, 0.41, 0.43);
+    let deep_ground = scale_color(ground_col, 0.24, 0.27, 0.31);
+
+    let y1 = terrace_rect.min.y + th * 0.34;
+    let y2 = terrace_rect.min.y + th * 0.68;
+    paint_vertical_gradient(
+        painter,
+        egui::Rect::from_min_max(terrace_rect.min, egui::Pos2::new(terrace_rect.max.x, y1)),
+        top_ground,
+        upper_mid,
+    );
+    paint_vertical_gradient(
+        painter,
+        egui::Rect::from_min_max(
+            egui::Pos2::new(terrace_rect.min.x, y1),
+            egui::Pos2::new(terrace_rect.max.x, y2),
+        ),
+        upper_mid,
+        lower_mid,
+    );
+    paint_vertical_gradient(
+        painter,
+        egui::Rect::from_min_max(egui::Pos2::new(terrace_rect.min.x, y2), terrace_rect.max),
+        lower_mid,
+        deep_ground,
+    );
+
+    // 2. Weicher Alpha-Übergang über die Nahtstelle zum oberen Pixelart-Panorama
+    let blend_top = Color32::from_rgba_unmultiplied(top_ground.r(), top_ground.g(), top_ground.b(), 0);
+    paint_vertical_gradient(
+        painter,
+        egui::Rect::from_min_max(
+            egui::Pos2::new(canvas_rect.min.x, split_y - 24.0),
+            egui::Pos2::new(canvas_rect.max.x, split_y + 2.0),
+        ),
+        blend_top,
+        top_ground,
+    );
+
+    // 3. Sanfte organische Gelände-Lichtungen & Bodenwellen (auf terrace_rect begrenzt)
+    let terrace_painter = painter.with_clip_rect(terrace_rect);
+    let light_tint = scale_color(ground_col, 1.05, 1.10, 0.96);
+    let dark_tint = scale_color(ground_col, 0.18, 0.20, 0.24);
+    for (fx, fy, rx, ry, is_light) in [
+        (0.22_f32, 0.28_f32, 0.24_f32, 0.22_f32, true),
+        (0.76_f32, 0.34_f32, 0.26_f32, 0.24_f32, true),
+        (0.50_f32, 0.56_f32, 0.34_f32, 0.28_f32, true),
+        (0.14_f32, 0.78_f32, 0.28_f32, 0.30_f32, false),
+        (0.86_f32, 0.80_f32, 0.28_f32, 0.30_f32, false),
+    ] {
+        let base = if is_light { light_tint } else { dark_tint };
+        let alpha = if is_light { 16 } else { 22 };
+        let rect = egui::Rect::from_center_size(
+            egui::Pos2::new(terrace_rect.min.x + tw * fx, terrace_rect.min.y + th * fy),
+            Vec2::new(tw * rx * 2.0, th * ry * 2.0),
+        );
+        terrace_painter.rect_filled(
+            rect,
+            th * ry,
+            Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha),
+        );
+    }
+
+    // 4. Perspektivische Kolonie-Promenade (dezente zentrale Allee mit sanftem Bodenlicht)
+    let road_top_half = (tw * 0.018).clamp(8.0, 18.0);
+    let road_bot_half = (tw * 0.068).clamp(28.0, 66.0);
+    let road_top_col = Color32::from_rgba_unmultiplied(150, 175, 195, 16);
+    let road_bot_col = Color32::from_rgba_unmultiplied(130, 160, 185, 34);
+    let mut road_mesh = egui::Mesh::default();
+    road_mesh.vertices.push(egui::epaint::Vertex {
+        pos: egui::Pos2::new(cx - road_top_half, terrace_rect.min.y),
+        uv: egui::epaint::WHITE_UV,
+        color: road_top_col,
+    });
+    road_mesh.vertices.push(egui::epaint::Vertex {
+        pos: egui::Pos2::new(cx + road_top_half, terrace_rect.min.y),
+        uv: egui::epaint::WHITE_UV,
+        color: road_top_col,
+    });
+    road_mesh.vertices.push(egui::epaint::Vertex {
+        pos: egui::Pos2::new(cx + road_bot_half, terrace_rect.max.y),
+        uv: egui::epaint::WHITE_UV,
+        color: road_bot_col,
+    });
+    road_mesh.vertices.push(egui::epaint::Vertex {
+        pos: egui::Pos2::new(cx - road_bot_half, terrace_rect.max.y),
+        uv: egui::epaint::WHITE_UV,
+        color: road_bot_col,
+    });
+    road_mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+    terrace_painter.add(egui::Shape::mesh(road_mesh));
+
+    // Dezente Rand-Markierungen entlang der Promenade
+    let edge_col = Color32::from_rgba_unmultiplied(180, 215, 240, 26);
+    terrace_painter.line_segment(
+        [
+            egui::Pos2::new(cx - road_top_half, terrace_rect.min.y),
+            egui::Pos2::new(cx - road_bot_half, terrace_rect.max.y),
+        ],
+        egui::Stroke::new(1.0_f32, edge_col),
+    );
+    terrace_painter.line_segment(
+        [
+            egui::Pos2::new(cx + road_top_half, terrace_rect.min.y),
+            egui::Pos2::new(cx + road_bot_half, terrace_rect.max.y),
+        ],
+        egui::Stroke::new(1.0_f32, edge_col),
+    );
+
+    // 5. Deterministische Mikro-Terrain-Struktur (feine Gras-/Gesteins-Akzente mit Tiefenskalierung)
+    for i in 0..48_u64 {
+        let mut h = i
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(colony_seed.wrapping_mul(1_442_695_040_888_963_407))
+            .wrapping_add(1_013_904_223);
+        h ^= h >> 27;
+        let fx = ((h & 0xFFFF) as f32) / 65535.0;
+        let fy = (((h >> 16) & 0xFFFF) as f32) / 65535.0;
+        let px = terrace_rect.min.x + 8.0 + fx * (tw - 16.0).max(1.0);
+        let py = terrace_rect.min.y + 4.0 + fy * (th - 8.0).max(1.0);
+        let w = 2.0 + fy * 5.0;
+        let h_px = 1.0 + fy * 1.2;
+        let col = if (h >> 32) & 1 == 0 {
+            Color32::from_rgba_unmultiplied(light_tint.r(), light_tint.g(), light_tint.b(), 24)
+        } else {
+            Color32::from_rgba_unmultiplied(dark_tint.r(), dark_tint.g(), dark_tint.b(), 30)
+        };
+        terrace_painter.rect_filled(
+            egui::Rect::from_center_size(egui::Pos2::new(px, py), Vec2::new(w, h_px)),
+            1.0,
+            col,
+        );
+    }
+
+    // 6. Sanfte seitliche Vignette für mehr Raumtiefe
+    let vig_w = (tw * 0.14).clamp(24.0, 120.0);
+    let vig_edge = Color32::from_rgba_unmultiplied(6, 10, 18, 55);
+    let vig_clear = Color32::from_rgba_unmultiplied(6, 10, 18, 0);
+    paint_horizontal_gradient(
+        &terrace_painter,
+        egui::Rect::from_min_max(
+            terrace_rect.min,
+            egui::Pos2::new(terrace_rect.min.x + vig_w, terrace_rect.max.y),
+        ),
+        vig_edge,
+        vig_clear,
+    );
+    paint_horizontal_gradient(
+        &terrace_painter,
+        egui::Rect::from_min_max(
+            egui::Pos2::new(terrace_rect.max.x - vig_w, terrace_rect.min.y),
+            terrace_rect.max,
+        ),
+        vig_clear,
+        vig_edge,
+    );
+}
+
 /// Zeichnet das visuelle Planeten-Panorama mit Pixelart-Biom-Hintergrund und großzügiger Bau-Terrasse (M32/M33/M53).
 pub(super) fn draw_planet_panorama(
     ui: &mut egui::Ui,
@@ -344,8 +622,8 @@ pub(super) fn draw_planet_panorama(
     }
 
     // M53: Großzügige Gesamtfläche = oberes Biom-Panorama + untere Kolonie-Bauterrasse
-    let canvas_h = if is_mobile { 204.0 } else { 332.0 };
-    let pano_h = if is_mobile { 116.0 } else { 196.0 };
+    let canvas_h = if is_mobile { 204.0 } else { 336.0 };
+    let pano_h = if is_mobile { 112.0 } else { 172.0 };
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), canvas_h), egui::Sense::click());
     let painter = ui.painter_at(rect);
@@ -382,61 +660,20 @@ pub(super) fn draw_planet_panorama(
         painter.rect_filled(ground_rect, 0.0, ground_col);
     }
 
-    // 1a. Großzügige, nahtlos an das Biom angepasste Kolonie-Bauterrasse im Vordergrund (M53)
-    let dark_ground = Color32::from_rgb(
-        (f32::from(ground_col.r()) * 0.52) as u8,
-        (f32::from(ground_col.g()) * 0.52) as u8,
-        (f32::from(ground_col.b()) * 0.56) as u8,
-    );
-    let mid_ground = Color32::from_rgb(
-        (f32::from(ground_col.r()) * 0.40) as u8,
-        (f32::from(ground_col.g()) * 0.40) as u8,
-        (f32::from(ground_col.b()) * 0.45) as u8,
-    );
-    let deep_ground = Color32::from_rgb(
-        (f32::from(ground_col.r()) * 0.28) as u8,
-        (f32::from(ground_col.g()) * 0.28) as u8,
-        (f32::from(ground_col.b()) * 0.34) as u8,
-    );
-    let th = terrace_rect.height();
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            terrace_rect.min,
-            egui::Pos2::new(terrace_rect.max.x, terrace_rect.min.y + th * 0.42),
-        ),
-        0.0,
-        dark_ground,
-    );
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            egui::Pos2::new(terrace_rect.min.x, terrace_rect.min.y + th * 0.42),
-            egui::Pos2::new(terrace_rect.max.x, terrace_rect.min.y + th * 0.76),
-        ),
-        0.0,
-        mid_ground,
-    );
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            egui::Pos2::new(terrace_rect.min.x, terrace_rect.min.y + th * 0.76),
-            terrace_rect.max,
-        ),
-        0.0,
-        deep_ground,
-    );
-
-    // Weicher Übergang zwischen Panorama-Unterkante und Bauterrasse
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            egui::Pos2::new(rect.min.x, split_y - 12.0),
-            egui::Pos2::new(rect.max.x, split_y + 4.0),
-        ),
-        0.0,
-        Color32::from_rgba_unmultiplied(dark_ground.r(), dark_ground.g(), dark_ground.b(), 155),
+    // 1a. Weich verlaufende, atmosphärische Kolonie-Bauterrasse im unteren Bereich
+    draw_colony_terrace_ground(
+        &painter,
+        rect,
+        terrace_rect,
+        split_y,
+        hill_col,
+        ground_col,
+        u64::from(colony.id.0),
     );
 
     // 1b. Dezente Kolonie-Siedlungslichter am Panorama-Horizont (M47)
     let hab_count = (colony.population as usize).clamp(1, 12);
-    let skyline_y = split_y - 10.0;
+    let skyline_y = split_y - 6.0;
     for i in 0..hab_count {
         let frac = (i as f32 + 0.5) / (hab_count as f32);
         let hx = (rect.min.x + 56.0 + frac * (rect.width() - 112.0).max(24.0)).round();
