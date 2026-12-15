@@ -214,6 +214,17 @@ pub fn draw_system_view(
                                     },
                                 );
                             });
+                            if let Some(col) = colony {
+                                if col.owner != state.empire.id {
+                                    if let Some(c) =
+                                        crate::views::system_panel::draw_foreign_colony_actions(
+                                            ui, engine, i18n, col,
+                                        )
+                                    {
+                                        command = Some(c);
+                                    }
+                                }
+                            }
                         });
                         ui.add_space(4.0);
                     }
@@ -555,6 +566,43 @@ pub fn draw_system_view(
                                 *open_fleet_view = Some(fleet.id);
                             }
                         }
+                    }
+                }
+
+                // Feindliche Kolonien im System: direkte Angriffs-/Invasionsleiste unterhalb der Orbits
+                let enemy_colonies: Vec<_> = system
+                    .planets
+                    .iter()
+                    .filter_map(|p| {
+                        state
+                            .colony_on_planet(p.id)
+                            .filter(|c| c.owner != state.empire.id)
+                            .map(|c| (p.name.as_str(), c))
+                    })
+                    .collect();
+                if !enemy_colonies.is_empty() {
+                    ui.add_space(6.0);
+                    for (pname, col) in enemy_colonies {
+                        let owner_name = state
+                            .empire_by_id(col.owner)
+                            .map_or_else(|| format!("#{}", col.owner.0), |e| e.name.clone());
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.colored_label(
+                                    Color32::from_rgb(245, 130, 110),
+                                    RichText::new(format!(
+                                        "{pname} ({owner_name}) · Pop {}/{}",
+                                        col.population, col.max_population
+                                    ))
+                                    .strong(),
+                                );
+                            });
+                            if let Some(c) = crate::views::system_panel::draw_foreign_colony_actions(
+                                ui, engine, i18n, col,
+                            ) {
+                                command = Some(c);
+                            }
+                        });
                     }
                 }
 

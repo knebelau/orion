@@ -579,6 +579,8 @@
   "colony.enemy_colony": "Foreign Colony ({owner})",
   "colony.btn_bombard": "Bombard",
   "colony.btn_invade": "Invade ({troops} Troops)",
+  "colony.attack_blocked_fleet": "Hostile fleets in orbit block planetary attack.",
+  "colony.attack_need_troops": "Troop transport in orbit required for invasion.",
   "colony.defense_starbase": "Star Base",
   "colony.defense_missile": "Missile Base",
   "events.log.colony_bombarded": "[T{turn}] Colony bombarded (-{pop} Pop, fleet dmg {dmg}).",

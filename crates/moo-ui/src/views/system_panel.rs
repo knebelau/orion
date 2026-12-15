@@ -623,74 +623,131 @@ fn draw_foreign_colony_section(
         });
     }
 
-    let player_id = state.empire.id;
-    if !state.is_peaceful_with(colony.owner) {
-        let own_orbit_fleets: Vec<_> = state
-            .fleets
-            .iter()
-            .filter(|f| f.owner == player_id && f.orbiting_system() == Some(colony.system_id))
-            .collect();
-        let bombard_fleet = own_orbit_fleets.iter().find(|f| {
-            f.total_attack() > 0 && !state.bombarded_fleets_this_turn.contains(&f.id)
-        });
-        let invade_fleet = own_orbit_fleets.iter().find(|f| f.troop_capacity() > 0);
-
-        if bombard_fleet.is_some() || invade_fleet.is_some() {
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                if let Some(f) = bombard_fleet {
-                    let is_blockaded = state.blockaded_colonies.contains(&colony.id);
-                    let blk_key = if is_blockaded {
-                        "colony.btn_unblockade"
-                    } else {
-                        "colony.btn_blockade"
-                    };
-                    if ui.button(i18n.t(blk_key)).clicked() {
-                        cmd = Some(GameCommand::BlockadeColony {
-                            fleet_id: f.id,
-                            colony_id: colony.id,
-                        });
-                    }
-                    if ui
-                        .button(
-                            RichText::new(i18n.t("colony.btn_bombard"))
-                                .color(Color32::from_rgb(255, 155, 100)),
-                        )
-                        .clicked()
-                    {
-                        cmd = Some(GameCommand::BombardColony {
-                            fleet_id: f.id,
-                            colony_id: colony.id,
-                        });
-                    }
-                }
-                if let Some(f) = invade_fleet {
-                    let troops = f.troop_capacity();
-                    let chance = moo_core::estimate_invasion_chance(troops, colony.population);
-                    ui.small(i18n.tf(
-                        "colony.siege_chance",
-                        &[("pct", &chance.to_string())],
-                    ));
-                    if ui
-                        .button(
-                            RichText::new(i18n.tf(
-                                "colony.btn_invade",
-                                &[("troops", &troops.to_string())],
-                            ))
-                            .strong()
-                            .color(Color32::from_rgb(255, 115, 115)),
-                        )
-                        .clicked()
-                    {
-                        cmd = Some(GameCommand::InvadeColony {
-                            fleet_id: f.id,
-                            colony_id: colony.id,
-                        });
-                    }
-                }
-            });
-        }
+    if let Some(action_cmd) = draw_foreign_colony_actions(ui, engine, i18n, colony) {
+        cmd = Some(action_cmd);
     }
+
+    cmd
+}
+
+/// Zeichnet direkte Angriffs-/Belagerungsaktionen für eine fremde Kolonie (Krieg erklären, Blockade,
+/// Bombardement, Invasion) – genutzt im System-Panel und in der System-Ansicht.
+pub(crate) fn draw_foreign_colony_actions(
+    ui: &mut egui::Ui,
+    engine: &GameEngine,
+    i18n: &I18n,
+    colony: &Colony,
+) -> Option<GameCommand> {
+    let state = engine.state();
+    let player_id = state.empire.id;
+    let own_orbit_fleets: Vec<_> = state
+        .fleets
+        .iter()
+        .filter(|f| f.owner == player_id && f.orbiting_system() == Some(colony.system_id))
+        .collect();
+    if own_orbit_fleets.is_empty() {
+        return None;
+    }
+
+    let mut cmd = None;
+    ui.add_space(4.0);
+    if state.is_peaceful_with(colony.owner) {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button(
+                    RichText::new(i18n.t("diplomacy.btn.declare_war"))
+                        .strong()
+                        .color(Color32::from_rgb(255, 115, 115)),
+                )
+                .clicked()
+            {
+                cmd = Some(GameCommand::ProposeTreaty {
+                    target_empire: colony.owner,
+                    stance: moo_core::DiplomaticStance::War,
+                });
+            }
+        });
+        return cmd;
+    }
+
+    let has_hostile_fleet = state.fleets.iter().any(|f| {
+        f.owner != player_id
+            && !state.is_peaceful_with(f.owner)
+            && f.orbiting_system() == Some(colony.system_id)
+            && !f.ships.is_empty()
+    });
+    if has_hostile_fleet {
+        ui.colored_label(
+            Color32::from_rgb(245, 185, 100),
+            RichText::new(i18n.t("colony.attack_blocked_fleet")).small(),
+        );
+        return None;
+    }
+
+    let armed_fleet = own_orbit_fleets.iter().find(|f| f.total_attack() > 0);
+    let bombard_fleet = own_orbit_fleets.iter().find(|f| {
+        f.total_attack() > 0 && !state.bombarded_fleets_this_turn.contains(&f.id)
+    });
+    let invade_fleet = own_orbit_fleets.iter().find(|f| f.troop_capacity() > 0);
+
+    ui.horizontal_wrapped(|ui| {
+        if let Some(f) = armed_fleet {
+            let is_blockaded = state.blockaded_colonies.contains(&colony.id);
+            let blk_key = if is_blockaded {
+                "colony.btn_unblockade"
+            } else {
+                "colony.btn_blockade"
+            };
+            if ui.button(i18n.t(blk_key)).clicked() {
+                cmd = Some(GameCommand::BlockadeColony {
+                    fleet_id: f.id,
+                    colony_id: colony.id,
+                });
+            }
+            if let Some(bf) = bombard_fleet {
+                if ui
+                    .button(
+                        RichText::new(i18n.t("colony.btn_bombard"))
+                            .color(Color32::from_rgb(255, 155, 100)),
+                    )
+                    .clicked()
+                {
+                    cmd = Some(GameCommand::BombardColony {
+                        fleet_id: bf.id,
+                        colony_id: colony.id,
+                    });
+                }
+            } else {
+                ui.add_enabled(false, egui::Button::new(i18n.t("colony.btn_bombard")));
+            }
+        }
+        if let Some(f) = invade_fleet {
+            let troops = f.troop_capacity();
+            let chance = moo_core::estimate_invasion_chance(troops, colony.population);
+            ui.small(i18n.tf(
+                "colony.siege_chance",
+                &[("pct", &chance.to_string())],
+            ));
+            if ui
+                .button(
+                    RichText::new(i18n.tf(
+                        "colony.btn_invade",
+                        &[("troops", &troops.to_string())],
+                    ))
+                    .strong()
+                    .color(Color32::from_rgb(255, 115, 115)),
+                )
+                .clicked()
+            {
+                cmd = Some(GameCommand::InvadeColony {
+                    fleet_id: f.id,
+                    colony_id: colony.id,
+                });
+            }
+        } else {
+            ui.weak(RichText::new(i18n.t("colony.attack_need_troops")).small());
+        }
+    });
 
     cmd
 }

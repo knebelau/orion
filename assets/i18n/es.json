@@ -579,6 +579,8 @@
   "colony.enemy_colony": "Colonia extranjera ({owner})",
   "colony.btn_bombard": "Bombardear",
   "colony.btn_invade": "Invadir ({troops} tropas)",
+  "colony.attack_blocked_fleet": "Las flotas hostiles en órbita impiden el ataque.",
+  "colony.attack_need_troops": "Se requiere transporte de tropas en órbita para invadir.",
   "colony.defense_starbase": "Base estelar",
   "colony.defense_missile": "Base de misiles",
   "events.log.colony_bombarded": "[T{turn}] Colonia bombardeada (-{pop} Pob., daño de flota {dmg}).",

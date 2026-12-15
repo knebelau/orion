@@ -579,6 +579,8 @@
   "colony.enemy_colony": "Feindliche Kolonie ({owner})",
   "colony.btn_bombard": "Bombardieren",
   "colony.btn_invade": "Invasion ({troops} Truppen)",
+  "colony.attack_blocked_fleet": "Feindliche Flotten im Orbit verhindern den Angriff.",
+  "colony.attack_need_troops": "Für Invasion: Truppentransporter im Orbit nötig.",
   "colony.defense_starbase": "Sternenbasis",
   "colony.defense_missile": "Raketenbasis",
   "events.log.colony_bombarded": "[R{turn}] Kolonie bombardiert (-{pop} Bev., Flottenschaden {dmg}).",
