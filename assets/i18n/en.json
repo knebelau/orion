@@ -1544,6 +1544,6 @@
   "shortcuts.wasd": "Pan galaxy map",
   "shortcuts.zoom": "Zoom in / out",
   "shortcuts.home": "Smoothly center camera on homeworld",
-  "shortcuts.double_click": "Open system view (or single colony directly)",
+  "shortcuts.left_click": "Open system view or fleet",
   "shortcuts.right_click": "Cancel active mode / clear selection"
 }

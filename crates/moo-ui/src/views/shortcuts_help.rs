@@ -79,7 +79,7 @@ pub fn draw_shortcuts_help_modal(ctx: &egui::Context, i18n: &I18n, open: &mut bo
                         .color(Color32::from_rgb(135, 220, 255)),
                 );
                 ui.add_space(3.0);
-                draw_shortcut_row(ui, "2x Left Click", i18n.t("shortcuts.double_click"));
+                draw_shortcut_row(ui, "Left Click", i18n.t("shortcuts.left_click"));
                 draw_shortcut_row(ui, "Right Click", i18n.t("shortcuts.right_click"));
             });
         });

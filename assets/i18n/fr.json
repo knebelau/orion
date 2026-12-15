@@ -1544,6 +1544,6 @@
   "shortcuts.wasd": "Déplacer la carte galactique",
   "shortcuts.zoom": "Zoomer / dézoomer",
   "shortcuts.home": "Centrer la caméra sur le monde natal",
-  "shortcuts.double_click": "Ouvrir le système (ou colonie unique)",
+  "shortcuts.left_click": "Ouvrir la vue du système ou la flotte",
   "shortcuts.right_click": "Annuler le mode actif / désélectionner"
 }

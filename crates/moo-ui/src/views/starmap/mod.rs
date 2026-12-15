@@ -11,9 +11,8 @@ use std::time::Duration;
 
 use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use moo_core::{
-    Biome, ColonyId, DiplomaticStance, EmpireId, ExplorationState, FleetId, FleetStatus,
-    GameCommand, GameEngine, GameState, ResourceDeposit, StarType, SystemId, BASE_SENSOR_RANGE,
-    JUMP_GATE_ID,
+    Biome, DiplomaticStance, EmpireId, ExplorationState, FleetId, FleetStatus, GameCommand,
+    GameEngine, GameState, ResourceDeposit, StarType, SystemId, BASE_SENSOR_RANGE, JUMP_GATE_ID,
 };
 
 use crate::{i18n::I18n, responsive::UiLayout, sprites::SpriteAtlas};
@@ -33,7 +32,6 @@ pub fn draw_starmap(
     selected: &mut Option<SystemId>,
     selected_fleet: &mut Option<FleetId>,
     open_system_view: &mut Option<SystemId>,
-    open_colony: &mut Option<ColonyId>,
     open_fleet_view: &mut Option<FleetId>,
     map_hotkeys_enabled: bool,
 ) -> Option<GameCommand> {
@@ -181,27 +179,8 @@ pub fn draw_starmap(
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
 
-    // Doppelklick auf einen erkundeten Stern öffnet direkt System-Ansicht (bei genau einer eigenen Kolonie direkt Planeten-Screen) (M137).
-    if response.double_clicked() && selected_fleet.is_none() {
-        if let Some(click_pos) = response.interact_pointer_pos() {
-            if let Some(sys_id) = pick_system(state, camera, rect, click_pos, click_radius) {
-                *selected = Some(sys_id);
-                if state.is_explored(sys_id) {
-                    *open_system_view = Some(sys_id);
-                    let player_cols: Vec<ColonyId> = state
-                        .colonies
-                        .iter()
-                        .filter(|c| c.system_id == sys_id && c.owner == state.empire.id)
-                        .map(|c| c.id)
-                        .collect();
-                    if player_cols.len() == 1 {
-                        *open_colony = Some(player_cols[0]);
-                    }
-                }
-            }
-        }
-    } else if response.clicked() {
-        // Einfachklick: im Zielwahl-Modus Flotte schicken, sonst Flotten-Icon öffnen oder Stern selektieren.
+    // Klick-Interaktion: im Zielwahl-Modus Flotte schicken, sonst Flotten-Icon oder System öffnen.
+    if response.clicked() {
         if let Some(click_pos) = response.interact_pointer_pos() {
             if let Some(fleet_id) = *selected_fleet {
                 let clicked_sys = pick_system(state, camera, rect, click_pos, click_radius);
@@ -221,6 +200,11 @@ pub fn draw_starmap(
             } else {
                 let clicked_sys = pick_system(state, camera, rect, click_pos, click_radius);
                 *selected = clicked_sys;
+                if let Some(sys_id) = clicked_sys {
+                    if state.is_explored(sys_id) {
+                        *open_system_view = Some(sys_id);
+                    }
+                }
             }
         }
     }

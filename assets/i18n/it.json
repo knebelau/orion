@@ -1544,6 +1544,6 @@
   "shortcuts.wasd": "Sposta la mappa galattica",
   "shortcuts.zoom": "Ingrandisci / rimpicciolisci",
   "shortcuts.home": "Centra telecamera sul pianeta natale",
-  "shortcuts.double_click": "Apri vista sistema (o colonia unica)",
+  "shortcuts.left_click": "Apri vista sistema o flotta",
   "shortcuts.right_click": "Annulla modalità attiva / deseleziona"
 }

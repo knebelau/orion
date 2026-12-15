@@ -1544,6 +1544,6 @@
   "shortcuts.wasd": "Mover o mapa galáctico",
   "shortcuts.zoom": "Aproximar / afastar",
   "shortcuts.home": "Centralizar câmera no planeta natal",
-  "shortcuts.double_click": "Abrir sistema (ou colônia única)",
+  "shortcuts.left_click": "Abrir vista do sistema ou frota",
   "shortcuts.right_click": "Cancelar modo ativo / limpar seleção"
 }

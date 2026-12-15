@@ -1544,6 +1544,6 @@
   "shortcuts.wasd": "Galaxiekarte verschieben",
   "shortcuts.zoom": "Hinein- / Herauszoomen",
   "shortcuts.home": "Kamera sanft auf Heimatwelt zentrieren",
-  "shortcuts.double_click": "System-Ansicht (oder einzige Kolonie) direkt öffnen",
+  "shortcuts.left_click": "System-Ansicht oder Flotte öffnen",
   "shortcuts.right_click": "Aktiven Modus abbrechen / Auswahl aufheben"
 }

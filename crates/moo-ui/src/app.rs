@@ -1397,7 +1397,6 @@ impl eframe::App for OrionApp {
                     &mut self.selected_system,
                     &mut self.selected_fleet,
                     &mut self.open_system_view,
-                    &mut self.open_colony,
                     &mut self.open_fleet_view,
                     map_hotkeys_enabled,
                 );
