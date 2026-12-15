@@ -1713,3 +1713,16 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
   - **Farbenblind-Modus:** Toggle in den Einstellungen, der zusätzlich zu Rot/Grün-Indikatoren eindeutige Symbole (`+`/`−`, Dreieck/Kreis/Kreuz) und kontraststarke Alternativfarben (z. B. Blau/Orange) aktiviert.
   - Alle neuen Einstellungs-Labels in `assets/i18n/{de,en,es,fr,it,pt}.json`.
 - **Akzeptanzkriterium:** Alle vier Optionen (CRT-Filter, UI-Skalierung, Farbenblind-Modus, System-Animationen) wirken sofort ohne Neustart, überleben einen Browser-Reload und halten die Framerate in WASM stabil (`cargo check --target wasm32-unknown-unknown` & `trunk build --release` grün).
+
+---
+
+## [ ] M141: Entschlackte & übersichtlichere Schiffs- und Flottenansicht (UX-Redesign)
+**Status:** Offen (ToDo)
+**Ziel:** Die Schiffs- und Flottenübersicht (`views/fleet_view.rs`) deutlich aufräumen, visuell vereinfachen und intuitiver bedienbar machen.
+
+- **UI (`crates/moo-ui`):**
+  - **Weniger visuelle Überladung:** Kacheln und Detail-Panel entschlacken – Fokus auf das Wesentliche (Schiffs-Sprite, Name/Klasse, System/Status, HP & Kampfwert), statt alle Einzelwerte, Filter, Badges und Aktionen gleichzeitig auf engem Raum zu stapeln.
+  - **Klare Hierarchie & Gruppierung:** Saubere Trennung zwischen Flotten-Ebene (Ort, Bewegung, Auto-Erkunden, Warten, Sprung ins System) und Schiffs-Details (Bewaffnung/Subsysteme einklappbar oder kompakt als Tooltip/Tab).
+  - **Vereinfachte Bedienung:** Filter-, Sortier- und Mehrfachauswahl-Steuerung reduzieren bzw. klarer strukturieren, damit man Schiffe und Flotten auf einen Blick findet und mit 1–2 Klicks steuert.
+  - **Konsistenz:** Prüfen, ob sich die Überschneidung zwischen Flotten-Inspektor (`fleet_view.rs`) und Imperium→Flotten-Tab (`empire_screens/mod.rs`) sinnvoll vereinheitlichen lässt.
+- **Akzeptanzkriterium:** Die Schiffsansicht wirkt auf Desktop und Mobile sofort erfassbar, ohne Textwände oder überladene Button-Leisten; alle Kernaktionen (Bewegen, Warten, Auto-Erkunden, Zum System springen, Teilen/Zusammenlegen, Verschrotten) bleiben schnell erreichbar.
