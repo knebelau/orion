@@ -308,7 +308,7 @@ mod tests {
             .empire
             .research
             .unlock_external(TechId("fusion_power".to_string()));
-        state.empire.credits = 1500;
+        state.empire.credits = 2500;
         let ron = ron::to_string(&state).expect("Ser");
         engine
             .execute(GameCommand::LoadGame {
@@ -318,7 +318,7 @@ mod tests {
 
         let base_income = engine.empire_income();
 
-        // Stufe 1 starten (3 Runden)
+        // Stufe 1 starten (7 Runden)
         engine
             .execute(GameCommand::StartMegastructure {
                 system_id: home_sys,
@@ -326,7 +326,7 @@ mod tests {
             })
             .expect("Start Dyson");
 
-        for _ in 0..3 {
+        for _ in 0..7 {
             while let Some(ev) = engine.state().pending_events.first().cloned() {
                 engine
                     .execute(GameCommand::ResolveEvent {
@@ -347,7 +347,7 @@ mod tests {
             1
         );
 
-        // Stufe 2 (Strukturrahmen) ausbauen (4 Runden -> +25 Cr, +5 RP)
+        // Stufe 2 (Strukturrahmen) ausbauen (9 Runden -> +25 Cr, +5 RP)
         engine
             .execute(GameCommand::UpgradeMegastructure {
                 system_id: home_sys,
@@ -355,7 +355,7 @@ mod tests {
             .expect("Upgrade Stage 2");
 
         let mut completed_s2 = false;
-        for _ in 0..4 {
+        for _ in 0..9 {
             while let Some(ev) = engine.state().pending_events.first().cloned() {
                 engine
                     .execute(GameCommand::ResolveEvent {
@@ -407,7 +407,7 @@ mod tests {
         st.empire
             .research
             .unlock_external(TechId("nuclear_drive".to_string()));
-        st.empire.credits = 1000;
+        st.empire.credits = 1500;
         st.explored_systems.insert(uncolonized_sys);
         st.fleets[0].status = FleetStatus::Orbiting(uncolonized_sys);
         let ron = ron::to_string(&st).expect("ser");
@@ -434,7 +434,8 @@ mod tests {
             })
             .expect("start jump gate");
 
-        for _ in 0..2 {
+        // Orbital-Habitat (5 Runden) & Sprungtor-Netzwerk (6 Runden) fertigstellen
+        for _ in 0..6 {
             while let Some(ev) = engine.state().pending_events.first().cloned() {
                 engine
                     .execute(GameCommand::ResolveEvent {
@@ -492,7 +493,7 @@ mod tests {
         st.empire
             .research
             .unlock_external(TechId("megastructure_engineering".to_string()));
-        st.empire.credits = 1000;
+        st.empire.credits = 1500;
         st.galaxy.systems[1].hazard = Some(SystemHazard::BlackHole);
         st.explored_systems.insert(other_sys);
         st.fleets[0].status = crate::FleetStatus::Orbiting(home_sys);

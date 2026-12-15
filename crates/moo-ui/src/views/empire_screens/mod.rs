@@ -388,6 +388,22 @@ fn draw_fleets_tab(
                                         if ui.button(i18n.t("system.fleet.move")).clicked() {
                                             pick_fleet = Some((sys_id, fleet.id));
                                         }
+                                        let is_standby = state.is_fleet_standby(fleet.id);
+                                        let standby_txt = if is_standby {
+                                            RichText::new(i18n.t("system.fleet.standby_active"))
+                                                .color(Color32::from_rgb(135, 205, 255))
+                                        } else {
+                                            RichText::new(i18n.t("system.fleet.standby"))
+                                        };
+                                        if ui
+                                            .button(standby_txt)
+                                            .on_hover_text(i18n.t("system.fleet.standby_hint"))
+                                            .clicked()
+                                        {
+                                            command = Some(GameCommand::ToggleFleetStandby {
+                                                fleet_id: fleet.id,
+                                            });
+                                        }
                                         let is_auto = state.is_auto_exploring(fleet.id);
                                         let auto_txt = if is_auto {
                                             RichText::new(i18n.t("system.fleet.auto_explore_active"))

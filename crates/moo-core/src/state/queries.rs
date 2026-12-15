@@ -237,6 +237,12 @@ impl GameState {
         self.auto_explore_fleets.contains(&fleet_id)
     }
 
+    /// Prüft, ob eine Flotte im Wartestatus (Standby) ist und bei Rundenhinweisen übersprungen wird.
+    #[must_use]
+    pub fn is_fleet_standby(&self, fleet_id: FleetId) -> bool {
+        self.standby_fleets.contains(&fleet_id)
+    }
+
     /// Liefert eine Flotte anhand ihrer `FleetId`.
     #[must_use]
     pub fn fleet(&self, fleet_id: FleetId) -> Option<&Fleet> {

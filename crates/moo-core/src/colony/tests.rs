@@ -329,7 +329,7 @@ fn terraforming_upgrades_planet_biome_and_increases_max_population() {
         .research
         .unlocked_techs
         .insert(TechId(TERRAFORM_TECH_ID.to_string()));
-    state.empire.credits = 500;
+    state.empire.credits = 1500;
     let serialized = ron::to_string(&state).expect("Serialize");
     engine
         .execute(GameCommand::LoadGame {

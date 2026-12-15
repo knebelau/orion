@@ -153,6 +153,8 @@ pub struct GameState {
     #[serde(default)]
     pub auto_explore_fleets: BTreeSet<FleetId>,
     #[serde(default)]
+    pub standby_fleets: BTreeSet<FleetId>,
+    #[serde(default)]
     pub fleet_routes: BTreeMap<FleetId, Vec<SystemId>>,
     #[serde(default)]
     pub history: Vec<TurnSnapshot>,
@@ -543,6 +545,7 @@ impl GameState {
             megastructures: BTreeMap::new(),
             rally_fleets: BTreeSet::new(),
             auto_explore_fleets: BTreeSet::new(),
+            standby_fleets: BTreeSet::new(),
             fleet_routes: BTreeMap::new(),
             history: Vec::new(),
             territory_history: Vec::new(),

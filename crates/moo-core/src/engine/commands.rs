@@ -462,10 +462,11 @@ impl GameEngine {
                         "Benötigt Technologie 'Ökopolis-Ausbau'.".to_string(),
                     ));
                 }
-                if self.state.empire.credits < 250 {
-                    return Err(GameError::InvalidCommand(
-                        "Ökopolis-Ausbau kostet 250 Credits.".to_string(),
-                    ));
+                if self.state.empire.credits < crate::ECOPOLIS_UPGRADE_COST {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Ökopolis-Ausbau kostet {} Credits.",
+                        crate::ECOPOLIS_UPGRADE_COST
+                    )));
                 }
                 let player_id = self.state.empire.id;
                 let Some(col) = self
@@ -485,7 +486,7 @@ impl GameEngine {
                 }
                 col.is_ecopolis = true;
                 col.max_population = col.max_population.saturating_add(8);
-                self.state.empire.credits -= 250;
+                self.state.empire.credits -= crate::ECOPOLIS_UPGRADE_COST;
                 Ok(vec![GameEvent::ColonyUpgradedToEcopolis { colony_id }])
             }
             GameCommand::SynthesizeGaia { colony_id } => {
@@ -499,10 +500,11 @@ impl GameEngine {
                         "Benötigt Technologie 'Gaia-Synthese'.".to_string(),
                     ));
                 }
-                if self.state.empire.credits < 200 {
-                    return Err(GameError::InvalidCommand(
-                        "Gaia-Synthese kostet 200 Credits.".to_string(),
-                    ));
+                if self.state.empire.credits < crate::GAIA_SYNTHESIS_COST {
+                    return Err(GameError::InvalidCommand(format!(
+                        "Gaia-Synthese kostet {} Credits.",
+                        crate::GAIA_SYNTHESIS_COST
+                    )));
                 }
                 let player_id = self.state.empire.id;
                 let Some(planet_id) = self
@@ -527,7 +529,7 @@ impl GameEngine {
                 if let Some(col) = self.state.colonies.iter_mut().find(|c| c.id == colony_id) {
                     col.max_population = col.max_population.saturating_add(4);
                 }
-                self.state.empire.credits -= 200;
+                self.state.empire.credits -= crate::GAIA_SYNTHESIS_COST;
                 Ok(vec![GameEvent::PlanetTerraformed {
                     colony_id,
                     planet_id,
@@ -805,6 +807,7 @@ impl GameEngine {
             } => self.set_rally_point(colony_id, target_system),
             GameCommand::QueueTerraform { colony_id } => self.queue_terraform(colony_id),
             GameCommand::ToggleAutoExplore { fleet_id } => self.toggle_auto_explore(fleet_id),
+            GameCommand::ToggleFleetStandby { fleet_id } => self.toggle_fleet_standby(fleet_id),
             GameCommand::EndTurn => self.end_turn(),
         }
     }

@@ -54,7 +54,11 @@ pub const BUYOUT_COST_PER_PROD: i32 = 3;
 /// Produktionskosten für den Bau einer Frachter-Flottille (+5 Frachter).
 pub const FREIGHTER_BUILD_COST: i32 = 30;
 /// Produktionskosten für eine Terraforming-Stufe (M43).
-pub const TERRAFORM_BUILD_COST: i32 = 80;
+pub const TERRAFORM_BUILD_COST: i32 = 260;
+/// Credits-Kosten für den Ökopolis-Ausbau (+8 Max-Pop).
+pub const ECOPOLIS_UPGRADE_COST: i32 = 1200;
+/// Credits-Kosten für die Gaia-Synthese.
+pub const GAIA_SYNTHESIS_COST: i32 = 1000;
 /// Technologie-ID zum Freischalten von Planeten-Terraforming (M43).
 pub const TERRAFORM_TECH_ID: &str = "planetary_terraforming";
 /// Anzahl der Frachter, die ein Frachter-Bauauftrag liefert.

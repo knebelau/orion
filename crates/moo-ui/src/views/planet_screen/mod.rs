@@ -380,7 +380,10 @@ pub fn draw_planet_screen(
                     {
                         ui.separator();
                         if ui
-                            .add_enabled(cr >= 250, egui::Button::new(i18n.t("planet_screen.ecopolis_btn")).small())
+                            .add_enabled(
+                                cr >= moo_core::ECOPOLIS_UPGRADE_COST,
+                                egui::Button::new(i18n.t("planet_screen.ecopolis_btn")).small(),
+                            )
                             .clicked()
                         {
                             command = Some(GameCommand::UpgradeToEcopolis {
@@ -393,7 +396,10 @@ pub fn draw_planet_screen(
                     {
                         ui.separator();
                         if ui
-                            .add_enabled(cr >= 200, egui::Button::new(i18n.t("planet_screen.gaia_btn")).small())
+                            .add_enabled(
+                                cr >= moo_core::GAIA_SYNTHESIS_COST,
+                                egui::Button::new(i18n.t("planet_screen.gaia_btn")).small(),
+                            )
                             .clicked()
                         {
                             command = Some(GameCommand::SynthesizeGaia {

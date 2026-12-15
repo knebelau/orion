@@ -489,6 +489,7 @@ impl EventLog {
                 | GameEvent::RallyPointUpdated { .. }
                 | GameEvent::TerraformQueued { .. }
                 | GameEvent::AutoExploreToggled { .. }
+                | GameEvent::FleetStandbyToggled { .. }
                 | GameEvent::TradeRouteCreated { .. }
                 | GameEvent::TradeRouteCancelled { .. }
                 | GameEvent::TradeEscortAssigned { .. }

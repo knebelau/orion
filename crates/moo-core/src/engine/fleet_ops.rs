@@ -115,6 +115,7 @@ impl GameEngine {
         }
         if empire_id == self.state.empire.id {
             self.state.auto_explore_fleets.remove(&fleet_id);
+            self.state.standby_fleets.remove(&fleet_id);
         }
 
         Ok(vec![GameEvent::FleetDeparted {
@@ -149,6 +150,7 @@ impl GameEngine {
         }
 
         let is_orbiting = fleet.orbiting_system().is_some();
+        self.state.standby_fleets.remove(&fleet_id);
         self.state.auto_explore_fleets.insert(fleet_id);
         let mut events = vec![GameEvent::AutoExploreToggled {
             fleet_id,
@@ -159,6 +161,40 @@ impl GameEngine {
             self.dispatch_auto_explore_fleet(fleet_id, &mut events);
         }
         Ok(events)
+    }
+
+    /// Schaltet den Wartestatus (Standby) einer eigenen Flotte um.
+    /// Im Wartestatus wird die Flotte nicht mehr als untätige/bereite Flotte gemeldet.
+    pub(super) fn toggle_fleet_standby(
+        &mut self,
+        fleet_id: FleetId,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let player_id = self.state.empire.id;
+        let exists = self
+            .state
+            .fleets
+            .iter()
+            .any(|f| f.id == fleet_id && f.owner == player_id);
+        if !exists {
+            return Err(GameError::InvalidCommand(format!(
+                "Eigene Flotte {:?} nicht gefunden.",
+                fleet_id
+            )));
+        }
+
+        if self.state.standby_fleets.remove(&fleet_id) {
+            return Ok(vec![GameEvent::FleetStandbyToggled {
+                fleet_id,
+                enabled: false,
+            }]);
+        }
+
+        self.state.auto_explore_fleets.remove(&fleet_id);
+        self.state.standby_fleets.insert(fleet_id);
+        Ok(vec![GameEvent::FleetStandbyToggled {
+            fleet_id,
+            enabled: true,
+        }])
     }
 
     /// Wählt für eine orbitierende Auto-Explore-Flotte deterministisch das nächste sichere `Detected`-Ziel
@@ -342,6 +378,12 @@ impl GameEngine {
         let player_id = self.state.empire.id;
         // Zerstörte oder nicht mehr eigene Flotten bereinigen.
         self.state.auto_explore_fleets.retain(|fid| {
+            self.state
+                .fleets
+                .iter()
+                .any(|f| f.id == *fid && f.owner == player_id)
+        });
+        self.state.standby_fleets.retain(|fid| {
             self.state
                 .fleets
                 .iter()

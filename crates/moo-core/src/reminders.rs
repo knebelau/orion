@@ -134,13 +134,14 @@ pub fn collect_turn_reminders(
         });
     }
 
-    // 4. Eigene untätige Flotten im Orbit (ohne Auto-Erkunden)
+    // 4. Eigene untätige Flotten im Orbit (ohne Auto-Erkunden und ohne Wartestatus)
     let mut idle_fleets: Vec<_> = state
         .fleets
         .iter()
         .filter(|f| {
             f.owner == player_id
                 && !state.auto_explore_fleets.contains(&f.id)
+                && !state.standby_fleets.contains(&f.id)
                 && !f.ships.is_empty()
                 && matches!(f.status, FleetStatus::Orbiting(_))
         })
@@ -357,5 +358,61 @@ mod tests {
         let json = serde_json::to_string(&logs).expect("serialize");
         let restored: Vec<TurnLogEvent> = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(logs, restored);
+    }
+
+    #[test]
+    fn fleet_standby_hides_idle_reminder_and_survives_save_load() {
+        let mut engine = GameEngine::new(42).expect("engine");
+        let player_id = engine.state().empire.id;
+        let fleet_ids: Vec<FleetId> = engine
+            .state()
+            .fleets
+            .iter()
+            .filter(|f| f.owner == player_id)
+            .map(|f| f.id)
+            .collect();
+        assert!(!fleet_ids.is_empty());
+
+        // Alle eigenen Flotten in Wartestatus setzen -> kein IdleFleet-Hinweis mehr
+        for &fid in &fleet_ids {
+            let evs = engine
+                .execute(GameCommand::ToggleFleetStandby { fleet_id: fid })
+                .expect("enable standby");
+            assert!(evs.contains(&GameEvent::FleetStandbyToggled {
+                fleet_id: fid,
+                enabled: true,
+            }));
+            assert!(engine.state().is_fleet_standby(fid));
+        }
+
+        let reminders = collect_turn_reminders(engine.state(), engine.db(), player_id);
+        assert!(
+            !reminders
+                .iter()
+                .any(|r| matches!(r.kind, TurnReminderKind::IdleFleet { .. })),
+            "standby fleets must not trigger IdleFleet reminders"
+        );
+
+        // Save/Load-Roundtrip erhält den Wartestatus
+        let saved = engine.state().to_json().expect("save");
+        let loaded = GameState::from_json(&saved).expect("load");
+        for &fid in &fleet_ids {
+            assert!(loaded.is_fleet_standby(fid));
+        }
+
+        // Wartestatus bei der ersten Flotte wieder aufheben -> Hinweis erscheint wieder
+        let first = fleet_ids[0];
+        let evs = engine
+            .execute(GameCommand::ToggleFleetStandby { fleet_id: first })
+            .expect("disable standby");
+        assert!(evs.contains(&GameEvent::FleetStandbyToggled {
+            fleet_id: first,
+            enabled: false,
+        }));
+        assert!(!engine.state().is_fleet_standby(first));
+        let reminders_after = collect_turn_reminders(engine.state(), engine.db(), player_id);
+        assert!(reminders_after
+            .iter()
+            .any(|r| matches!(r.kind, TurnReminderKind::IdleFleet { fleet_id, .. } if fleet_id == first)));
     }
 }

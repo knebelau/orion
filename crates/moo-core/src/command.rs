@@ -318,6 +318,8 @@ pub enum GameCommand {
     QueueTerraform { colony_id: ColonyId },
     /// Schaltet den Auto-Erkunden-Modus einer eigenen Flotte um (M55).
     ToggleAutoExplore { fleet_id: FleetId },
+    /// Schaltet den Wartestatus (Standby) einer eigenen Flotte um (blendet Bereit-Hinweise aus).
+    ToggleFleetStandby { fleet_id: FleetId },
     /// Erforscht die nächste Stufe einer wiederholbaren Endgame-Technologie (M86).
     ResearchRepeatable { tech: RepeatableTech },
     /// Benennt ein erforschtes Sternensystem um (M94).
@@ -625,6 +627,8 @@ pub enum GameEvent {
     },
     /// Der Auto-Erkunden-Modus einer Flotte wurde umgeschaltet (M55).
     AutoExploreToggled { fleet_id: FleetId, enabled: bool },
+    /// Der Wartestatus (Standby) einer Flotte wurde umgeschaltet.
+    FleetStandbyToggled { fleet_id: FleetId, enabled: bool },
     /// Eine neue interstellare Handelsroute wurde eingerichtet (M63).
     TradeRouteCreated {
         route_id: TradeRouteId,

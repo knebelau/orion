@@ -504,7 +504,7 @@ fn ecopolis_and_gaia_synthesis_upgrade_colony_permanently() {
     st.empire
         .research
         .unlock_external(TechId("gaia_synthesis".to_string()));
-    st.empire.credits = 600;
+    st.empire.credits = 3000;
     let ron = ron::to_string(&st).expect("ser");
     engine
         .execute(GameCommand::LoadGame {

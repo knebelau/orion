@@ -8,32 +8,32 @@
       {
         "stage": 1,
         "name": "Fundament (Site)",
-        "cost_credits": 120,
-        "build_turns": 3,
+        "cost_credits": 450,
+        "build_turns": 7,
         "credits_per_turn": 0,
         "research_per_turn": 0
       },
       {
         "stage": 2,
         "name": "Strukturrahmen",
-        "cost_credits": 200,
-        "build_turns": 4,
+        "cost_credits": 750,
+        "build_turns": 9,
         "credits_per_turn": 25,
         "research_per_turn": 5
       },
       {
         "stage": 3,
         "name": "Teil-Sphäre",
-        "cost_credits": 320,
-        "build_turns": 5,
+        "cost_credits": 1150,
+        "build_turns": 10,
         "credits_per_turn": 65,
         "research_per_turn": 15
       },
       {
         "stage": 4,
         "name": "Vollständige Dyson-Sphäre",
-        "cost_credits": 500,
-        "build_turns": 6,
+        "cost_credits": 1550,
+        "build_turns": 12,
         "credits_per_turn": 150,
         "research_per_turn": 35
       }
@@ -48,24 +48,24 @@
       {
         "stage": 1,
         "name": "Ring-Rahmen",
-        "cost_credits": 140,
-        "build_turns": 3,
+        "cost_credits": 550,
+        "build_turns": 8,
         "credits_per_turn": 45,
         "research_per_turn": 20
       },
       {
         "stage": 2,
         "name": "Biosphären-Segment",
-        "cost_credits": 240,
-        "build_turns": 4,
+        "cost_credits": 1050,
+        "build_turns": 10,
         "credits_per_turn": 110,
         "research_per_turn": 45
       },
       {
         "stage": 3,
         "name": "Vollendeter Ring-Sektor",
-        "cost_credits": 380,
-        "build_turns": 5,
+        "cost_credits": 1600,
+        "build_turns": 12,
         "credits_per_turn": 180,
         "research_per_turn": 75
       }
@@ -80,24 +80,24 @@
       {
         "stage": 1,
         "name": "Sensorknoten",
-        "cost_credits": 110,
-        "build_turns": 3,
+        "cost_credits": 450,
+        "build_turns": 7,
         "credits_per_turn": 0,
         "research_per_turn": 35
       },
       {
         "stage": 2,
         "name": "Quanten-Kern",
-        "cost_credits": 190,
-        "build_turns": 4,
+        "cost_credits": 850,
+        "build_turns": 9,
         "credits_per_turn": 0,
         "research_per_turn": 75
       },
       {
         "stage": 3,
         "name": "Galaktischer Denk-Nexus",
-        "cost_credits": 300,
-        "build_turns": 5,
+        "cost_credits": 1300,
+        "build_turns": 11,
         "credits_per_turn": 0,
         "research_per_turn": 130
       }
@@ -112,16 +112,16 @@
       {
         "stage": 1,
         "name": "Sprungtor-Anker",
-        "cost_credits": 100,
-        "build_turns": 2,
+        "cost_credits": 400,
+        "build_turns": 6,
         "credits_per_turn": 15,
         "research_per_turn": 10
       },
       {
         "stage": 2,
         "name": "Hyperraum-Relais",
-        "cost_credits": 180,
-        "build_turns": 3,
+        "cost_credits": 650,
+        "build_turns": 7,
         "credits_per_turn": 35,
         "research_per_turn": 20
       }
@@ -136,16 +136,16 @@
       {
         "stage": 1,
         "name": "Habitat-Modul",
-        "cost_credits": 80,
-        "build_turns": 2,
+        "cost_credits": 300,
+        "build_turns": 5,
         "credits_per_turn": 18,
         "research_per_turn": 12
       },
       {
         "stage": 2,
         "name": "Erweiterte Orbital-Arko",
-        "cost_credits": 140,
-        "build_turns": 3,
+        "cost_credits": 500,
+        "build_turns": 7,
         "credits_per_turn": 40,
         "research_per_turn": 25
       }
@@ -160,24 +160,24 @@
       {
         "stage": 1,
         "name": "Extraktions-Pylonen",
-        "cost_credits": 160,
-        "build_turns": 3,
+        "cost_credits": 600,
+        "build_turns": 8,
         "credits_per_turn": 35,
         "research_per_turn": 15
       },
       {
         "stage": 2,
         "name": "Akkretions-Ring",
-        "cost_credits": 280,
-        "build_turns": 4,
+        "cost_credits": 1150,
+        "build_turns": 10,
         "credits_per_turn": 85,
         "research_per_turn": 35
       },
       {
         "stage": 3,
         "name": "Vollständiger Materie-Dekompressor",
-        "cost_credits": 420,
-        "build_turns": 5,
+        "cost_credits": 1650,
+        "build_turns": 12,
         "credits_per_turn": 150,
         "research_per_turn": 65
       }

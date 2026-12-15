@@ -29,6 +29,7 @@ struct ShipEntry<'a> {
     is_player: bool,
     is_orbiting: bool,
     is_auto_explore: bool,
+    is_standby: bool,
     system_id: Option<SystemId>,
     location_badge: String,
     hull_name: String,
@@ -101,6 +102,7 @@ pub fn draw_fleet_view(
 
         let is_orbiting = fleet.orbiting_system().is_some();
         let is_auto = state.is_auto_exploring(fleet.id);
+        let is_standby = state.is_fleet_standby(fleet.id);
         let (sys_opt, loc_badge) = match fleet.status {
             FleetStatus::Orbiting(sys_id) => {
                 let sys_name = state
@@ -145,6 +147,7 @@ pub fn draw_fleet_view(
                 is_player: own,
                 is_orbiting,
                 is_auto_explore: is_auto,
+                is_standby,
                 system_id: sys_opt,
                 location_badge: loc_badge.clone(),
                 hull_name,
@@ -179,7 +182,7 @@ pub fn draw_fleet_view(
                 current_system_id.is_none_or(|cid| e.system_id == Some(cid) && e.is_orbiting)
             }
             FleetGridFilter::InTransit => !e.is_orbiting,
-            FleetGridFilter::Idle => e.is_orbiting && !e.is_auto_explore,
+            FleetGridFilter::Idle => e.is_orbiting && !e.is_auto_explore && !e.is_standby,
         })
         .map(|(i, _)| i)
         .collect();
@@ -764,6 +767,22 @@ fn draw_detail_panel(
                 .clicked()
             {
                 cmd = Some(GameCommand::ToggleAutoExplore {
+                    fleet_id: primary.fleet_id,
+                });
+            }
+
+            let standby_label = if primary.is_standby {
+                RichText::new(i18n.t("system.fleet.standby_active"))
+                    .color(Color32::from_rgb(135, 205, 255))
+            } else {
+                RichText::new(i18n.t("system.fleet.standby"))
+            };
+            if ui
+                .add(egui::Button::new(standby_label).selected(primary.is_standby))
+                .on_hover_text(i18n.t("system.fleet.standby_hint"))
+                .clicked()
+            {
+                cmd = Some(GameCommand::ToggleFleetStandby {
                     fleet_id: primary.fleet_id,
                 });
             }
