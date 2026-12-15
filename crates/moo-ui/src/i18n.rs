@@ -927,7 +927,7 @@ mod tests {
 
             // 2. Alle bekannten UI-Symbole aus dem Rust-Code prüfen
             for ch in [
-                '•', '↔', '−', '∞', '⌖', '⏭', '▶', '◀', '★', '⚠', '⚡', '×', '·', '–', '—', 'Ø',
+                '•', '↔', '−', '∞', '⌖', '⏮', '⏭', '▶', '◀', '★', '⚠', '⚡', '×', '·', '–', '—', 'Ø',
             ] {
                 if checked.insert(ch) {
                     let galley = fonts.layout_no_wrap(

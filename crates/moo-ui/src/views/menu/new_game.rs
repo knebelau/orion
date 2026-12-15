@@ -32,9 +32,12 @@ fn draw_galaxy_settings_card(
     i18n: &I18n,
     setup: &mut NewGameSetupState,
     ui_time: f64,
-) {
+    min_content_h: Option<f32>,
+) -> f32 {
+    let mut natural_h = 0.0_f32;
     setup_section_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
+        let start_y = ui.cursor().top();
         ui.label(
             RichText::new(i18n.t("setup.section.galaxy"))
                 .strong()
@@ -181,27 +184,6 @@ fn draw_galaxy_settings_card(
         ));
 
         setup_option_divider(ui);
-        // Endgame-Krise & Hyperraum
-        ui.label(RichText::new(i18n.t("setup.crisis_strength")).strong());
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            for cs in moo_core::CrisisStrength::ALL {
-                let k = format!("setup.crisis.{}", cs.key());
-                if ui
-                    .selectable_label(setup.crisis_strength == cs, i18n.t(&k))
-                    .clicked()
-                {
-                    setup.crisis_strength = cs;
-                }
-            }
-        });
-        ui.add_space(4.0);
-        ui.checkbox(&mut setup.hyperlane_mode, i18n.t("setup.hyperlane_mode"));
-        ui.add_space(3.0);
-        ui.checkbox(&mut setup.allow_turn_undo, i18n.t("setup.allow_turn_undo"))
-            .on_hover_text(i18n.t("setup.allow_turn_undo_hint"));
-
-        setup_option_divider(ui);
         // Seed-Auswahl
         ui.label(RichText::new(i18n.t("setup.seed")).strong());
         ui.add_space(4.0);
@@ -218,7 +200,48 @@ fn draw_galaxy_settings_card(
                 }
             }
         });
+
+        natural_h = ui.cursor().top() - start_y;
+        if let Some(target_h) = min_content_h {
+            if target_h > natural_h {
+                ui.add_space(target_h - natural_h);
+            }
+        }
     });
+    natural_h
+}
+
+/// Kompakte Optionsleiste über die volle Breite unterhalb der beiden Hauptkarten.
+fn draw_match_options_bar(ui: &mut egui::Ui, i18n: &I18n, setup: &mut NewGameSetupState) {
+    egui::Frame::NONE
+        .fill(Color32::from_rgba_unmultiplied(18, 26, 44, 225))
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            Color32::from_rgba_unmultiplied(85, 130, 185, 75),
+        ))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.label(RichText::new(i18n.t("setup.crisis_strength")).strong());
+                for cs in moo_core::CrisisStrength::ALL {
+                    let k = format!("setup.crisis.{}", cs.key());
+                    if ui
+                        .selectable_label(setup.crisis_strength == cs, i18n.t(&k))
+                        .clicked()
+                    {
+                        setup.crisis_strength = cs;
+                    }
+                }
+                ui.separator();
+                ui.checkbox(&mut setup.hyperlane_mode, i18n.t("setup.hyperlane_mode"));
+                ui.separator();
+                ui.checkbox(&mut setup.allow_turn_undo, i18n.t("setup.allow_turn_undo"))
+                    .on_hover_text(i18n.t("setup.allow_turn_undo_hint"));
+            });
+        });
 }
 
 fn draw_empire_settings_card(
@@ -227,9 +250,12 @@ fn draw_empire_settings_card(
     sprites: &SpriteAtlas,
     i18n: &I18n,
     setup: &mut NewGameSetupState,
-) {
+    min_content_h: Option<f32>,
+) -> f32 {
+    let mut natural_h = 0.0_f32;
     setup_section_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
+        let start_y = ui.cursor().top();
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(i18n.t("setup.section.empire"))
@@ -519,7 +545,15 @@ fn draw_empire_settings_card(
         let (_, ethic_desc_key) = ethic_i18n_keys(setup.ethic);
         ui.add_space(2.0);
         ui.weak(i18n.t(ethic_desc_key));
+
+        natural_h = ui.cursor().top() - start_y;
+        if let Some(target_h) = min_content_h {
+            if target_h > natural_h {
+                ui.add_space(target_h - natural_h);
+            }
+        }
     });
+    natural_h
 }
 
 /// Zeichnet die „Neues Spiel“-Konfigurationsmaske (`AppScreen::NewGameSetup`, M124: 2-Spalten-Dashboard).
@@ -606,26 +640,48 @@ pub fn draw_new_game_setup(
 
                                 // 2-Spalten-Dashboard (Desktop) oder gestapelt (Mobile)
                                 if two_columns {
+                                    let col_h_id = egui::Id::new("new_game_setup_col_heights");
+                                    let (prev_left_h, prev_right_h): (f32, f32) = ui
+                                        .ctx()
+                                        .data(|d| d.get_temp::<(f32, f32)>(col_h_id))
+                                        .unwrap_or((0.0, 0.0));
+                                    let target_h = prev_left_h.max(prev_right_h);
+                                    let min_h = (target_h > 0.0).then_some(target_h);
+                                    let mut left_h = 0.0_f32;
+                                    let mut right_h = 0.0_f32;
                                     ui.columns(2, |cols| {
-                                        draw_galaxy_settings_card(
+                                        left_h = draw_galaxy_settings_card(
                                             &mut cols[0],
                                             sprites,
                                             i18n,
                                             setup,
                                             ui_time,
+                                            min_h,
                                         );
-                                        draw_empire_settings_card(
+                                        right_h = draw_empire_settings_card(
                                             &mut cols[1],
                                             db,
                                             sprites,
                                             i18n,
                                             setup,
+                                            min_h,
                                         );
                                     });
-                                } else {
-                                    draw_empire_settings_card(ui, db, sprites, i18n, setup);
+                                    ui.ctx()
+                                        .data_mut(|d| d.insert_temp(col_h_id, (left_h, right_h)));
+                                    if (left_h - prev_left_h).abs() > 0.5
+                                        || (right_h - prev_right_h).abs() > 0.5
+                                    {
+                                        ui.ctx().request_repaint();
+                                    }
                                     ui.add_space(10.0);
-                                    draw_galaxy_settings_card(ui, sprites, i18n, setup, ui_time);
+                                    draw_match_options_bar(ui, i18n, setup);
+                                } else {
+                                    draw_empire_settings_card(ui, db, sprites, i18n, setup, None);
+                                    ui.add_space(10.0);
+                                    draw_galaxy_settings_card(ui, sprites, i18n, setup, ui_time, None);
+                                    ui.add_space(10.0);
+                                    draw_match_options_bar(ui, i18n, setup);
                                 }
 
                                 if let Some(err) = &setup.seed_error {

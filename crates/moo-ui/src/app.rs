@@ -743,6 +743,24 @@ impl eframe::App for OrionApp {
                 }
                 let active_reminder = non_blocking_reminders.get(self.reminder_cursor).copied();
 
+                if self.engine.state().allow_turn_undo {
+                    let can_undo = self.engine.can_undo_turn();
+                    let undo_tip = if let Some(prev_t) = self.engine.last_undo_turn() {
+                        self.i18n
+                            .tf("save.undo.btn_turn", &[("turn", &prev_t.to_string())])
+                    } else {
+                        self.i18n.t("save.undo.none_available").to_string()
+                    };
+                    if ui
+                        .add_enabled(can_undo, egui::Button::new(RichText::new("⏮").strong()))
+                        .on_hover_text(&undo_tip)
+                        .on_disabled_hover_text(undo_tip)
+                        .clicked()
+                    {
+                        undo_turn_clicked = true;
+                    }
+                }
+
                 if has_blocking {
                     let end_turn_resp = ui.add_enabled(
                         false,
@@ -945,26 +963,6 @@ impl eframe::App for OrionApp {
 
                     if ui.button(self.i18n.t("app.center")).clicked() {
                         self.camera.reset();
-                    }
-
-                    if self.engine.state().allow_turn_undo {
-                        let can_undo = self.engine.can_undo_turn();
-                        let undo_tip = if let Some(prev_t) = self.engine.last_undo_turn() {
-                            self.i18n
-                                .tf("save.undo.btn_turn", &[("turn", &prev_t.to_string())])
-                        } else {
-                            self.i18n.t("save.undo.none_available").to_string()
-                        };
-                        if ui
-                            .add_enabled(
-                                can_undo,
-                                egui::Button::new(self.i18n.t("save.undo.topbar_btn")),
-                            )
-                            .on_hover_text(undo_tip)
-                            .clicked()
-                        {
-                            undo_turn_clicked = true;
-                        }
                     }
 
                     if ui
