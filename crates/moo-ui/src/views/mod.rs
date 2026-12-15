@@ -12,6 +12,7 @@ pub mod market;
 pub mod menu;
 pub mod planet_screen;
 pub mod save_load;
+pub mod settings;
 pub mod ship_designer;
 pub mod shortcuts_help;
 pub mod starmap;

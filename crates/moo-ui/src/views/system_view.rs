@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use moo_core::{
     Biome, BuildingId, ColonyId, FleetId, GameCommand, GameEngine, PlanetSize, SystemId,
@@ -20,6 +22,7 @@ pub fn draw_system_view(
     engine: &GameEngine,
     sprites: &SpriteAtlas,
     i18n: &I18n,
+    settings: &theme::DisplaySettings,
     open_system: &mut Option<SystemId>,
     open_colony: &mut Option<ColonyId>,
     open_fleet_view: &mut Option<FleetId>,
@@ -235,9 +238,34 @@ pub fn draw_system_view(
                     );
                 }
 
-                // Zentraler Stern links: 128x128-Pixelart-Sonne (M95)
+                // Zentraler Stern links: 128x128-Pixelart-Sonne (M95) + sanft pulsierende Corona (M140)
+                let anim_time = if settings.system_animations {
+                    ui.ctx().request_repaint_after(Duration::from_millis(33));
+                    ui.ctx().input(|i| i.time)
+                } else {
+                    0.0
+                };
+                let corona_pulse = if settings.system_animations {
+                    ((anim_time * 1.45).sin() as f32) * 0.5 + 0.5
+                } else {
+                    0.5
+                };
                 let star_center = Pos2::new(rect.min.x + 76.0, rect.center().y);
                 let s_col = star_color(system.star_type);
+                let outer_corona_r = 66.0 + corona_pulse * 9.0;
+                let outer_corona_a = (16.0 + corona_pulse * 18.0) as u8;
+                let inner_corona_r = 52.0 + corona_pulse * 5.0;
+                let inner_corona_a = (32.0 + corona_pulse * 22.0) as u8;
+                painter.circle_filled(
+                    star_center,
+                    outer_corona_r,
+                    Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), outer_corona_a),
+                );
+                painter.circle_filled(
+                    star_center,
+                    inner_corona_r,
+                    Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), inner_corona_a),
+                );
                 if let Some(tex) = sprites.sun(system.star_type) {
                     let r = Rect::from_center_size(star_center, Vec2::splat(116.0));
                     painter.image(
@@ -247,16 +275,6 @@ pub fn draw_system_view(
                         Color32::WHITE,
                     );
                 } else {
-                    painter.circle_filled(
-                        star_center,
-                        68.0_f32,
-                        Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), 26),
-                    );
-                    painter.circle_filled(
-                        star_center,
-                        48.0_f32,
-                        Color32::from_rgba_unmultiplied(s_col.r(), s_col.g(), s_col.b(), 65),
-                    );
                     painter.circle_filled(star_center, 34.0_f32, s_col);
                 }
 
@@ -341,15 +359,35 @@ pub fn draw_system_view(
                     let colony = state.colony_on_planet(planet.id);
                     if let Some(col) = colony {
                         let ring_col = if col.owner == state.empire.id {
-                            theme::ACCENT_GREEN
+                            settings.positive_color()
                         } else {
-                            theme::ACCENT_RED
+                            settings.negative_color()
                         };
                         painter.circle_stroke(center, radius + 5.0, Stroke::new(2.2_f32, ring_col));
+                        if settings.colorblind_mode {
+                            let badge = if col.owner == state.empire.id {
+                                "+"
+                            } else {
+                                "x"
+                            };
+                            painter.text(
+                                Pos2::new(center.x - radius - 6.0, center.y - radius - 2.0),
+                                Align2::CENTER_CENTER,
+                                badge,
+                                FontId::monospace(11.0),
+                                ring_col,
+                            );
+                        }
 
                         // Sternenbasis-Symbol im Orbit
                         if col.buildings.contains(&starbase_id) {
-                            let sb_pos = Pos2::new(center.x + radius + 8.0, center.y - radius);
+                            let sb_bob = if settings.system_animations {
+                                ((anim_time * 1.9 + idx as f64).sin() as f32) * 2.0
+                            } else {
+                                0.0
+                            };
+                            let sb_pos =
+                                Pos2::new(center.x + radius + 8.0, center.y - radius + sb_bob);
                             painter.circle_filled(sb_pos, 5.0_f32, Color32::from_rgb(255, 215, 75));
                         }
                     }
@@ -364,6 +402,19 @@ pub fn draw_system_view(
                         );
                     } else {
                         painter.circle_filled(center, radius, biome_color(planet.biome));
+                    }
+
+                    // M140: Dezentes Planeten-Schimmern / langsame Rotations-Reflexion
+                    if settings.system_animations {
+                        let rot_phase = (anim_time * 0.55 + idx as f64 * 1.1) as f32;
+                        let shimmer_x = center.x + rot_phase.cos() * (radius * 0.42);
+                        let shimmer_y = center.y + (rot_phase * 0.5).sin() * (radius * 0.25);
+                        let shimmer_alpha = (22.0 + (rot_phase.sin() * 0.5 + 0.5) * 24.0) as u8;
+                        painter.circle_filled(
+                            Pos2::new(shimmer_x, shimmer_y),
+                            (radius * 0.34).max(3.5),
+                            Color32::from_rgba_unmultiplied(235, 245, 255, shimmer_alpha),
+                        );
                     }
 
                     // Beschriftung unter dem Planeten
@@ -454,6 +505,54 @@ pub fn draw_system_view(
                                     fleet_id: fid,
                                     planet_id: planet.id,
                                 });
+                            }
+                        }
+                    }
+                }
+
+                // M140: Leicht schwebende stationierte Flotten im System-Orbit zeichnen
+                let orbiting_fleets: Vec<_> = state
+                    .fleets
+                    .iter()
+                    .filter(|f| f.orbiting_system() == Some(system_id))
+                    .collect();
+                for (f_idx, fleet) in orbiting_fleets.iter().enumerate() {
+                    let is_own = fleet.owner == state.empire.id;
+                    let bob = if settings.system_animations {
+                        ((anim_time * 2.1 + f_idx as f64 * 1.3).sin() as f32) * 3.5
+                    } else {
+                        0.0
+                    };
+                    let fx = (rect.min.x + 150.0 + f_idx as f32 * 62.0).min(rect.max.x - 42.0);
+                    let fy = rect.min.y + 34.0 + bob;
+                    let fpos = Pos2::new(fx, fy);
+                    let fcol = if is_own {
+                        settings.positive_color()
+                    } else {
+                        settings.negative_color()
+                    };
+                    let tri = vec![
+                        Pos2::new(fpos.x + 11.0, fpos.y),
+                        Pos2::new(fpos.x - 7.0, fpos.y - 6.0),
+                        Pos2::new(fpos.x - 4.0, fpos.y),
+                        Pos2::new(fpos.x - 7.0, fpos.y + 6.0),
+                    ];
+                    painter.add(egui::Shape::convex_polygon(
+                        tri,
+                        fcol,
+                        Stroke::new(1.0_f32, Color32::from_rgb(12, 18, 30)),
+                    ));
+                    painter.text(
+                        Pos2::new(fpos.x + 16.0, fpos.y),
+                        Align2::LEFT_CENTER,
+                        format!("{}x", fleet.ships.len()),
+                        FontId::monospace(10.5),
+                        fcol,
+                    );
+                    if is_own {
+                        if let Some(cp) = click_pos {
+                            if cp.distance(fpos) <= 18.0 {
+                                *open_fleet_view = Some(fleet.id);
                             }
                         }
                     }

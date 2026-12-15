@@ -28,6 +28,39 @@ pub enum SaveError {
     DeserializationFailed(String),
 }
 
+/// Kompakte Metadaten eines gespeicherten Spielstands für die Slot-Vorschau im UI (M138).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveMetadata {
+    pub faction_name: String,
+    pub turn: u32,
+    pub system_count: usize,
+}
+
+/// Liest Fraktionsname, Rundennummer und Galaxiegröße aus einem JSON-Save aus,
+/// ohne den kompletten Spielzustand laden zu müssen (M138).
+#[must_use]
+pub fn peek_save_metadata(raw: &str) -> Option<SaveMetadata> {
+    let val: serde_json::Value = serde_json::from_str(raw.trim()).ok()?;
+    let state = val.get("state")?;
+    let turn = state.get("turn")?.as_u64().and_then(|v| u32::try_from(v).ok())?;
+    let faction_name = state
+        .get("empire")
+        .and_then(|e| e.get("name"))
+        .and_then(|n| n.as_str())
+        .unwrap_or("Orion")
+        .to_string();
+    let system_count = state
+        .get("galaxy")
+        .and_then(|g| g.get("systems"))
+        .and_then(|s| s.as_array())
+        .map_or(0, Vec::len);
+    Some(SaveMetadata {
+        faction_name,
+        turn,
+        system_count,
+    })
+}
+
 /// Ergebnis einer erfolgreichen Spielstand-Ladung inkl. Migrations-Metadaten (M131).
 #[derive(Debug, Clone, PartialEq)]
 pub struct MigratedSave {
@@ -291,6 +324,7 @@ mod tests {
             emblem: crate::EmpireEmblem::default(),
             crisis_strength: crate::CrisisStrength::Normal,
             turn_limit: None,
+            allow_turn_undo: true,
         };
         let mut engine = GameEngine::from_config(&cfg).expect("New game");
         let colony_id = engine.player_colony_ids()[0];

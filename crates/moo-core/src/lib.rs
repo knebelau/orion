@@ -120,8 +120,8 @@ pub use reminders::{
     TurnReminder, TurnReminderKind,
 };
 pub use save::{
-    migrate_save_json, migrate_save_json_with_meta, MigratedSave, SaveError, SaveFile,
-    CURRENT_SAVE_SCHEMA_VERSION, CURRENT_SAVE_VERSION,
+    migrate_save_json, migrate_save_json_with_meta, peek_save_metadata, MigratedSave, SaveError,
+    SaveFile, SaveMetadata, CURRENT_SAVE_SCHEMA_VERSION, CURRENT_SAVE_VERSION,
 };
 pub use state::{
     ChronicleEntry, EmpireTurnMetrics, ExplorationState, GameResult, GameState, TurnSnapshot,
@@ -138,4 +138,4 @@ pub use tech::{
     TechStatus,
 };
 
-pub use engine::GameEngine;
+pub use engine::{GameEngine, MAX_TURN_UNDO_SNAPSHOTS};

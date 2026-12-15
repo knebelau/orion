@@ -33,6 +33,8 @@ pub enum GameCommand {
     NewGame { seed: u64, system_count: usize },
     /// Startet ein neues Spiel anhand einer vollständigen `GameConfig`.
     NewGameWithConfig { config: GameConfig },
+    /// Lädt den zuletzt gespeicherten Runden-Snapshot (nur wenn `allow_turn_undo == true`, M138).
+    UndoLastTurn,
     /// Weist die Bevölkerung einer Kolonie auf Bauern, Arbeiter und Wissenschaftler zu.
     SetColonyFocus {
         colony_id: ColonyId,

@@ -200,6 +200,9 @@ pub struct GameState {
     /// Endlos-Modus nach Klick auf „Weiterspielen“ nach Sieg (M102).
     #[serde(default)]
     pub endless_mode: bool,
+    /// Erlaubt „1 Runde zurück“ über Rolling-Autosaves (M138).
+    #[serde(default = "crate::config::default_allow_turn_undo")]
+    pub allow_turn_undo: bool,
     /// Versorgungs-Außenposten des Spielers an unbesiedelten Systemen (erweitert Treibstoff-Reichweite, M105).
     #[serde(default)]
     pub outposts: BTreeSet<SystemId>,
@@ -557,6 +560,7 @@ impl GameState {
             crisis_strength: config.crisis_strength,
             turn_limit: config.turn_limit,
             endless_mode: false,
+            allow_turn_undo: config.allow_turn_undo,
             outposts: BTreeSet::new(),
             relations,
             game_result: None,

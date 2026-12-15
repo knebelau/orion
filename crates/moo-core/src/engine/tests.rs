@@ -545,3 +545,64 @@ use crate::*;
         assert!(engine.state().colony_on_planet(uninhabited).is_some());
         assert!(engine.state().fleet(colony_fleet_id).is_none());
     }
+
+    #[test]
+    fn m138_turn_undo_default_ring_buffer_and_determinism() {
+        let cfg = GameConfig::default();
+        assert!(cfg.allow_turn_undo, "allow_turn_undo muss standardmäßig true sein");
+
+        let mut engine = GameEngine::from_config(&cfg).expect("Engine aus Default-Config");
+        assert!(!engine.can_undo_turn());
+        assert_eq!(engine.undo_snapshots_available(), 0);
+
+        // 7 Runden weiterspielen -> Ringpuffer behält maximal MAX_TURN_UNDO_SNAPSHOTS (5).
+        for _ in 0..7 {
+            engine.execute(GameCommand::EndTurn).expect("EndTurn");
+        }
+        assert_eq!(engine.state().turn, 8);
+        assert!(engine.can_undo_turn());
+        assert_eq!(engine.undo_snapshots_available(), MAX_TURN_UNDO_SNAPSHOTS);
+        assert_eq!(engine.last_undo_turn(), Some(7));
+
+        let turn8_before_undo = engine.state().clone();
+
+        // 1 Runde zurück -> exakt Runde 7.
+        engine.execute(GameCommand::UndoLastTurn).expect("UndoLastTurn");
+        assert_eq!(engine.state().turn, 7);
+        assert_eq!(engine.undo_snapshots_available(), MAX_TURN_UNDO_SNAPSHOTS - 1);
+
+        // Erneutes EndTurn ab Runde 7 muss deterministisch exakt denselben Zustand ergeben.
+        engine.execute(GameCommand::EndTurn).expect("EndTurn Replay");
+        assert_eq!(engine.state().turn, 8);
+        assert_eq!(engine.state().empire.credits, turn8_before_undo.empire.credits);
+        assert_eq!(engine.state().empire.research, turn8_before_undo.empire.research);
+        assert_eq!(engine.state().colonies, turn8_before_undo.colonies);
+
+        // Metadaten-Peek für Slot-Anzeige prüfen.
+        let json = engine.save_to_json().expect("Save JSON");
+        let meta = peek_save_metadata(&json).expect("SaveMetadata muss lesbar sein");
+        assert_eq!(meta.turn, 8);
+        assert_eq!(meta.system_count, engine.state().galaxy.systems.len());
+        assert!(!meta.faction_name.is_empty());
+    }
+
+    #[test]
+    fn m138_turn_undo_disabled_in_ironman_mode() {
+        let cfg = GameConfig {
+            allow_turn_undo: false,
+            ..GameConfig::default()
+        };
+        let mut engine = GameEngine::from_config(&cfg).expect("Ironman Engine");
+        assert!(!engine.state().allow_turn_undo);
+
+        for _ in 0..3 {
+            engine.execute(GameCommand::EndTurn).expect("EndTurn");
+        }
+        assert!(!engine.can_undo_turn());
+        assert_eq!(engine.undo_snapshots_available(), 0);
+        assert_eq!(engine.last_undo_turn(), None);
+        assert!(matches!(
+            engine.execute(GameCommand::UndoLastTurn),
+            Err(GameError::InvalidCommand(_))
+        ));
+    }

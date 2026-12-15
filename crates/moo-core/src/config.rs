@@ -174,6 +174,13 @@ pub struct GameConfig {
     /// Optionales Rundenlimit für den Punktesieg (M102).
     #[serde(default)]
     pub turn_limit: Option<u32>,
+    /// Erlaubt das Zurückspringen auf vorherige Runden-Autosaves (Default: `true`; deaktiviert für Ironman, M138).
+    #[serde(default = "default_allow_turn_undo")]
+    pub allow_turn_undo: bool,
+}
+
+pub(crate) const fn default_allow_turn_undo() -> bool {
+    true
 }
 
 impl Default for GameConfig {
@@ -191,6 +198,7 @@ impl Default for GameConfig {
             emblem: EmpireEmblem::default(),
             crisis_strength: CrisisStrength::Normal,
             turn_limit: None,
+            allow_turn_undo: true,
         }
     }
 }

@@ -56,7 +56,7 @@ fn main() {
             return;
         };
 
-        if let Err(err) = eframe::WebRunner::new()
+        match eframe::WebRunner::new()
             .start(
                 canvas,
                 web_options,
@@ -64,9 +64,17 @@ fn main() {
             )
             .await
         {
-            web_sys::console::error_1(&JsValue::from_str(&format!(
-                "Start von eframe fehlgeschlagen: {err:?}"
-            )));
+            Ok(()) => {
+                // Sci-Fi WASM-Ladescreen sauber ausblenden (M139).
+                if let Some(loader) = document.get_element_by_id("orion_loader") {
+                    loader.set_class_name("hidden");
+                }
+            }
+            Err(err) => {
+                web_sys::console::error_1(&JsValue::from_str(&format!(
+                    "Start von eframe fehlgeschlagen: {err:?}"
+                )));
+            }
         }
     });
 }

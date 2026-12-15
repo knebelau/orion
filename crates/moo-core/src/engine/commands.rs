@@ -15,6 +15,7 @@ impl GameEngine {
 
                 self.state = GameState::with_system_count(seed, system_count);
                 self.state.record_history_snapshot(&self.db);
+                self.turn_snapshots.clear();
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
             GameCommand::NewGameWithConfig { config } => {
@@ -25,8 +26,10 @@ impl GameEngine {
                 let system_count = config.effective_system_count();
                 self.state = GameState::from_config_with_db(&config, &self.db);
                 self.state.record_history_snapshot(&self.db);
+                self.turn_snapshots.clear();
                 Ok(vec![GameEvent::GalaxyGenerated { seed, system_count }])
             }
+            GameCommand::UndoLastTurn => self.undo_last_turn(),
             GameCommand::LoadGame { serialized_state } => self.load_from_ron(&serialized_state),
             GameCommand::SetColonyFocus {
                 colony_id,

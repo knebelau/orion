@@ -11,11 +11,14 @@ const LOCAL_STORAGE_KEY: &str = "orion_4x_save_v1";
 /// Anzahl benannter Speicher-Slots im Spielstand-Manager (M96).
 pub const SAVE_SLOT_COUNT: usize = 5;
 
-/// Metadaten + Inhalt eines Speicher-Slots (M96).
+/// Metadaten + Inhalt eines Speicher-Slots (M96/M138).
 #[derive(Debug, Clone, Default)]
 pub struct SaveSlotEntry {
     pub label: String,
     pub turn: u32,
+    pub faction: String,
+    pub system_count: usize,
+    pub saved_at: String,
     pub payload: Option<String>,
 }
 
@@ -33,10 +36,20 @@ pub struct SaveLoadState {
 impl Default for SaveLoadState {
     fn default() -> Self {
         let slots = (1..=SAVE_SLOT_COUNT)
-            .map(|i| SaveSlotEntry {
-                label: format!("Slot {i}"),
-                turn: 0,
-                payload: load_slot_from_browser(i),
+            .map(|i| {
+                let payload = load_slot_from_browser(i);
+                let meta = payload
+                    .as_deref()
+                    .and_then(moo_core::peek_save_metadata);
+                let (saved_label, saved_at) = load_slot_meta_from_browser(i);
+                SaveSlotEntry {
+                    label: saved_label.unwrap_or_else(|| format!("Slot {i}")),
+                    turn: meta.as_ref().map_or(0, |m| m.turn),
+                    faction: meta.as_ref().map_or_else(String::new, |m| m.faction_name.clone()),
+                    system_count: meta.as_ref().map_or(0, |m| m.system_count),
+                    saved_at: saved_at.unwrap_or_default(),
+                    payload,
+                }
             })
             .collect();
         Self {
@@ -56,23 +69,91 @@ impl SaveLoadState {
         self.autosave_interval > 0 && turn.is_multiple_of(self.autosave_interval)
     }
 
-    /// Speichert einen Spielstand in Slot `slot_idx` (0-basiert) inkl. Browser-`localStorage` (M96).
+    /// Speichert einen Spielstand in Slot `slot_idx` (0-basiert) inkl. Metadaten & Browser-`localStorage` (M96/M138).
     pub fn save_to_slot(&mut self, slot_idx: usize, turn: u32, json: String) {
         if let Some(slot) = self.slots.get_mut(slot_idx) {
-            slot.turn = turn;
+            let meta = moo_core::peek_save_metadata(&json);
+            slot.turn = meta.as_ref().map_or(turn, |m| m.turn);
+            slot.faction = meta
+                .as_ref()
+                .map_or_else(String::new, |m| m.faction_name.clone());
+            slot.system_count = meta.as_ref().map_or(0, |m| m.system_count);
+            slot.saved_at = current_timestamp_label();
             slot.payload = Some(json.clone());
             persist_slot_to_browser(slot_idx + 1, &json);
+            persist_slot_meta_to_browser(slot_idx + 1, &slot.label, &slot.saved_at);
         }
     }
 
-    /// Löscht einen Speicher-Slot (M96).
+    /// Löscht einen Speicher-Slot (M96/M138).
     pub fn delete_slot(&mut self, slot_idx: usize) {
         if let Some(slot) = self.slots.get_mut(slot_idx) {
             slot.turn = 0;
+            slot.faction.clear();
+            slot.system_count = 0;
+            slot.saved_at.clear();
             slot.payload = None;
             delete_slot_from_browser(slot_idx + 1);
         }
     }
+}
+
+fn current_timestamp_label() -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let d = js_sys::Date::new_0();
+        let y = d.get_full_year();
+        let mo = d.get_month() + 1;
+        let day = d.get_date();
+        let h = d.get_hours();
+        let m = d.get_minutes();
+        return format!("{y:04}-{mo:02}-{day:02} {h:02}:{m:02}");
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        String::new()
+    }
+}
+
+fn load_slot_meta_from_browser(slot_num: usize) -> (Option<String>, Option<String>) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let key = format!("orion_4x_slot_{slot_num}_meta_v1");
+        if let Some(win) = web_sys::window() {
+            if let Ok(Some(ls)) = win.local_storage() {
+                if let Ok(Some(raw)) = ls.get_item(&key) {
+                    let mut parts = raw.splitn(2, '\n');
+                    let label = parts
+                        .next()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(str::to_string);
+                    let ts = parts
+                        .next()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(str::to_string);
+                    return (label, ts);
+                }
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = slot_num;
+    (None, None)
+}
+
+fn persist_slot_meta_to_browser(slot_num: usize, label: &str, saved_at: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let key = format!("orion_4x_slot_{slot_num}_meta_v1");
+        let val = format!("{}\n{}", label.replace('\n', " "), saved_at);
+        if let Some(win) = web_sys::window() {
+            if let Ok(Some(ls)) = win.local_storage() {
+                let _ = ls.set_item(&key, &val);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (slot_num, label, saved_at);
 }
 
 fn load_slot_from_browser(slot_num: usize) -> Option<String> {
@@ -113,6 +194,7 @@ fn delete_slot_from_browser(slot_num: usize) {
         if let Some(win) = web_sys::window() {
             if let Ok(Some(ls)) = win.local_storage() {
                 let _ = ls.remove_item(&key);
+                let _ = ls.remove_item(&format!("orion_4x_slot_{slot_num}_meta_v1"));
             }
         }
     }
@@ -151,7 +233,38 @@ pub fn draw_save_load_window(
         .max_size(size)
         .resizable(true)
         .show(ctx, |ui| {
-            // 1. JSON-Datei Export & Import (M24)
+            // 0. Rolling Autosaves / „1 Runde zurück“ (M138)
+            ui.label(RichText::new(i18n.t("save.undo.heading")).strong());
+            ui.horizontal_wrapped(|ui| {
+                let allow_undo = engine.state().allow_turn_undo;
+                let can_undo = engine.can_undo_turn();
+                let btn_label = if let Some(prev_turn) = engine.last_undo_turn() {
+                    i18n.tf("save.undo.btn_turn", &[("turn", &prev_turn.to_string())])
+                } else {
+                    i18n.t("save.undo.btn").to_string()
+                };
+                let btn = ui.add_enabled(can_undo, egui::Button::new(btn_label));
+                let hint = if !allow_undo {
+                    i18n.t("save.undo.disabled_ironman").to_string()
+                } else if !can_undo {
+                    i18n.t("save.undo.none_available").to_string()
+                } else {
+                    i18n.tf(
+                        "save.undo.available_count",
+                        &[("count", &engine.undo_snapshots_available().to_string())],
+                    )
+                };
+                if btn.on_hover_text(&hint).clicked() {
+                    ui_state.message = Some((i18n.t("save.undo.restored").to_string(), false));
+                    command = Some(GameCommand::UndoLastTurn);
+                }
+                ui.weak(hint);
+            });
+
+            ui.add_space(8.0);
+            ui.separator();
+
+            // 1. JSON-Datei Export & Import (M24/M138)
             ui.label(RichText::new(i18n.t("save.file_heading")).strong());
             ui.horizontal_wrapped(|ui| {
                 if ui.button(i18n.t("save.btn.export_file")).clicked() {
@@ -223,10 +336,21 @@ pub fn draw_save_load_window(
             let mut slot_load_json = None;
             let mut slot_del_idx = None;
             for (idx, slot) in ui_state.slots.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut slot.label).desired_width(110.0));
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut slot.label).desired_width(96.0));
                     if slot.payload.is_some() {
-                        ui.small(format!("R{}", slot.turn.max(1)));
+                        let mut meta_parts = Vec::new();
+                        if !slot.faction.is_empty() {
+                            meta_parts.push(slot.faction.clone());
+                        }
+                        meta_parts.push(format!("R{}", slot.turn.max(1)));
+                        if slot.system_count > 0 {
+                            meta_parts.push(format!("{}*", slot.system_count));
+                        }
+                        if !slot.saved_at.is_empty() {
+                            meta_parts.push(slot.saved_at.clone());
+                        }
+                        ui.small(meta_parts.join(" | "));
                     } else {
                         ui.weak("—");
                     }

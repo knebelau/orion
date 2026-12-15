@@ -228,6 +228,7 @@ mod tests {
             emblem: crate::EmpireEmblem::default(),
             crisis_strength: crate::CrisisStrength::Normal,
             turn_limit: None,
+            allow_turn_undo: true,
         };
         let baseline = GameEngine::from_config(&baseline_cfg).expect("Baseline");
         let base_home_id = baseline.player_colony_ids()[0];
@@ -255,6 +256,7 @@ mod tests {
             emblem: crate::EmpireEmblem::default(),
             crisis_strength: crate::CrisisStrength::Normal,
             turn_limit: None,
+            allow_turn_undo: true,
         };
         let mut custom = GameEngine::new(1).expect("Engine");
         custom

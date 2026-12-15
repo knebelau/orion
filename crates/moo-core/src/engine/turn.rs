@@ -17,12 +17,15 @@ impl GameEngine {
                 "Die Abstimmung im Galaktischen Rat muss zuerst abgeschlossen werden.".to_string(),
             ));
         }
-        self.state.bombarded_fleets_this_turn.clear();
         if self.state.has_blocking_events() {
             return Err(GameError::InvalidCommand(
                 "Offenes Pflicht-Event muss zuerst entschieden werden.".to_string(),
             ));
         }
+
+        // M138: Vor Rundenwechsel Snapshot im Ringpuffer sichern (falls allow_turn_undo aktiv).
+        self.push_turn_snapshot();
+        self.state.bombarded_fleets_this_turn.clear();
 
         // 0. KI-Fraktionen generieren und führen ihre Runden-Kommandos aus.
         let ai_ids: Vec<EmpireId> = self.state.ai_empires.iter().map(|e| e.id).collect();

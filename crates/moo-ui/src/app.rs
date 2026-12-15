@@ -108,6 +108,10 @@ pub struct OrionApp {
     show_save_load: bool,
     show_codex: bool,
     show_shortcuts_help: bool,
+    show_settings: bool,
+    display_settings: theme::DisplaySettings,
+    turn_flash_time: f64,
+    last_turn_seen: u32,
     last_end_turn_hotkey_time: f64,
     tutorial_dismissed: bool,
     codex_state: CodexState,
@@ -176,6 +180,9 @@ impl OrionApp {
             let _ = engine.execute(GameCommand::SetTacticalCombatMode { enabled: true });
         }
         let sprites = SpriteAtlas::load(&cc.egui_ctx);
+        let display_settings = theme::DisplaySettings::load(cc.storage);
+        cc.egui_ctx.set_zoom_factor(display_settings.ui_scale);
+        let last_turn_seen = engine.state().turn;
         let selected_system = engine.state().galaxy.systems.first().map(|s| s.id);
         let mut event_log = EventLog::default();
         event_log.push_game_started(engine.state().seed, engine.state().galaxy.systems.len());
@@ -206,6 +213,10 @@ impl OrionApp {
             show_save_load: false,
             show_codex: false,
             show_shortcuts_help: false,
+            show_settings: false,
+            display_settings,
+            turn_flash_time: -10.0,
+            last_turn_seen,
             last_end_turn_hotkey_time: -10.0,
             tutorial_dismissed: false,
             codex_state: CodexState::default(),
@@ -232,6 +243,7 @@ impl OrionApp {
     /// Prüft, ob aktuell ein Modal, Overlay oder eine Unteransicht über der Galaxiekarte offen ist (M137).
     fn has_open_modal_or_subview(&self) -> bool {
         self.show_shortcuts_help
+            || self.show_settings
             || self.pending_colonize.is_some()
             || self.active_combat_report.is_some()
             || self.turn_report.open
@@ -253,6 +265,7 @@ impl OrionApp {
     /// Schließt alle Haupt-Screen-Overlays (für Schnellwechsel `1`-`5`, M137).
     fn close_all_main_screens(&mut self) {
         self.show_shortcuts_help = false;
+        self.show_settings = false;
         self.show_codex = false;
         self.show_event_log = false;
         self.show_save_load = false;
@@ -272,6 +285,10 @@ impl OrionApp {
     fn close_topmost_overlay(&mut self, ctx: &egui::Context) -> bool {
         if self.show_shortcuts_help {
             self.show_shortcuts_help = false;
+            return true;
+        }
+        if self.show_settings {
+            self.show_settings = false;
             return true;
         }
         if self.pending_colonize.is_some() {
@@ -553,6 +570,7 @@ impl OrionApp {
 impl eframe::App for OrionApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string(LANGUAGE_STORAGE_KEY, self.i18n.language().code().to_string());
+        self.display_settings.save(storage);
         if self.has_started_game {
             if let Ok(json) = self.engine.save_to_json() {
                 storage.set_string(AUTO_SAVE_STORAGE_KEY, json);
@@ -561,6 +579,8 @@ impl eframe::App for OrionApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // M140: Persistierte UI-Skalierung (80% - 150%) sofort anwenden.
+        ctx.set_zoom_factor(self.display_settings.ui_scale);
         let layout = UiLayout::from_ctx(ctx);
         layout.apply_style(ctx);
 
@@ -581,6 +601,9 @@ impl eframe::App for OrionApp {
                 ) {
                     self.handle_menu_action(action);
                 }
+                if self.display_settings.crt_filter {
+                    theme::draw_crt_scanline_overlay(ctx);
+                }
                 return;
             }
             AppScreen::NewGameSetup => {
@@ -593,6 +616,9 @@ impl eframe::App for OrionApp {
                 ) {
                     self.handle_menu_action(action);
                 }
+                if self.display_settings.crt_filter {
+                    theme::draw_crt_scanline_overlay(ctx);
+                }
                 return;
             }
             AppScreen::InGame => {}
@@ -600,12 +626,24 @@ impl eframe::App for OrionApp {
 
         let mut open_new_game_setup = false;
         let mut end_turn_clicked = false;
+        let mut undo_turn_clicked = false;
         let mut jump_to_reminder: Option<TurnReminderKind> = None;
         let mut new_tax_rate: Option<u8> = None;
         let mut toggle_tactical: Option<bool> = None;
         let mut new_language: Option<Language> = None;
 
         let turn = self.engine.state().turn;
+        let now = ctx.input(|i| i.time);
+        if turn != self.last_turn_seen {
+            if turn > self.last_turn_seen {
+                self.turn_flash_time = now;
+            }
+            self.last_turn_seen = turn;
+        }
+        let turn_flash = (1.0 - ((now - self.turn_flash_time) / 1.15) as f32).clamp(0.0, 1.0);
+        if turn_flash > 0.0 {
+            ctx.request_repaint();
+        }
         let credits = self.engine.state().empire.credits;
         let tax_rate = self.engine.state().empire.tax_rate;
         let research = &self.engine.state().empire.research;
@@ -651,15 +689,32 @@ impl eframe::App for OrionApp {
                     ui.separator();
                 }
 
+                let turn_col = theme::lerp_color(
+                    theme::TEXT_PRIMARY,
+                    theme::ACCENT_CYAN,
+                    turn_flash,
+                );
                 ui.label(
                     RichText::new(self.i18n.tf("app.turn", &[("turn", &turn.to_string())]))
-                        .strong(),
+                        .strong()
+                        .color(turn_col),
                 );
                 ui.separator();
 
-                let cr_delta = format!("{:+}", income.credits_per_turn);
+                let cr_badge = self.display_settings.delta_badge(income.credits_per_turn);
+                let cr_delta = format!("{cr_badge}{:+}", income.credits_per_turn);
+                let cr_base_col = if self.display_settings.colorblind_mode {
+                    if income.credits_per_turn < 0 {
+                        self.display_settings.negative_color()
+                    } else {
+                        self.display_settings.positive_color()
+                    }
+                } else {
+                    Color32::from_rgb(255, 215, 95)
+                };
+                let cr_col = theme::lerp_color(cr_base_col, Color32::WHITE, turn_flash * 0.75);
                 let credits_resp = ui.colored_label(
-                    Color32::from_rgb(255, 215, 95),
+                    cr_col,
                     self.i18n.tf(
                         "app.credits",
                         &[("credits", &credits.to_string()), ("delta", &cr_delta)],
@@ -763,7 +818,8 @@ impl eframe::App for OrionApp {
                     }
                 } else {
                     ui.separator();
-                    let rp_delta = format!("{:+}", income.research_per_turn);
+                    let rp_badge = self.display_settings.delta_badge(income.research_per_turn);
+                    let rp_delta = format!("{rp_badge}{:+}", income.research_per_turn);
                     let tech_btn_text = match &active_tech_label {
                         Some(active) => self.i18n.tf(
                             "app.research_active",
@@ -771,9 +827,14 @@ impl eframe::App for OrionApp {
                         ),
                         None => self.i18n.tf("app.research_none", &[("delta", &rp_delta)]),
                     };
+                    let rp_col = theme::lerp_color(
+                        Color32::from_rgb(110, 200, 255),
+                        Color32::WHITE,
+                        turn_flash * 0.7,
+                    );
                     let tech_resp = ui.selectable_label(
                         self.show_tech_window,
-                        RichText::new(tech_btn_text).color(Color32::from_rgb(110, 200, 255)),
+                        RichText::new(tech_btn_text).color(rp_col),
                     );
                     if tech_resp.clicked() {
                         self.show_tech_window = !self.show_tech_window;
@@ -884,6 +945,36 @@ impl eframe::App for OrionApp {
 
                     if ui.button(self.i18n.t("app.center")).clicked() {
                         self.camera.reset();
+                    }
+
+                    if self.engine.state().allow_turn_undo {
+                        let can_undo = self.engine.can_undo_turn();
+                        let undo_tip = if let Some(prev_t) = self.engine.last_undo_turn() {
+                            self.i18n
+                                .tf("save.undo.btn_turn", &[("turn", &prev_t.to_string())])
+                        } else {
+                            self.i18n.t("save.undo.none_available").to_string()
+                        };
+                        if ui
+                            .add_enabled(
+                                can_undo,
+                                egui::Button::new(self.i18n.t("save.undo.topbar_btn")),
+                            )
+                            .on_hover_text(undo_tip)
+                            .clicked()
+                        {
+                            undo_turn_clicked = true;
+                        }
+                    }
+
+                    if ui
+                        .selectable_label(
+                            self.show_settings,
+                            self.i18n.t("settings.nav_btn"),
+                        )
+                        .clicked()
+                    {
+                        self.show_settings = !self.show_settings;
                     }
 
                     if ui
@@ -1275,6 +1366,9 @@ impl eframe::App for OrionApp {
         if end_turn_clicked {
             self.execute_command(GameCommand::EndTurn);
         }
+        if undo_turn_clicked {
+            self.execute_command(GameCommand::UndoLastTurn);
+        }
         if open_new_game_setup {
             self.previous_screen = AppScreen::InGame;
             self.screen = AppScreen::NewGameSetup;
@@ -1429,6 +1523,7 @@ impl eframe::App for OrionApp {
             &self.engine,
             &self.sprites,
             &self.i18n,
+            &self.display_settings,
             &mut self.open_system_view,
             &mut self.open_colony,
             &mut self.open_fleet_view,
@@ -1752,6 +1847,13 @@ impl eframe::App for OrionApp {
             &mut self.show_codex,
         );
 
+        crate::views::settings::draw_settings_modal(
+            ctx,
+            &self.i18n,
+            &mut self.display_settings,
+            &mut self.show_settings,
+        );
+
         crate::views::shortcuts_help::draw_shortcuts_help_modal(
             ctx,
             &self.i18n,
@@ -1760,5 +1862,9 @@ impl eframe::App for OrionApp {
 
         self.event_log
             .draw_window(ctx, &self.i18n, &mut self.show_event_log);
+
+        if self.display_settings.crt_filter {
+            theme::draw_crt_scanline_overlay(ctx);
+        }
     }
 }

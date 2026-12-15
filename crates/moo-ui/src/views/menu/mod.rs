@@ -44,6 +44,8 @@ pub struct NewGameSetupState {
     pub ethic: moo_core::EmpireEthic,
     pub emblem: moo_core::EmpireEmblem,
     pub crisis_strength: moo_core::CrisisStrength,
+    /// Erlaubt „1 Runde zurück“ (Default: `true`; deaktiviert für Ironman, M138).
+    pub allow_turn_undo: bool,
     seed_nonce: u64,
 }
 
@@ -66,6 +68,7 @@ impl Default for NewGameSetupState {
             ethic: moo_core::EmpireEthic::default(),
             emblem: moo_core::EmpireEmblem::default(),
             crisis_strength: moo_core::CrisisStrength::Normal,
+            allow_turn_undo: true,
             seed_nonce: 1,
         }
     }
@@ -161,6 +164,7 @@ impl NewGameSetupState {
             emblem: self.emblem,
             crisis_strength: self.crisis_strength,
             turn_limit: None,
+            allow_turn_undo: self.allow_turn_undo,
         })
     }
 }

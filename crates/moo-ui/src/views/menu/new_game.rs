@@ -197,6 +197,9 @@ fn draw_galaxy_settings_card(
         });
         ui.add_space(4.0);
         ui.checkbox(&mut setup.hyperlane_mode, i18n.t("setup.hyperlane_mode"));
+        ui.add_space(3.0);
+        ui.checkbox(&mut setup.allow_turn_undo, i18n.t("setup.allow_turn_undo"))
+            .on_hover_text(i18n.t("setup.allow_turn_undo_hint"));
 
         setup_option_divider(ui);
         // Seed-Auswahl

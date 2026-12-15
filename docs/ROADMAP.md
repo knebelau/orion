@@ -1668,3 +1668,48 @@ Nach Abschluss des MVP als einzelne Folge-Meilensteine planbar:
     - Rechtsklick bricht aktive Modi ab (z. B. Flotten-Bewegungsmodus) oder hebt die aktuelle Auswahl auf.
   - **Shortcut-Hilfe:** Kleiner `?`-Button in der Topbar (oder Taste `F1`), der ein kompaktes Overlay mit allen Tastaturkürzeln anzeigt (DE/EN).
 - **Akzeptanzkriterium:** Alle Shortcuts funktionieren zuverlässig, blockieren keine Texteingaben und `Esc` führt aus jedem beliebigen Untermenü sauber zurück zur Galaxiekarte (`cargo test --workspace` & `cargo check --target wasm32-unknown-unknown` grün).
+
+---
+
+## [x] M138: Speicher-Komfort, Rolling Autosaves & „1 Runde zurück“
+**Status:** Erledigt
+**Ziel:** Schützt lange Partien zuverlässig vor Fehlklicks oder geleertem Browser-Cache durch mehrere Save-Slots, Datei-Export und eine optionale Rückgängig-Funktion.
+
+- **Core (`crates/moo-core`):**
+  - Neues Feld in `GameConfig`: `allow_turn_undo: bool` (Default: `true`).
+  - Kompakte Ringpuffer-Verwaltung (oder Snapshot-Helper) für die letzten 3–5 Runden-Zustände, nur aktiv wenn `allow_turn_undo == true`.
+  - Unit-Tests für Default-Wert (`true`), Deaktivierung bei `false` und sauberes Zurücksetzen auf den vorherigen Rundenstand inkl. RNG-Determinismus.
+- **UI (`crates/moo-ui`):**
+  - **New-Game-Screen:** Checkbox **„Runde zurück erlauben“** (standardmäßig aktiviert; deaktiviert für Ironman-Partien).
+  - **„Letzte Runde laden“-Button:** In der Topbar bzw. im Spielmenü (nur sichtbar/aktiv, wenn `allow_turn_undo == true` und mindestens ein Autosave vorhanden ist), lädt sofort den vorherigen Runden-Snapshot.
+  - **Mehrere Spielstand-Slots:** Save-/Load-Dialog mit mehreren benannten Slots im `localStorage` (Anzeige von Fraktion, Rundennummer, Galaxiegröße und Zeitstempel).
+  - **JSON-Export & -Import:** Browser-Download und Datei-Upload für `.json`-Spielstände (läuft beim Import automatisch durch `migrate_save_json` aus M131).
+  - Alle neuen Labels und Bestätigungsdialoge in `assets/i18n/{de,en,es,fr,it,pt}.json`.
+- **Akzeptanzkriterium:** Bei aktiviertem „Runde zurück“ lässt sich jederzeit 1–5 Runden zurückspringen; bei abgewählter Option im New-Game-Screen ist der Button dauerhaft gesperrt. Exportierte Spielstände lassen sich in einem anderen Browser fehlerfrei importieren.
+
+---
+
+## [x] M139: PWA-Support (Offline & Vollbild) & Sci-Fi WASM-Ladescreen
+**Status:** Erledigt
+**Ziel:** *Orion 4X* startet im Browser ohne leere Lade-Pause und lässt sich auf Desktop, iOS und Android als eigenständige Offline-App im Vollbild installieren.
+
+- **Web / Build (`index.html`, `manifest.json`, `sw.js`, `Trunk.toml`):**
+  - **Sci-Fi WASM-Ladescreen:** Leichtgewichtiges HTML/CSS-Overlay (dunkler Sternenhintergrund, Spieltitel, dezenter Ladebalken/Spinner), das sofort beim Seitenaufruf erscheint und sauber ausgeblendet wird, sobald `eframe`/WASM initialisiert ist.
+  - **PWA-Manifest (`manifest.json`):** App-Name, `display: "standalone"`, passende Theme-/Hintergrundfarben und Pixelart-App-Icons (`192x192`, `512x512`, Apple Touch Icon).
+  - **Service Worker (`sw.js`):** Cached die statischen Build-Artefakte (`.wasm`, `.js`, `index.html`), damit das Spiel auch komplett offline startet, und aktualisiert sauber bei neuen Deployments auf GitHub Pages.
+- **Akzeptanzkriterium:** `trunk build --release` erzeugt ein vollständiges PWA-Bundle; im Browser erscheint beim Laden sofort der Sci-Fi-Ladescreen; die App lässt sich auf Desktop/Mobile zum Startbildschirm hinzufügen und offline starten.
+
+---
+
+## [x] M140: System-Animationen, CRT-Filter, UI-Skalierung & Barrierefreiheit
+**Status:** Erledigt
+**Ziel:** Mehr Atmosphäre in der System-Ansicht und beim Rundenwechsel sowie bessere Lesbarkeit auf unterschiedlichsten Monitoren und für farbenblinde Spieler.
+
+- **UI (`crates/moo-ui` – kein Umbau in `moo-core`):**
+  - **Subtile System-Animationen (`views/system_view.rs`):** Sanft pulsierende Sternen-Corona, dezentes Schimmern/langsame Rotation an Planeten und leicht schwebende stationierte Flotten im Orbit.
+  - **Rundenwechsel-Feedback:** Kurzes, dezentes Aufblinken (Highlight-Fade) der veränderten Bilanzzahlen in der Topbar direkt nach „Nächste Runde“.
+  - **Optionaler Retro-CRT-/Scanline-Filter:** Abschaltbarer Toggle in den Einstellungen (Default: Aus), der ein sehr dezentes Scanline-Overlay über die Pixelart-Ansichten legt.
+  - **UI-Skalierung (`80 % – 150 %`):** Slider in den Einstellungen (`ctx.set_zoom_factor`), persistiert im `localStorage` – ideal für Ultrawide-/4K-Displays und kleine Bildschirme.
+  - **Farbenblind-Modus:** Toggle in den Einstellungen, der zusätzlich zu Rot/Grün-Indikatoren eindeutige Symbole (`+`/`−`, Dreieck/Kreis/Kreuz) und kontraststarke Alternativfarben (z. B. Blau/Orange) aktiviert.
+  - Alle neuen Einstellungs-Labels in `assets/i18n/{de,en,es,fr,it,pt}.json`.
+- **Akzeptanzkriterium:** Alle vier Optionen (CRT-Filter, UI-Skalierung, Farbenblind-Modus, System-Animationen) wirken sofort ohne Neustart, überleben einen Browser-Reload und halten die Framerate in WASM stabil (`cargo check --target wasm32-unknown-unknown` & `trunk build --release` grün).
